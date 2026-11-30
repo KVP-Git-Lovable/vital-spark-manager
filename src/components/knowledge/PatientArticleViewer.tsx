@@ -65,11 +65,16 @@ type ViewerArticle = Pick<
  * fallback the project's visual rules require. `once` so that scrolling back
  * up does not replay anything while somebody is reading.
  */
-function Reveal({ children, delay = 0 }: { children: React.ReactNode; delay?: number }) {
+function Reveal({ children, delay = 0, className }: { children: React.ReactNode; delay?: number; className?: string }) {
   const reduced = useReducedMotion();
-  if (reduced) return <>{children}</>;
+  // The class has to land on the element either way: it carries the grid
+  // placement, so dropping it on the reduced-motion path would move the
+  // section into the wrong column for exactly the readers who cannot see it
+  // happen.
+  if (reduced) return <div className={className}>{children}</div>;
   return (
     <motion.div
+      className={className}
       initial={{ opacity: 0, y: 14 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-40px" }}
@@ -109,7 +114,7 @@ function Hero({ article }: { article: ViewerArticle }) {
   const path = coverPath(article as Pick<KnowledgeArticle, "cover_image_path">);
   const { data: cover } = useSignedUrl(path ?? undefined);
   return (
-    <div className="relative isolate h-44 w-full overflow-hidden sm:h-60">
+    <div className="relative isolate h-44 w-full overflow-hidden sm:h-64 lg:h-80">
       {cover ? (
         <img src={cover} alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" />
       ) : (
@@ -118,7 +123,7 @@ function Hero({ article }: { article: ViewerArticle }) {
       {/* Dark enough under the words to clear the contrast bar whatever the
           picture is, and nothing but a gradient above it. */}
       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/45 to-black/10" aria-hidden />
-      <div className="absolute inset-x-0 bottom-0 w-full px-4 pb-5 sm:px-8 sm:pb-6">
+      <div className="absolute inset-x-0 bottom-0 mx-auto w-full max-w-[1500px] px-4 pb-5 sm:px-8 sm:pb-7 xl:px-12">
         <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-white/80">
           What this treatment involves
         </p>
@@ -213,7 +218,9 @@ function Media({ resources }: { resources: unknown }) {
   const pictures = media.filter((r) => r.kind === "image");
 
   return (
-    <section className="space-y-5">
+    /* Centred and capped: across the full 1500px a 16:9 player is taller than
+       the screen it is on, and the patient would see nothing else. */
+    <section className="mx-auto w-full max-w-4xl space-y-5">
       {videos.length > 0 && (
         <div className="space-y-3">
           <h2 className="flex items-center gap-2 text-base font-semibold">
@@ -284,15 +291,17 @@ function ArticleBody({ article }: { article: ViewerArticle }) {
   const [lead, ...rest] = text ? text.split(/\n{2,}/).map((p) => p.trim()) : [];
 
   return (
-    /* A sheet on the tinted ground behind it, so the space either side of the
-       measure reads as a page lying on a desk rather than as the page having
-       run out. Full bleed on a phone - there is no width to spend there - and
-       the sheet, its rounding and its margin appear from sm up. */
-    <article className="mx-auto w-full max-w-3xl overflow-hidden bg-background sm:my-6 sm:rounded-2xl sm:border sm:shadow-sm">
+    /* Edge to edge, and on a wide screen a spread rather than one column.
+       A single column across 1800px would give lines nobody can read back
+       to; a magazine answers this the same way - the words keep a sane
+       measure and the pictures and figures take the other column. Below lg
+       everything falls back into one column in this same DOM order, so a
+       phone is unchanged. */
+    <article className="w-full bg-background">
       <Hero article={article} />
-      <div className="w-full min-w-0 space-y-10 px-4 py-8 sm:px-8">
+      <div className="mx-auto grid w-full max-w-[1500px] grid-cols-1 gap-x-10 gap-y-10 px-4 py-8 sm:px-8 lg:grid-cols-[minmax(0,1fr)_340px] xl:gap-x-14 xl:px-12">
         {lead && (
-          <section className="space-y-4">
+          <section className="space-y-4 lg:col-start-1">
             {/* The first paragraph carries the weight: larger, darker, and
                 marked with a rule, so somebody who reads one thing reads the
                 right thing. The rest follows at body size. */}
@@ -306,10 +315,12 @@ function ArticleBody({ article }: { article: ViewerArticle }) {
         )}
 
         {cards.length > 0 && (
-          <Reveal>
-            <section>
+          <Reveal className="lg:col-start-2 lg:row-start-1">
+            <section className="lg:sticky lg:top-6">
               <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">At a glance</h2>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+              {/* Five across the page on a narrow screen, a stacked rail
+                  beside the text on a wide one. */}
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-1">
                 {cards.map(({ key, label, value }, i) => {
                   const Icon = CARD_ICONS[key];
                   return (
@@ -331,10 +342,10 @@ function ArticleBody({ article }: { article: ViewerArticle }) {
           </Reveal>
         )}
 
-        <Reveal><Media resources={article.resources} /></Reveal>
+        <Reveal className="lg:col-span-2"><Media resources={article.resources} /></Reveal>
 
         {(facts.dos?.length || facts.donts?.length) ? (
-          <Reveal>
+          <Reveal className="lg:col-span-2">
             <div className="grid gap-4 sm:grid-cols-2">
               <PointList title="Please do" points={facts.dos} mark="do" />
               <PointList title="Please don't" points={facts.donts} mark="dont" />
@@ -343,20 +354,20 @@ function ArticleBody({ article }: { article: ViewerArticle }) {
         ) : null}
 
         {facts.timeline?.length ? (
-          <Reveal>
+          <Reveal className="lg:col-span-2">
             <section>
               <h2 className="mb-4 text-lg font-semibold">What happens, and when</h2>
-              {/* A numbered track rather than a list of rows. The line and the
-                  numbers are what make it read as a sequence at a glance,
-                  which is the whole reason a brochure draws it this way. */}
-              <ol className="relative space-y-5 border-l-2 border-primary/15 pl-7">
+              {/* Numbered steps, side by side where there is room. A vertical
+                  track down the left of a 1500px page is mostly empty paper;
+                  the numbers are what make it read as a sequence either way. */}
+              <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {facts.timeline.map((step, i) => (
-                  <li key={i} className="relative">
-                    <span className="absolute -left-[38px] grid h-7 w-7 place-items-center rounded-full border-2 border-background bg-primary text-xs font-semibold text-primary-foreground">
+                  <li key={i} className="rounded-2xl border bg-gradient-to-b from-primary/[0.06] to-transparent p-5">
+                    <span className="grid h-8 w-8 place-items-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">
                       {i + 1}
                     </span>
-                    <p className="text-[15px] font-semibold leading-snug">{step.when}</p>
-                    <p className="mt-0.5 text-[15px] leading-relaxed text-muted-foreground">{step.what}</p>
+                    <p className="mt-3 text-[15px] font-semibold leading-snug">{step.when}</p>
+                    <p className="mt-1 text-[15px] leading-relaxed text-muted-foreground">{step.what}</p>
                   </li>
                 ))}
               </ol>
@@ -364,7 +375,7 @@ function ArticleBody({ article }: { article: ViewerArticle }) {
           </Reveal>
         ) : null}
 
-        <p className="rounded-xl bg-muted/60 px-4 py-3 text-xs italic text-muted-foreground">
+        <p className="rounded-xl bg-muted/60 px-4 py-3 text-xs italic text-muted-foreground lg:col-span-2">
           {PATIENT_SUMMARY_DISCLAIMER}
         </p>
       </div>
@@ -556,7 +567,7 @@ export function PatientArticleViewer({
           </div>
         </header>
 
-        <div className="overflow-y-auto bg-muted/50">
+        <div className="overflow-y-auto bg-background">
           {browsing ? (
             <OtherArticles
               currentId={current?.id ?? ""}

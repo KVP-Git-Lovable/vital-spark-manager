@@ -188,15 +188,33 @@ describe("what the patient sees", () => {
     for (const n of ["1", "2", "3"]) expect(screen.getByText(n)).toBeTruthy();
   });
 
-  it("sits on a sheet over a tinted ground, so the margins are not just empty", () => {
+  it("fills the screen, and splits into two columns rather than one long line", () => {
     render_();
-    const sheet = screen.getByRole("heading", { level: 1 }).closest("article");
-    expect(sheet, "the article should be a sheet element").toBeTruthy();
-    expect(sheet!.className).toMatch(/bg-background/);
-    expect(sheet!.className).toMatch(/max-w-3xl/);
-    // The ground behind it, which is what stops the sides reading as blank.
-    const ground = sheet!.parentElement!;
-    expect(ground.className).toMatch(/bg-muted/);
+    const article = screen.getByRole("heading", { level: 1 }).closest("article");
+    expect(article).toBeTruthy();
+    // No narrow sheet: the page is the width of the screen.
+    expect(article!.className).not.toMatch(/max-w-3xl/);
+    expect(article!.className).toMatch(/w-full/);
+
+    // The grid that makes a wide screen a spread. Without the second column
+    // the text would run the whole width, which is the thing a brochure
+    // never does.
+    const grid = screen.getByText("At a glance").closest("section")!
+      .closest("div[class*='grid-cols']")!;
+    expect(grid, "the quick facts must sit inside the page grid").toBeTruthy();
+    expect(grid.className).toMatch(/lg:grid-cols-\[minmax\(0,1fr\)_340px\]/);
+    // Wide, but not unbounded - a line of text across a 2560px monitor is
+    // unreadable however full-screen the page is.
+    expect(grid.className).toMatch(/max-w-\[1500px\]/);
+  });
+
+  it("puts the quick facts beside the words on a wide screen", () => {
+    render_();
+    // The grid placement rides on the reveal wrapper, so it has to survive
+    // both the animated and the reduced-motion path.
+    const glance = screen.getByText("At a glance").closest("section")!.parentElement!;
+    expect(glance.className).toMatch(/lg:col-start-2/);
+    expect(glance.className).toMatch(/lg:row-start-1/);
   });
 
   it("carries the disclaimer", () => {

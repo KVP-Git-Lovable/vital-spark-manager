@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft, CalendarDays, Check, Clock, ExternalLink, Hourglass, Library,
-  Printer, Search, Smile, Sparkles, X,
+  PlayCircle, Printer, Search, Smile, Sparkles, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -10,6 +11,7 @@ import {
   articleResources, KNOWLEDGE_BUCKET, matchesDemographics,
   type KnowledgeArticle, type KnowledgeResource,
 } from "@/lib/knowledge";
+import { bannerTint, coverPath } from "@/lib/knowledgeBrowse";
 import {
   factCards, patientFacts, patientSummaryIsPublic, PATIENT_SUMMARY_DISCLAIMER,
   type FactCardKey,
@@ -53,7 +55,30 @@ const CARD_ICONS: Record<FactCardKey, typeof Clock> = {
 type ViewerArticle = Pick<
   KnowledgeArticle,
   "id" | "title" | "summary" | "status" | "is_active" | "patient_summary" | "patient_facts" | "resources"
->;
+> & Partial<Pick<KnowledgeArticle, "cover_image_path">>;
+
+/**
+ * A section that arrives as you reach it.
+ *
+ * Opacity and a small translate only, and nothing at all when the reader has
+ * asked for reduced motion - the page then simply renders, which is the
+ * fallback the project's visual rules require. `once` so that scrolling back
+ * up does not replay anything while somebody is reading.
+ */
+function Reveal({ children, delay = 0 }: { children: React.ReactNode; delay?: number }) {
+  const reduced = useReducedMotion();
+  if (reduced) return <>{children}</>;
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 14 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-40px" }}
+      transition={{ duration: 0.4, delay, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {children}
+    </motion.div>
+  );
+}
 
 /** A signed URL for a picture in the private bucket. Shares react-query's
  *  cache with ArticleResources, which asks under the same key. */
@@ -69,6 +94,40 @@ function useSignedUrl(path: string | undefined) {
       return data.signedUrl;
     },
   });
+}
+
+/**
+ * The cover, across the top.
+ *
+ * Every article in the clinic already has one and nothing was showing it, so
+ * the patient view opened on a wall of grey text. A brochure leads with a
+ * picture; this is that picture, with the title over it. Where an article has
+ * no cover the same band is drawn as a tint derived from the article's id, so
+ * the layout never collapses to text alone.
+ */
+function Hero({ article }: { article: ViewerArticle }) {
+  const path = coverPath(article as Pick<KnowledgeArticle, "cover_image_path">);
+  const { data: cover } = useSignedUrl(path ?? undefined);
+  return (
+    <div className="relative isolate h-44 w-full overflow-hidden sm:h-60">
+      {cover ? (
+        <img src={cover} alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" />
+      ) : (
+        <div className={`absolute inset-0 bg-gradient-to-br ${bannerTint(article.id)}`} aria-hidden />
+      )}
+      {/* Dark enough under the words to clear the contrast bar whatever the
+          picture is, and nothing but a gradient above it. */}
+      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/45 to-black/10" aria-hidden />
+      <div className="absolute inset-x-0 bottom-0 mx-auto w-full max-w-3xl px-4 pb-5 sm:px-6 sm:pb-6">
+        <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-white/80">
+          What this treatment involves
+        </p>
+        <h1 className="mt-1 text-pretty text-2xl font-semibold leading-tight text-white sm:text-[2rem]">
+          {article.title}
+        </h1>
+      </div>
+    </div>
+  );
 }
 
 function Picture({ resource }: { resource: KnowledgeResource }) {
@@ -150,13 +209,20 @@ function Media({ resources }: { resources: unknown }) {
 
   if (!media.length && !links.length) return null;
 
+  const videos = media.filter((r) => r.kind === "video");
+  const pictures = media.filter((r) => r.kind === "image");
+
   return (
-    <section className="space-y-4">
-      {media.map((r) =>
-        r.kind === "image" ? <Picture key={r.id} resource={r} />
-          : r.path ? <UploadedVideo key={r.id} resource={r} />
-            : <EmbeddedVideo key={r.id} resource={r} />,
+    <section className="space-y-5">
+      {videos.length > 0 && (
+        <div className="space-y-3">
+          <h2 className="flex items-center gap-2 text-base font-semibold">
+            <PlayCircle className="h-5 w-5 text-primary" aria-hidden /> Watch
+          </h2>
+          {videos.map((r) => (r.path ? <UploadedVideo key={r.id} resource={r} /> : <EmbeddedVideo key={r.id} resource={r} />))}
+        </div>
       )}
+      {pictures.map((r) => <Picture key={r.id} resource={r} />)}
       {links.length > 0 && (
         <div className="rounded-xl border bg-muted/20 p-4">
           <h3 className="mb-2 text-sm font-semibold">Read more</h3>
@@ -185,13 +251,19 @@ function PointList({ title, points, mark }: { title: string; points?: string[]; 
   if (!points?.length) return null;
   const Icon = mark === "do" ? Check : X;
   return (
-    <section className="rounded-xl border p-5">
-      <h3 className="mb-3 text-base font-semibold">{title}</h3>
+    <section className={`rounded-2xl border p-5 ${mark === "do" ? "border-success/25 bg-success/[0.06]" : "border-destructive/25 bg-destructive/[0.05]"}`}>
+      <h3 className="mb-3 flex items-center gap-2 text-base font-semibold">
+        <span className={`grid h-6 w-6 place-items-center rounded-full ${mark === "do" ? "bg-success/15 text-success" : "bg-destructive/15 text-destructive"}`}>
+          <Icon className="h-3.5 w-3.5" aria-hidden />
+        </span>
+        {title}
+      </h3>
       <ul className="space-y-2.5">
         {points.map((p, i) => (
           <li key={i} className="flex gap-2.5 text-[15px] leading-relaxed">
             {/* Colour never carries the meaning on its own - the tick, the
-                cross and the heading all say it too. */}
+                cross and the heading all say it too, which is also what makes
+                the monochrome printed handout readable. */}
             <Icon
               className={`mt-1 h-4 w-4 shrink-0 ${mark === "do" ? "text-success" : "text-destructive"}`}
               aria-hidden
@@ -209,60 +281,90 @@ function ArticleBody({ article }: { article: ViewerArticle }) {
   const facts = patientFacts(article.patient_facts);
   const cards = factCards(facts);
   const text = String(article.patient_summary ?? "").trim();
+  const [lead, ...rest] = text ? text.split(/\n{2,}/).map((p) => p.trim()) : [];
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-3xl space-y-8 px-4 py-6 sm:px-6">
-      {text && (
-        <section className="space-y-4 text-[17px] leading-[1.75] sm:text-lg">
-          {text.split(/\n{2,}/).map((p, i) => (
-            <p key={i} className="whitespace-pre-wrap">{p.trim()}</p>
-          ))}
-        </section>
-      )}
-
-      {cards.length > 0 && (
-        <section>
-          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">At a glance</h2>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            {cards.map(({ key, label, value }) => {
-              const Icon = CARD_ICONS[key];
-              return (
-                <div key={key} className="rounded-xl border bg-card/60 p-4">
-                  <Icon className="h-5 w-5 text-primary" aria-hidden />
-                  <p className="mt-2.5 text-[11px] uppercase tracking-wide text-muted-foreground">{label}</p>
-                  <p className="text-[15px] font-semibold leading-snug">{value}</p>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      <Media resources={article.resources} />
-
-      {(facts.dos?.length || facts.donts?.length) ? (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <PointList title="Please do" points={facts.dos} mark="do" />
-          <PointList title="Please don't" points={facts.donts} mark="dont" />
-        </div>
-      ) : null}
-
-      {facts.timeline?.length ? (
-        <section>
-          <h2 className="mb-3 text-base font-semibold">What happens, and when</h2>
-          <ol className="space-y-0">
-            {facts.timeline.map((step, i) => (
-              <li key={i} className="flex flex-col gap-1 border-t py-3.5 sm:flex-row sm:gap-6">
-                <span className="shrink-0 text-[15px] font-medium sm:w-44">{step.when}</span>
-                <span className="text-[15px] leading-relaxed text-muted-foreground">{step.what}</span>
-              </li>
+    <>
+      <Hero article={article} />
+      <div className="mx-auto w-full min-w-0 max-w-3xl space-y-10 px-4 py-8 sm:px-6">
+        {lead && (
+          <section className="space-y-4">
+            {/* The first paragraph carries the weight: larger, darker, and
+                marked with a rule, so somebody who reads one thing reads the
+                right thing. The rest follows at body size. */}
+            <p className="border-l-[3px] border-primary/60 pl-4 text-lg font-medium leading-[1.65] text-foreground sm:text-xl">
+              {lead}
+            </p>
+            {rest.map((p, i) => (
+              <p key={i} className="whitespace-pre-wrap text-[17px] leading-[1.75]">{p}</p>
             ))}
-          </ol>
-        </section>
-      ) : null}
+          </section>
+        )}
 
-      <p className="border-t pt-4 text-xs italic text-muted-foreground">{PATIENT_SUMMARY_DISCLAIMER}</p>
-    </div>
+        {cards.length > 0 && (
+          <Reveal>
+            <section>
+              <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">At a glance</h2>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                {cards.map(({ key, label, value }, i) => {
+                  const Icon = CARD_ICONS[key];
+                  return (
+                    <div
+                      key={key}
+                      className="rounded-2xl border bg-gradient-to-b from-primary/[0.07] to-transparent p-4"
+                      style={{ transitionDelay: `${i * 40}ms` }}
+                    >
+                      <span className="grid h-9 w-9 place-items-center rounded-full bg-primary/10">
+                        <Icon className="h-[18px] w-[18px] text-primary" aria-hidden />
+                      </span>
+                      <p className="mt-3 text-[11px] uppercase tracking-wide text-muted-foreground">{label}</p>
+                      <p className="text-[15px] font-semibold leading-snug">{value}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          </Reveal>
+        )}
+
+        <Reveal><Media resources={article.resources} /></Reveal>
+
+        {(facts.dos?.length || facts.donts?.length) ? (
+          <Reveal>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <PointList title="Please do" points={facts.dos} mark="do" />
+              <PointList title="Please don't" points={facts.donts} mark="dont" />
+            </div>
+          </Reveal>
+        ) : null}
+
+        {facts.timeline?.length ? (
+          <Reveal>
+            <section>
+              <h2 className="mb-4 text-lg font-semibold">What happens, and when</h2>
+              {/* A numbered track rather than a list of rows. The line and the
+                  numbers are what make it read as a sequence at a glance,
+                  which is the whole reason a brochure draws it this way. */}
+              <ol className="relative space-y-5 border-l-2 border-primary/15 pl-7">
+                {facts.timeline.map((step, i) => (
+                  <li key={i} className="relative">
+                    <span className="absolute -left-[38px] grid h-7 w-7 place-items-center rounded-full border-2 border-background bg-primary text-xs font-semibold text-primary-foreground">
+                      {i + 1}
+                    </span>
+                    <p className="text-[15px] font-semibold leading-snug">{step.when}</p>
+                    <p className="mt-0.5 text-[15px] leading-relaxed text-muted-foreground">{step.what}</p>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          </Reveal>
+        ) : null}
+
+        <p className="rounded-xl bg-muted/40 px-4 py-3 text-xs italic text-muted-foreground">
+          {PATIENT_SUMMARY_DISCLAIMER}
+        </p>
+      </div>
+    </>
   );
 }
 
@@ -416,12 +518,13 @@ export function PatientArticleViewer({
       >
         <header className="flex flex-wrap items-start justify-between gap-3 border-b px-4 py-3.5 sm:px-6">
           <div className="min-w-0">
-            <DialogTitle className="truncate text-lg font-semibold sm:text-xl">
-              {current?.title ?? "Patient information"}
-            </DialogTitle>
-            <DialogDescription className="truncate text-xs text-muted-foreground">
-              {/* The service only when it adds something; most articles are
-                  titled after their service, and "X · X" reads as a bug. */}
+            {/* The hero below carries the title at full size. Repeating it here
+                an inch above itself read as a mistake, so the bar keeps only
+                what the hero does not say - and the dialog still has its
+                accessible name, which Radix requires and a screen reader
+                announces on open. */}
+            <DialogTitle className="sr-only">{current?.title ?? "Patient information"}</DialogTitle>
+            <DialogDescription className="truncate text-sm font-medium text-muted-foreground">
               {serviceName && serviceName !== current?.title ? `${serviceName} · ` : ""}Written for patients
             </DialogDescription>
           </div>

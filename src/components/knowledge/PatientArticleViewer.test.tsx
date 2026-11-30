@@ -65,7 +65,9 @@ beforeEach(() => {
 describe("what the patient sees", () => {
   it("shows the title, the overview and the glance cards", () => {
     render_();
-    expect(screen.getByText("FACE HAIR REDUCTION")).toBeTruthy();
+    // Once as the hero heading a patient reads, once as the dialog's
+    // accessible name for a screen reader - not twice on screen.
+    expect(screen.getByRole("heading", { level: 1, name: "FACE HAIR REDUCTION" })).toBeTruthy();
     expect(screen.getByText(/Facial laser treatment can reduce hair/)).toBeTruthy();
     // Paragraphs are split on blank lines, not run together.
     expect(screen.getByText("Results are not guaranteed.")).toBeTruthy();
@@ -137,6 +139,53 @@ describe("what the patient sees", () => {
     });
     expect(document.body.querySelector("img")).toBeNull();
     expect(document.body.textContent).not.toContain("Loading picture");
+  });
+
+  it("leads with the cover picture, which is what stops it being a wall of text", async () => {
+    render_({ article: { ...ARTICLE, cover_image_path: "covers/face.png" } as never });
+    await waitFor(() => expect(document.body.querySelector("img")).toBeTruthy());
+    const hero = document.body.querySelector("img")!;
+    expect(hero.getAttribute("src")).toBe("https://signed.test/pic.png");
+    // Decorative: the title sits over it as real text, so a screen reader
+    // must not hear the picture announced as well.
+    expect(hero.getAttribute("alt")).toBe("");
+  });
+
+  it("still draws the band when an article has no cover", () => {
+    render_({ article: { ...ARTICLE, cover_image_path: null, resources: [] } as never });
+    // The heading has somewhere to sit either way; it never collapses to
+    // plain text on a white page.
+    expect(screen.getByRole("heading", { level: 1, name: "FACE HAIR REDUCTION" })).toBeTruthy();
+  });
+
+  it("sets the first paragraph apart from the rest", () => {
+    render_();
+    const lead = screen.getByText(/Facial laser treatment can reduce hair/);
+    const body = screen.getByText("Results are not guaranteed.");
+    expect(lead.className).not.toBe(body.className);
+    expect(lead.className).toMatch(/text-lg|text-xl/);
+  });
+
+  it("heads the video so a patient knows there is something to watch", async () => {
+    render_();
+    expect(await screen.findByRole("heading", { name: /watch/i })).toBeTruthy();
+  });
+
+  it("numbers the timeline steps", () => {
+    render_({
+      article: {
+        ...ARTICLE,
+        patient_facts: {
+          timeline: [
+            { when: "Before", what: "One." },
+            { when: "On the day", what: "Two." },
+            { when: "After", what: "Three." },
+          ],
+        },
+      } as never,
+    });
+    // A sequence has to read as a sequence; the numbers are what do that.
+    for (const n of ["1", "2", "3"]) expect(screen.getByText(n)).toBeTruthy();
   });
 
   it("carries the disclaimer", () => {

@@ -1,0 +1,470 @@
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  ArrowLeft, CalendarDays, Check, Clock, ExternalLink, Hourglass, Library,
+  Printer, Search, Smile, Sparkles, X,
+} from "lucide-react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import {
+  articleResources, KNOWLEDGE_BUCKET, matchesDemographics,
+  type KnowledgeArticle, type KnowledgeResource,
+} from "@/lib/knowledge";
+import {
+  factCards, patientFacts, patientSummaryIsPublic, PATIENT_SUMMARY_DISCLAIMER,
+  type FactCardKey,
+} from "@/lib/patientSummary";
+import { embeddableVideo, VIDEO_PROVIDER_LABEL } from "@/lib/videoEmbed";
+import { printPatientHandout } from "@/lib/patientHandout";
+import { reserveTab } from "@/lib/newTab";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+
+/**
+ * The article, full screen, for the patient to read.
+ *
+ * The clinic's goal for knowledge articles is a doctor turning the monitor
+ * round and explaining a treatment. Until now that meant the patient summary
+ * rendered inside the prescription dialog - a panel a few hundred pixels tall,
+ * under the doctor's half-typed notes, with the article's internal
+ * like/dislike counts and the doctors' own comments about it directly
+ * underneath. This is the same content with the room in mind.
+ *
+ * ── What it deliberately does not contain ──
+ *
+ * No clinical protocol, no contraindications, no doctor feedback, no open
+ * counts. Not hidden with CSS - simply never rendered, so there is nothing to
+ * scroll down to and find. That is the one property worth a test of its own.
+ *
+ * Everything shown is the clinician-approved patient version: the same fields
+ * the printed handout uses, so what a patient is shown and what they take home
+ * cannot drift apart.
+ */
+
+const CARD_ICONS: Record<FactCardKey, typeof Clock> = {
+  sessions: CalendarDays,
+  each_visit: Clock,
+  downtime: Hourglass,
+  comfort: Smile,
+  results_when: Sparkles,
+};
+
+type ViewerArticle = Pick<
+  KnowledgeArticle,
+  "id" | "title" | "summary" | "status" | "is_active" | "patient_summary" | "patient_facts" | "resources"
+>;
+
+/** A signed URL for a picture in the private bucket. Shares react-query's
+ *  cache with ArticleResources, which asks under the same key. */
+function useSignedUrl(path: string | undefined) {
+  return useQuery({
+    queryKey: ["knowledge-resource-url", path],
+    enabled: !!path,
+    staleTime: 30 * 60 * 1000,
+    queryFn: async () => {
+      if (!path) return null;
+      const { data, error } = await supabase.storage.from(KNOWLEDGE_BUCKET).createSignedUrl(path, 3600);
+      if (error) throw error;
+      return data.signedUrl;
+    },
+  });
+}
+
+function Picture({ resource }: { resource: KnowledgeResource }) {
+  // Two ways a picture reaches an article: uploaded to the private bucket
+  // (a path, which has to be signed) or pasted as a "Picture link" (a plain
+  // url). Both are offered in the editor, so both are shown here.
+  const { data: signed, error } = useSignedUrl(resource.path);
+  const url = resource.path ? signed : resource.url;
+  if (error) return null;
+  return (
+    <figure className="overflow-hidden rounded-xl border bg-muted/30">
+      {url ? (
+        <img
+          src={url}
+          alt={resource.note || resource.title}
+          loading="lazy"
+          className="max-h-[60vh] w-full bg-background object-contain"
+        />
+      ) : (
+        <div className="flex h-56 items-center justify-center text-sm text-muted-foreground">Loading picture…</div>
+      )}
+      {resource.note && (
+        <figcaption className="border-t px-4 py-2.5 text-sm text-muted-foreground">{resource.note}</figcaption>
+      )}
+    </figure>
+  );
+}
+
+function UploadedVideo({ resource }: { resource: KnowledgeResource }) {
+  const { data: url } = useSignedUrl(resource.path);
+  if (!url) return null;
+  return (
+    <figure className="overflow-hidden rounded-xl border bg-black">
+      <video controls preload="metadata" src={url} className="max-h-[60vh] w-full" />
+      {resource.note && (
+        <figcaption className="border-t bg-background px-4 py-2.5 text-sm text-muted-foreground">{resource.note}</figcaption>
+      )}
+    </figure>
+  );
+}
+
+function EmbeddedVideo({ resource }: { resource: KnowledgeResource }) {
+  const video = embeddableVideo(resource.url);
+  if (!video) return null;
+  return (
+    <figure className="overflow-hidden rounded-xl border">
+      <div className="aspect-video w-full bg-black">
+        <iframe
+          src={video.embedUrl}
+          title={resource.title || VIDEO_PROVIDER_LABEL[video.provider]}
+          className="h-full w-full"
+          allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allowFullScreen
+          referrerPolicy="strict-origin-when-cross-origin"
+          loading="lazy"
+        />
+      </div>
+      <figcaption className="border-t px-4 py-2.5 text-sm text-muted-foreground">
+        {resource.note || resource.title}
+      </figcaption>
+    </figure>
+  );
+}
+
+/** Pictures and video, in the order the clinician attached them. */
+function Media({ resources }: { resources: unknown }) {
+  // One partition, not two filters. A resource is something that plays or
+  // something you click, and deciding it once means none can be shown twice
+  // or silently dropped by two conditions that disagree. Most of the clinic's
+  // "video" resources are web pages, not videos, so that distinction is the
+  // whole job here.
+  const media: KnowledgeResource[] = [];
+  const links: KnowledgeResource[] = [];
+  for (const r of articleResources(resources)) {
+    if (r.kind === "image" && (r.path || r.url)) media.push(r);
+    else if (r.kind === "video" && (r.path || embeddableVideo(r.url))) media.push(r);
+    else if (r.url) links.push(r);
+  }
+
+  if (!media.length && !links.length) return null;
+
+  return (
+    <section className="space-y-4">
+      {media.map((r) =>
+        r.kind === "image" ? <Picture key={r.id} resource={r} />
+          : r.path ? <UploadedVideo key={r.id} resource={r} />
+            : <EmbeddedVideo key={r.id} resource={r} />,
+      )}
+      {links.length > 0 && (
+        <div className="rounded-xl border bg-muted/20 p-4">
+          <h3 className="mb-2 text-sm font-semibold">Read more</h3>
+          <ul className="space-y-1.5">
+            {links.map((r) => (
+              <li key={r.id}>
+                <a
+                  href={r.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-start gap-2 text-sm text-primary underline underline-offset-4"
+                >
+                  <ExternalLink className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+                  {r.title}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function PointList({ title, points, mark }: { title: string; points?: string[]; mark: "do" | "dont" }) {
+  if (!points?.length) return null;
+  const Icon = mark === "do" ? Check : X;
+  return (
+    <section className="rounded-xl border p-5">
+      <h3 className="mb-3 text-base font-semibold">{title}</h3>
+      <ul className="space-y-2.5">
+        {points.map((p, i) => (
+          <li key={i} className="flex gap-2.5 text-[15px] leading-relaxed">
+            {/* Colour never carries the meaning on its own - the tick, the
+                cross and the heading all say it too. */}
+            <Icon
+              className={`mt-1 h-4 w-4 shrink-0 ${mark === "do" ? "text-success" : "text-destructive"}`}
+              aria-hidden
+            />
+            <span>{p}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** The body of one article, as a patient reads it. */
+function ArticleBody({ article }: { article: ViewerArticle }) {
+  const facts = patientFacts(article.patient_facts);
+  const cards = factCards(facts);
+  const text = String(article.patient_summary ?? "").trim();
+
+  return (
+    <div className="mx-auto w-full min-w-0 max-w-3xl space-y-8 px-4 py-6 sm:px-6">
+      {text && (
+        <section className="space-y-4 text-[17px] leading-[1.75] sm:text-lg">
+          {text.split(/\n{2,}/).map((p, i) => (
+            <p key={i} className="whitespace-pre-wrap">{p.trim()}</p>
+          ))}
+        </section>
+      )}
+
+      {cards.length > 0 && (
+        <section>
+          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">At a glance</h2>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            {cards.map(({ key, label, value }) => {
+              const Icon = CARD_ICONS[key];
+              return (
+                <div key={key} className="rounded-xl border bg-card/60 p-4">
+                  <Icon className="h-5 w-5 text-primary" aria-hidden />
+                  <p className="mt-2.5 text-[11px] uppercase tracking-wide text-muted-foreground">{label}</p>
+                  <p className="text-[15px] font-semibold leading-snug">{value}</p>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      <Media resources={article.resources} />
+
+      {(facts.dos?.length || facts.donts?.length) ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <PointList title="Please do" points={facts.dos} mark="do" />
+          <PointList title="Please don't" points={facts.donts} mark="dont" />
+        </div>
+      ) : null}
+
+      {facts.timeline?.length ? (
+        <section>
+          <h2 className="mb-3 text-base font-semibold">What happens, and when</h2>
+          <ol className="space-y-0">
+            {facts.timeline.map((step, i) => (
+              <li key={i} className="flex flex-col gap-1 border-t py-3.5 sm:flex-row sm:gap-6">
+                <span className="shrink-0 text-[15px] font-medium sm:w-44">{step.when}</span>
+                <span className="text-[15px] leading-relaxed text-muted-foreground">{step.what}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
+
+      <p className="border-t pt-4 text-xs italic text-muted-foreground">{PATIENT_SUMMARY_DISCLAIMER}</p>
+    </div>
+  );
+}
+
+/** Shown when the article has no patient version written yet - the common
+ *  case, since only a couple of the clinic's articles have one. */
+function NothingToShow({ onWrite }: { onWrite?: () => void }) {
+  return (
+    <div className="mx-auto flex max-w-md flex-col items-center gap-3 px-6 py-20 text-center">
+      <Library className="h-10 w-10 text-muted-foreground/50" aria-hidden />
+      <h2 className="text-lg font-semibold">No patient version yet</h2>
+      <p className="text-sm text-muted-foreground">
+        This article has clinical notes but nothing written for the patient. A doctor or admin can write
+        one — there is an AI draft to start from, and it still needs approval before any patient sees it.
+      </p>
+      {onWrite && <Button className="mt-1" onClick={onWrite}>Write the patient version</Button>}
+    </div>
+  );
+}
+
+/** The library, for "what else could you show me". */
+function OtherArticles({
+  currentId, age, gender, onPick, onBack,
+}: {
+  currentId: string;
+  age: number | null;
+  gender: string | null | undefined;
+  onPick: (article: ViewerArticle) => void;
+  onBack: () => void;
+}) {
+  const [term, setTerm] = useState("");
+  const { data: articles = [], isLoading } = useQuery({
+    queryKey: ["knowledge", "patient-library"],
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("knowledge_articles")
+        .select("id,title,summary,status,is_active,patient_summary,patient_facts,resources,gender,age_rule,min_age,max_age")
+        .is("deleted_at", null)
+        .eq("status", "published")
+        .eq("is_active", true)
+        .order("title");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  // Only what a patient may be shown: published, active and actually written.
+  const ready = articles.filter((a) => patientSummaryIsPublic(a));
+  const needle = term.trim().toLowerCase();
+  const shown = needle
+    ? ready.filter((a) =>
+        `${a.title} ${a.summary}`.toLowerCase().includes(needle))
+    : ready;
+
+  return (
+    <div className="mx-auto w-full max-w-3xl space-y-4 px-4 py-6 sm:px-6">
+      <div className="flex items-center gap-2">
+        <Button variant="ghost" size="sm" onClick={onBack} className="gap-1.5">
+          <ArrowLeft className="h-4 w-4" aria-hidden /> Back
+        </Button>
+      </div>
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+        <Input
+          value={term}
+          onChange={(e) => setTerm(e.target.value)}
+          placeholder="Search treatments…"
+          className="pl-9"
+          aria-label="Search treatments"
+        />
+      </div>
+
+      {isLoading ? (
+        <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>
+      ) : !shown.length ? (
+        <p className="py-10 text-center text-sm text-muted-foreground">
+          {ready.length ? "Nothing matches that search." : "No treatments have a patient version yet."}
+        </p>
+      ) : (
+        <ul className="grid gap-2.5 sm:grid-cols-2">
+          {shown.map((a) => {
+            const fits = matchesDemographics(a, age, gender);
+            return (
+              <li key={a.id}>
+                <button
+                  type="button"
+                  onClick={() => onPick(a)}
+                  disabled={a.id === currentId}
+                  className="h-full w-full rounded-xl border p-4 text-left transition-transform hover:-translate-y-0.5 disabled:cursor-default disabled:opacity-50 motion-reduce:transform-none motion-reduce:transition-none"
+                >
+                  <p className="font-medium leading-snug">{a.title}</p>
+                  {a.summary && (
+                    <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{a.summary}</p>
+                  )}
+                  <p className="mt-2 text-[11px] uppercase tracking-wide text-muted-foreground">
+                    {a.id === currentId ? "Showing now" : fits ? "Suited to this patient" : "Written for other patients"}
+                  </p>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export function PatientArticleViewer({
+  article, open, onOpenChange, serviceName, age = null, gender, onWritePatientVersion,
+}: {
+  article: ViewerArticle | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  serviceName?: string;
+  /** The patient in the room, so the library can say what suits them. */
+  age?: number | null;
+  gender?: string | null;
+  onWritePatientVersion?: () => void;
+}) {
+  const [shown, setShown] = useState<ViewerArticle | null>(null);
+  const [browsing, setBrowsing] = useState(false);
+
+  // The article passed in wins until the doctor picks another from the
+  // library; reopening on a different article resets the choice.
+  const current = shown?.id && shown.id !== article?.id ? shown : article;
+  const ready = useMemo(() => !!current && patientSummaryIsPublic(current), [current]);
+
+  const print = () => {
+    if (!current) return;
+    const tab = reserveTab();
+    void printPatientHandout(current as KnowledgeArticle, { serviceName: serviceName || current.title }, tab)
+      .catch((e) => toast.error(e instanceof Error ? e.message : "The handout could not be prepared"));
+  };
+
+  const close = (next: boolean) => {
+    if (!next) { setShown(null); setBrowsing(false); }
+    onOpenChange(next);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={close}>
+      <DialogContent
+        /* Full bleed. The shared dialog is built for a centred panel - it caps
+           height at 92dvh, insets the width, rounds and pads - so each of
+           those is undone here rather than by changing the primitive every
+           other dialog in the app uses. `[&>button]:hidden` removes that
+           component's own small X, which is a direct child; the Close button
+           in the header below is nested, and is the one a patient can see. */
+        className="grid h-[100dvh] max-h-none w-screen max-w-none translate-x-0 translate-y-0 grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden rounded-none border-0 p-0 left-0 top-0 [&>button]:hidden"
+        data-testid="patient-article-viewer"
+      >
+        <header className="flex flex-wrap items-start justify-between gap-3 border-b px-4 py-3.5 sm:px-6">
+          <div className="min-w-0">
+            <DialogTitle className="truncate text-lg font-semibold sm:text-xl">
+              {current?.title ?? "Patient information"}
+            </DialogTitle>
+            <DialogDescription className="truncate text-xs text-muted-foreground">
+              {/* The service only when it adds something; most articles are
+                  titled after their service, and "X · X" reads as a bug. */}
+              {serviceName && serviceName !== current?.title ? `${serviceName} · ` : ""}Written for patients
+            </DialogDescription>
+          </div>
+          {/* On a phone the three labels together are wider than the screen,
+              and Close was the one that fell off the edge. Below sm the two
+              secondary actions keep their icon and lose their words; Close
+              keeps both, because it is the one somebody needs to find in a
+              hurry with a patient watching. */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {!browsing && (
+              <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setBrowsing(true)} aria-label="See other articles">
+                <Library className="h-4 w-4" aria-hidden />
+                <span className="hidden sm:inline">See other articles</span>
+              </Button>
+            )}
+            {ready && !browsing && (
+              <Button variant="outline" size="sm" className="gap-1.5" onClick={print} aria-label="Print handout">
+                <Printer className="h-4 w-4" aria-hidden />
+                <span className="hidden sm:inline">Print handout</span>
+              </Button>
+            )}
+            <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => close(false)}>
+              <X className="h-4 w-4" aria-hidden /> Close
+            </Button>
+          </div>
+        </header>
+
+        <div className="overflow-y-auto">
+          {browsing ? (
+            <OtherArticles
+              currentId={current?.id ?? ""}
+              age={age}
+              gender={gender}
+              onBack={() => setBrowsing(false)}
+              onPick={(a) => { setShown(a); setBrowsing(false); }}
+            />
+          ) : !current || !ready ? (
+            <NothingToShow onWrite={onWritePatientVersion} />
+          ) : (
+            <ArticleBody article={current} />
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

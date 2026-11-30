@@ -3,13 +3,13 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, BookOpen, Copy, Printer, Users } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { ageInYears, matchesDemographics, targetLabel } from "@/lib/knowledge";
+import { ageInYears, matchesDemographics, targetLabel, type KnowledgeArticle } from "@/lib/knowledge";
 import { useKnowledgeCategories, useKnowledgeStats } from "@/hooks/useKnowledge";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ArticleContent } from "./ArticleContent";
 import { ArticleEngagement, EngagementMeter } from "./ArticleEngagement";
-import { PatientSummary } from "./PatientSummary";
+import { PatientArticleViewer } from "./PatientArticleViewer";
 import { patientSummaryIsPublic } from "@/lib/patientSummary";
 import { printPatientHandout } from "@/lib/patientHandout";
 import { reserveTab } from "@/lib/newTab";
@@ -18,9 +18,12 @@ import { Link } from "react-router-dom";
 interface Props { patientId: string; serviceIds?: (string | null)[]; serviceNames?: string[]; onCopyCare?: (text: string, serviceId: string) => void; }
 export function ClinicalGuidelines({ patientId, serviceIds = [], serviceNames = [], onCopyCare }: Props) {
   const [opened, setOpened] = useState<Set<string>>(new Set());
-  /** Per article, so one open guideline can be shown to the patient while
-   *  the others stay clinical. Resets on close, like `opened`. */
-  const [patientView, setPatientView] = useState<Set<string>>(new Set());
+  /** The article currently being shown to the patient, full screen. One at a
+   *  time, because there is one screen and one patient. It used to be a set
+   *  of inline toggles; the patient summary rendered inside this panel, a few
+   *  hundred pixels tall, with the doctors' own comments about the article
+   *  directly underneath it. */
+  const [showing, setShowing] = useState<KnowledgeArticle | null>(null);
   const ids = [...new Set(serviceIds.filter((id): id is string => !!id))].sort();
   const names = [...new Set(serviceNames.filter(Boolean).map((s) => s.trim()))].sort();
   const { data: categories = [] } = useKnowledgeCategories();
@@ -62,8 +65,8 @@ export function ClinicalGuidelines({ patientId, serviceIds = [], serviceNames = 
                   published and active, which patientSummaryIsPublic re-checks
                   rather than assuming from this panel's query. */}
               {patientSummaryIsPublic(a) && <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant={patientView.has(a.id) ? "default" : "outline"} data-testid="patient-view-toggle" onClick={() => setPatientView((previous) => { const next = new Set(previous); if (next.has(a.id)) next.delete(a.id); else next.add(a.id); return next; })}>
-                  <Users className="h-3.5 w-3.5 mr-2" />{patientView.has(a.id) ? "Show clinical view" : "Show patient view"}
+                <Button size="sm" variant="outline" data-testid="patient-view-toggle" onClick={() => setShowing(a)}>
+                  <Users className="h-3.5 w-3.5 mr-2" />Show patient view
                 </Button>
                 <Button size="sm" variant="outline" onClick={() => {
                   // reserveTab FIRST, in the click itself - see src/lib/newTab.ts.
@@ -71,7 +74,7 @@ export function ClinicalGuidelines({ patientId, serviceIds = [], serviceNames = 
                   void printPatientHandout(a, { serviceName: a.title }, tab).catch((e) => toast.error((e as Error).message));
                 }}><Printer className="h-3.5 w-3.5 mr-2" />Print handout</Button>
               </div>}
-              {patientView.has(a.id) ? <PatientSummary article={a} /> : <ArticleContent article={a} />}
+              <ArticleContent article={a} />
               {a.pre_post_care && <Button size="sm" variant="outline" onClick={async () => {
                 try { if (addCare) { addCare(a.pre_post_care, a.service_id); toast.success("Care added to prescription notes. Review before saving."); } else { await navigator.clipboard.writeText(a.pre_post_care); toast.success("Care instructions copied"); } } catch { toast.error("Could not copy care instructions"); }
               }}><Copy className="h-3.5 w-3.5 mr-2" />{addCare ? "Add care to prescription notes" : "Copy care instructions"}</Button>}
@@ -81,5 +84,16 @@ export function ClinicalGuidelines({ patientId, serviceIds = [], serviceNames = 
         })}
       </div>
     </>}
+    {/* One viewer for the panel, not one per article: the patient is shown a
+        single thing at a time, full screen, with none of the clinical text or
+        doctor feedback that surrounds it here. */}
+    <PatientArticleViewer
+      article={showing}
+      open={!!showing}
+      onOpenChange={(next) => { if (!next) setShowing(null); }}
+      serviceName={showing?.title}
+      age={data?.age ?? null}
+      gender={data?.gender}
+    />
   </section>;
 }

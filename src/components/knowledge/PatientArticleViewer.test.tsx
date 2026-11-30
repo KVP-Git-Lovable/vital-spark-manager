@@ -1,0 +1,239 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { PatientArticleViewer } from "./PatientArticleViewer";
+import { PATIENT_SUMMARY_DISCLAIMER } from "@/lib/patientSummary";
+
+/**
+ * The screen a patient actually looks at.
+ *
+ * Before this existed, the patient summary was rendered inside the
+ * prescription dialog with the doctors' own likes, dislikes and comments about
+ * the article immediately below it. The assertions that matter most here are
+ * therefore the negative ones: what is NOT on the page when the monitor is
+ * turned round.
+ */
+
+const library = vi.fn();
+
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: {
+    storage: { from: () => ({ createSignedUrl: vi.fn().mockResolvedValue({ data: { signedUrl: "https://signed.test/pic.png" }, error: null }) }) },
+    from: () => {
+      const chain: Record<string, unknown> = {};
+      for (const m of ["select", "is", "eq", "order"]) chain[m] = () => chain;
+      (chain as { then: unknown }).then = (resolve: (v: unknown) => void) => resolve({ data: library(), error: null });
+      return chain;
+    },
+  },
+}));
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+
+const ARTICLE = {
+  id: "a1",
+  title: "FACE HAIR REDUCTION",
+  summary: "Laser hair reduction overview.",
+  status: "published",
+  is_active: true,
+  patient_summary: "Facial laser treatment can reduce hair over several sessions.\n\nResults are not guaranteed.",
+  patient_facts: {
+    sessions: "6–8 sessions",
+    comfort: "You may feel discomfort.",
+    dos: ["Use sunscreen every day."],
+    donts: ["Do not wax between sessions."],
+    timeline: [{ when: "Before treatment", what: "Your doctor assesses your skin." }],
+  },
+  resources: [
+    { id: "r1", kind: "image", title: "diagram.png", path: "x/y/z.png", note: "How the laser works." },
+    { id: "r2", kind: "video", title: "How it works", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+    { id: "r3", kind: "video", title: "AAD page on hair removal", url: "https://www.aad.org/public/cosmetic/hair-removal" },
+  ],
+};
+
+const render_ = (props: Partial<React.ComponentProps<typeof PatientArticleViewer>> = {}) =>
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <PatientArticleViewer article={ARTICLE as never} open onOpenChange={() => {}} {...props} />
+    </QueryClientProvider>,
+  );
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  library.mockReturnValue([ARTICLE]);
+});
+
+describe("what the patient sees", () => {
+  it("shows the title, the overview and the glance cards", () => {
+    render_();
+    expect(screen.getByText("FACE HAIR REDUCTION")).toBeTruthy();
+    expect(screen.getByText(/Facial laser treatment can reduce hair/)).toBeTruthy();
+    // Paragraphs are split on blank lines, not run together.
+    expect(screen.getByText("Results are not guaranteed.")).toBeTruthy();
+    expect(screen.getByText("6–8 sessions")).toBeTruthy();
+    expect(screen.getByText("You may feel discomfort.")).toBeTruthy();
+  });
+
+  it("shows the do, the don't and the timeline", () => {
+    render_();
+    expect(screen.getByText("Please do")).toBeTruthy();
+    expect(screen.getByText("Use sunscreen every day.")).toBeTruthy();
+    expect(screen.getByText("Please don't")).toBeTruthy();
+    expect(screen.getByText("Do not wax between sessions.")).toBeTruthy();
+    expect(screen.getByText("What happens, and when")).toBeTruthy();
+    expect(screen.getByText("Your doctor assesses your skin.")).toBeTruthy();
+  });
+
+  it("plays a YouTube resource instead of linking away to it", async () => {
+    render_();
+    const frame = await waitFor(() => {
+      const f = document.body.querySelector("iframe");
+      if (!f) throw new Error("no iframe");
+      return f;
+    });
+    expect(frame.getAttribute("src")).toContain("youtube-nocookie.com/embed/dQw4w9WgXcQ");
+  });
+
+  it("keeps an ordinary web page as a link under Read more", () => {
+    // Every "video" resource in the clinic's data today is a web page, not a
+    // video. Those must not become an empty frame.
+    render_();
+    expect(screen.getByText("Read more")).toBeTruthy();
+    const link = screen.getByText("AAD page on hair removal").closest("a");
+    expect(link?.getAttribute("href")).toBe("https://www.aad.org/public/cosmetic/hair-removal");
+    expect(link?.getAttribute("rel")).toContain("noopener");
+  });
+
+  it("shows the article's picture with its caption, not its filename", async () => {
+    render_();
+    await waitFor(() => expect(document.body.querySelector("img")).toBeTruthy());
+    const img = document.body.querySelector("img")!;
+    expect(img.getAttribute("src")).toBe("https://signed.test/pic.png");
+    // The alt is the clinician's note; "diagram.png" is a filename and says
+    // nothing to a patient.
+    expect(img.getAttribute("alt")).toBe("How the laser works.");
+    expect(document.body.textContent).not.toContain("diagram.png");
+  });
+
+  it("shows a pasted picture link as a picture, not as further reading", async () => {
+    // The editor offers "Picture link" as well as an upload, so an image can
+    // arrive with a url and no path. It used to fall through to Read more.
+    render_({
+      article: {
+        ...ARTICLE,
+        resources: [{ id: "r9", kind: "image", title: "chart", url: "https://pics.test/chart.png", note: "A chart." }],
+      } as never,
+    });
+    await waitFor(() => expect(document.body.querySelector("img")).toBeTruthy());
+    expect(document.body.querySelector("img")!.getAttribute("src")).toBe("https://pics.test/chart.png");
+    expect(screen.queryByText("Read more")).toBeNull();
+  });
+
+  it("skips a picture with nothing to show rather than spinning for ever", () => {
+    // The editor cannot make one, but the resources column is jsonb and has
+    // been written by an import and by the AI. Without the guard this shows
+    // "Loading picture…" permanently, mid-consultation.
+    render_({
+      article: { ...ARTICLE, resources: [{ id: "r8", kind: "image", title: "ghost" }] } as never,
+    });
+    expect(document.body.querySelector("img")).toBeNull();
+    expect(document.body.textContent).not.toContain("Loading picture");
+  });
+
+  it("carries the disclaimer", () => {
+    render_();
+    // The shared constant, so the viewer and the printed handout say the
+    // same thing rather than two near-identical sentences.
+    expect(screen.getByText(PATIENT_SUMMARY_DISCLAIMER)).toBeTruthy();
+  });
+});
+
+describe("what the patient must never see", () => {
+  it("renders no clinical text, however the article is loaded", () => {
+    // The viewer is given the whole article row elsewhere in the app, so the
+    // protection has to be that these fields are never read - not that the
+    // caller remembered to strip them.
+    render_({
+      article: {
+        ...ARTICLE,
+        clinical_protocol: "Use the 1064nm handpiece at 14 J/cm2.",
+        contraindications: "Avoid in active infection.",
+        pre_post_care: "Ice for ten minutes.",
+      } as never,
+    });
+    expect(document.body.textContent).not.toContain("1064nm");
+    expect(document.body.textContent).not.toContain("Avoid in active infection");
+    expect(document.body.textContent).not.toContain("Ice for ten minutes");
+  });
+
+  it("renders no doctor feedback, votes or open counts", () => {
+    render_();
+    const text = document.body.textContent ?? "";
+    for (const leak of ["opens", "Doctor feedback", "Post comment", "Previous comments"]) {
+      expect(text).not.toContain(leak);
+    }
+  });
+});
+
+describe("when there is no patient version", () => {
+  it("says so and offers to write one", () => {
+    const onWrite = vi.fn();
+    render_({
+      article: { ...ARTICLE, patient_summary: "", patient_facts: {} } as never,
+      onWritePatientVersion: onWrite,
+    });
+    expect(screen.getByText("No patient version yet")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /write the patient version/i }));
+    expect(onWrite).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses an unpublished article even when the words are written", () => {
+    // patientSummaryIsPublic is the gate everywhere else; the viewer asks it
+    // again rather than trusting whoever opened it.
+    render_({ article: { ...ARTICLE, status: "draft" } as never });
+    expect(screen.getByText("No patient version yet")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("Facial laser treatment can reduce hair");
+  });
+
+  it("offers no handout for something a patient may not be shown", () => {
+    render_({ article: { ...ARTICLE, is_active: false } as never });
+    expect(screen.queryByRole("button", { name: /print handout/i })).toBeNull();
+  });
+});
+
+describe("see other articles", () => {
+  it("lists only articles a patient may be shown", async () => {
+    library.mockReturnValue([
+      ARTICLE,
+      { ...ARTICLE, id: "a2", title: "SKIN BOOSTER" },
+      { ...ARTICLE, id: "a3", title: "NOT WRITTEN YET", patient_summary: "", patient_facts: {} },
+    ]);
+    render_();
+    fireEvent.click(screen.getByRole("button", { name: /see other articles/i }));
+
+    await screen.findByText("SKIN BOOSTER");
+    expect(screen.queryByText("NOT WRITTEN YET")).toBeNull();
+  });
+
+  it("switches the viewer to the article picked, without leaving", async () => {
+    library.mockReturnValue([ARTICLE, { ...ARTICLE, id: "a2", title: "SKIN BOOSTER" }]);
+    render_();
+    fireEvent.click(screen.getByRole("button", { name: /see other articles/i }));
+    fireEvent.click(await screen.findByText("SKIN BOOSTER"));
+
+    await waitFor(() => expect(screen.getAllByText("SKIN BOOSTER").length).toBeGreaterThan(0));
+    expect(screen.getByText(/Facial laser treatment can reduce hair/)).toBeTruthy();
+  });
+
+  it("says which articles suit the patient in the room", async () => {
+    library.mockReturnValue([
+      { ...ARTICLE, id: "a2", title: "SKIN BOOSTER", gender: "both", age_rule: "all_ages", min_age: null, max_age: null },
+      { ...ARTICLE, id: "a3", title: "FOR CHILDREN", gender: "both", age_rule: "range", min_age: 0, max_age: 12 },
+    ]);
+    render_({ age: 30, gender: "male" });
+    fireEvent.click(screen.getByRole("button", { name: /see other articles/i }));
+
+    await screen.findByText("SKIN BOOSTER");
+    expect(screen.getByText("Suited to this patient")).toBeTruthy();
+    expect(screen.getByText("Written for other patients")).toBeTruthy();
+  });
+});

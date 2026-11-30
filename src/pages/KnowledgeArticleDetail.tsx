@@ -11,6 +11,7 @@ import { ArticleEditor } from "@/components/knowledge/ArticleEditor";
 import { ArticleEngagement } from "@/components/knowledge/ArticleEngagement";
 import { ArticleHistory } from "@/components/knowledge/ArticleHistory";
 import { PatientSummary } from "@/components/knowledge/PatientSummary";
+import { PatientArticleViewer } from "@/components/knowledge/PatientArticleViewer";
 import { hasPatientSummary, patientSummaryIsPublic, WRITE_SUMMARY_CTA } from "@/lib/patientSummary";
 import { printPatientHandout } from "@/lib/patientHandout";
 import { reserveTab } from "@/lib/newTab";
@@ -47,6 +48,7 @@ export default function KnowledgeArticleDetail() {
    *  section AND starts writing, rather than showing a second button of the
    *  same name and waiting - which is what it used to do. */
   const [editorStart, setEditorStart] = useState<"patient-summary" | undefined>();
+  const [showingToPatient, setShowingToPatient] = useState(false);
   const [cloning, setCloning] = useState<KnowledgeArticle | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -173,6 +175,16 @@ export default function KnowledgeArticleDetail() {
                   </div>
                 ) : (
                   <>
+                    {/* The patient version is read across a desk, not from the
+                        doctor's chair. The inline preview below stays as the
+                        editor's check on their own words; this is the one a
+                        patient is actually shown. */}
+                    {canPrintHandout && (
+                      <Button size="sm" className="mr-2" data-testid="show-to-patient"
+                        onClick={() => setShowingToPatient(true)}>
+                        <Users className="h-4 w-4 mr-2" />Show to patient
+                      </Button>
+                    )}
                     {canPrintHandout && (
                       <Button size="sm" variant="outline" onClick={() => {
                         // reserveTab FIRST, inside the click, or the browser treats
@@ -196,6 +208,18 @@ export default function KnowledgeArticleDetail() {
             <ArticleContent article={article} collapsible />
           )}
           <ArticleEngagement key={article.id} articleId={article.id} />
+
+          <PatientArticleViewer
+            article={article}
+            open={showingToPatient}
+            onOpenChange={setShowingToPatient}
+            serviceName={article.title}
+            onWritePatientVersion={() => {
+              setShowingToPatient(false);
+              setEditorStart("patient-summary");
+              setEditor(article);
+            }}
+          />
           {canEdit && <ArticleHistory article={article} />}
         </article>
       )}

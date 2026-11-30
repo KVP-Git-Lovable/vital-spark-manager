@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { PatientArticleViewer, PatientArticleBody } from "./PatientArticleViewer";
 import { PATIENT_SUMMARY_DISCLAIMER } from "@/lib/patientSummary";
@@ -302,7 +302,11 @@ describe("see other articles", () => {
     expect(screen.getByText(/Facial laser treatment can reduce hair/)).toBeTruthy();
   });
 
-  it("says which articles suit the patient in the room", async () => {
+  it("groups by who the article was written for, suited ones first", async () => {
+    // It used to caption each tile, and the only other thing it could say was
+    // "Written for other patients" - which the patient is sitting in front of
+    // the monitor reading. A heading over a group tells the doctor the same
+    // thing without putting a verdict on the patient's own tile.
     library.mockReturnValue([
       { ...ARTICLE, id: "a2", title: "SKIN BOOSTER", gender: "both", age_rule: "all_ages", min_age: null, max_age: null },
       { ...ARTICLE, id: "a3", title: "FOR CHILDREN", gender: "both", age_rule: "range", min_age: 0, max_age: 12 },
@@ -311,8 +315,157 @@ describe("see other articles", () => {
     fireEvent.click(screen.getByRole("button", { name: /see other articles/i }));
 
     await screen.findByText("SKIN BOOSTER");
-    expect(screen.getByText("Suited to this patient")).toBeTruthy();
-    expect(screen.getByText("Written for other patients")).toBeTruthy();
+    // Scoped to the library: the dialog's own accessible name is an sr-only
+    // h2 that would otherwise come back first.
+    const shelf = within(screen.getByTestId("patient-library"));
+    const headings = shelf.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(headings).toEqual(["Suited to this patient", "Other treatments"]);
+    // The old caption is gone, not merely moved.
+    expect(screen.queryByText(/written for other patients/i)).toBeNull();
+
+    // And under the right one: the children's article is not offered to a
+    // thirty-year-old as a suitable choice. Asserted by containment, not by
+    // order, so a reshuffle cannot pass by accident.
+    const otherShelf = shelf.getByText("Other treatments").closest("section")!;
+    expect(within(otherShelf).getByText("FOR CHILDREN")).toBeTruthy();
+    expect(within(otherShelf).queryByText("SKIN BOOSTER")).toBeNull();
+  });
+
+  it("uses no headings at all when there is nothing to split", async () => {
+    // The article page passes no age and no gender, so every article lands in
+    // one group. A section heading over the only section is noise.
+    library.mockReturnValue([
+      ARTICLE,
+      { ...ARTICLE, id: "a2", title: "SKIN BOOSTER" },
+    ]);
+    render_();
+    fireEvent.click(screen.getByRole("button", { name: /see other articles/i }));
+
+    await screen.findByText("SKIN BOOSTER");
+    expect(within(screen.getByTestId("patient-library")).queryByRole("heading", { level: 2 })).toBeNull();
+  });
+
+  it("shows each treatment's cover picture, which is why the shelf exists", async () => {
+    // The query had never asked for cover_image_path, so every tile drew a
+    // blank. Nothing else in the component would fail without it.
+    library.mockReturnValue([{ ...ARTICLE, id: "a2", title: "SKIN BOOSTER", cover_image_path: "covers/boost.png" }]);
+    render_();
+    fireEvent.click(screen.getByRole("button", { name: /see other articles/i }));
+
+    const tile = (await screen.findByText("SKIN BOOSTER")).closest("button")!;
+    await waitFor(() => expect(tile.querySelector("img")?.getAttribute("src")).toBe("https://signed.test/pic.png"));
+  });
+
+  it("draws a tinted band rather than a blank box when there is no cover", async () => {
+    library.mockReturnValue([{ ...ARTICLE, id: "a2", title: "SKIN BOOSTER", cover_image_path: null }]);
+    render_();
+    fireEvent.click(screen.getByRole("button", { name: /see other articles/i }));
+
+    const tile = (await screen.findByText("SKIN BOOSTER")).closest("button")!;
+    expect(tile.querySelector("img")).toBeNull();
+    expect(tile.innerHTML).toMatch(/bg-gradient-to-br/);
+  });
+
+  it("marks the article already on screen instead of greying it out", async () => {
+    // It used to be disabled at opacity-50, which read as broken rather than
+    // as the one you are looking at.
+    library.mockReturnValue([ARTICLE, { ...ARTICLE, id: "a2", title: "SKIN BOOSTER" }]);
+    render_();
+    fireEvent.click(screen.getByRole("button", { name: /see other articles/i }));
+
+    await screen.findByText("SKIN BOOSTER");
+    // Reached through the chip: the dialog's own accessible name is an
+    // sr-only copy of this same title.
+    const tile = screen.getByText("Showing now").closest("button")!;
+    expect(tile.hasAttribute("disabled")).toBe(true);
+    expect(tile.getAttribute("aria-current")).toBe("true");
+    expect(tile.className).not.toMatch(/opacity-50/);
+  });
+
+  it("asks the database for the cover, which is the whole reason it was blank", async () => {
+    // The mock's select() discards its argument, so no behavioural test can
+    // see this: drop the column and every tile silently falls back to a tint
+    // with nothing failing. The source is the only place it is visible.
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync("src/components/knowledge/PatientArticleViewer.tsx", "utf8");
+    const select = src.split("\n").find((l) => l.includes(".select(") && l.includes("patient_summary"))!;
+    expect(select).toContain("cover_image_path");
+  });
+
+  it("names each tile by its treatment, not just displays the words", async () => {
+    // A title tucked under an aria-hidden overlay still satisfies getByText
+    // while leaving the tile nameless to a screen reader - a regression no
+    // other assertion here would notice.
+    library.mockReturnValue([{ ...ARTICLE, id: "a2", title: "SKIN BOOSTER" }]);
+    render_();
+    fireEvent.click(screen.getByRole("button", { name: /see other articles/i }));
+
+    expect(await screen.findByRole("button", { name: /SKIN BOOSTER/ })).toBeTruthy();
+  });
+
+  it("never uses a picture from inside an article as its cover", async () => {
+    // coverPath deliberately does not fall back to the article's attachments:
+    // those are clinical figures - skin cross-sections, anatomical drawings -
+    // and one of them as a brochure cover is what the clinic asked to stop.
+    // The row below has no cover and one such attachment.
+    library.mockReturnValue([{
+      ...ARTICLE, id: "a2", title: "SKIN BOOSTER", cover_image_path: null,
+      resources: [{ id: "r1", kind: "image", title: "cross-section.png", path: "x/y/z.png" }],
+    }]);
+    render_();
+    fireEvent.click(screen.getByRole("button", { name: /see other articles/i }));
+
+    const tile = (await screen.findByText("SKIN BOOSTER")).closest("button")!;
+    expect(tile.querySelector("img")).toBeNull();
+  });
+
+  it("fills the screen, like the rest of the patient view", () => {
+    render_();
+    fireEvent.click(screen.getByRole("button", { name: /see other articles/i }));
+
+    const shelf = screen.getByTestId("patient-library");
+    expect(shelf.className).not.toMatch(/max-w-3xl/);
+    expect(shelf.className).toMatch(/max-w-\[1500px\]/);
+    expect(shelf.innerHTML).toMatch(/sm:grid-cols-2/);
+    expect(shelf.innerHTML).toMatch(/lg:grid-cols-3/);
+  });
+
+  it("drops a shelf heading when the search empties that shelf", async () => {
+    // The groups must come from what the search left, not from everything
+    // loaded, or a heading is left standing over nothing.
+    library.mockReturnValue([
+      { ...ARTICLE, id: "a2", title: "SKIN BOOSTER", gender: "both", age_rule: "all_ages", min_age: null, max_age: null },
+      { ...ARTICLE, id: "a3", title: "FOR CHILDREN", gender: "both", age_rule: "range", min_age: 0, max_age: 12 },
+    ]);
+    render_({ age: 30, gender: "male" });
+    fireEvent.click(screen.getByRole("button", { name: /see other articles/i }));
+    await screen.findByText("SKIN BOOSTER");
+
+    fireEvent.change(screen.getByLabelText("Search treatments"), { target: { value: "BOOSTER" } });
+    expect(screen.queryByText("FOR CHILDREN")).toBeNull();
+    expect(screen.queryByText("Other treatments")).toBeNull();
+    expect(screen.queryByText("Suited to this patient")).toBeNull();
+  });
+
+  it("puts nothing on a tile that a patient must not read", async () => {
+    // The real query returns whole article rows. The tile must read the
+    // title, the summary and the cover, and nothing else - the same rule the
+    // article body is held to.
+    library.mockReturnValue([{
+      ...ARTICLE, id: "a2", title: "SKIN BOOSTER",
+      status: "published", is_critical: true, ai_generated: true,
+      clinical_protocol: "Use the 1064nm handpiece at 14 J/cm2.",
+      contraindications: "Avoid in active infection.",
+      gender: "female", age_rule: "range", min_age: 18, max_age: 40,
+    }]);
+    render_();
+    fireEvent.click(screen.getByRole("button", { name: /see other articles/i }));
+
+    await screen.findByText("SKIN BOOSTER");
+    const text = document.body.textContent ?? "";
+    for (const leak of ["1064nm", "Avoid in active infection", "Critical", "AI-assisted", "18–40", "female"]) {
+      expect(text).not.toContain(leak);
+    }
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 /**
@@ -28,13 +28,15 @@ beforeAll(() => {
   });
 });
 
+const library = vi.fn(() => [] as unknown[]);
+
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     storage: { from: () => ({ createSignedUrl: vi.fn().mockResolvedValue({ data: { signedUrl: "https://signed.test/p.png" }, error: null }) }) },
     from: () => {
       const chain: Record<string, unknown> = {};
       for (const m of ["select", "is", "eq", "order"]) chain[m] = () => chain;
-      (chain as { then: unknown }).then = (resolve: (v: unknown) => void) => resolve({ data: [], error: null });
+      (chain as { then: unknown }).then = (resolve: (v: unknown) => void) => resolve({ data: library(), error: null });
       return chain;
     },
   },
@@ -64,6 +66,29 @@ describe("reduced motion", () => {
       for (let el: HTMLElement | null = node; el; el = el.parentElement) {
         expect(el.style.opacity, `${label} is hidden by an ancestor`).not.toBe("0");
       }
+    }
+  });
+
+  it("leaves no treatment on the shelf invisible either", async () => {
+    // The shelf of other treatments reveals its tiles with a stagger. Done
+    // with a static opacity class instead of the shared Reveal, a reader who
+    // asked for no motion would get an empty rack mid-consultation - and the
+    // defect would be invisible to every other test, because getByText does
+    // not care about opacity.
+    library.mockReturnValue([
+      { ...ARTICLE, id: "a2", title: "SKIN BOOSTER", summary: "Hydration." },
+    ]);
+    const { PatientArticleViewer } = await import("./PatientArticleViewer");
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PatientArticleViewer article={ARTICLE as never} open onOpenChange={() => {}} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /see other articles/i }));
+
+    const tile = await screen.findByText("SKIN BOOSTER");
+    for (let el: HTMLElement | null = tile; el; el = el.parentElement) {
+      expect(el.style.opacity, "a tile is hidden by an ancestor").not.toBe("0");
     }
   });
 });

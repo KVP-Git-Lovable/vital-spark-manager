@@ -414,6 +414,111 @@ function NothingToShow({ onWrite }: { onWrite?: () => void }) {
   );
 }
 
+/**
+ * One treatment in the rack.
+ *
+ * The same cover picture the article's own Hero leads with, and the title
+ * over it in white - so the shelf reads like a row of printed brochures
+ * rather than a list of links. The cover is the only picture allowed here:
+ * `coverPath` deliberately does NOT fall back to the article's attachments,
+ * because those are clinical figures (skin cross-sections, anatomical
+ * drawings) and the clinic asked for them to stay out of card headers.
+ *
+ * Nothing else about the article is read. No status, no engagement count, no
+ * demographic rule - see this file's header for why that is a property worth
+ * stating rather than a thing that merely happens to be true today.
+ */
+function LibraryTile({
+  article, showing, onPick,
+}: { article: ViewerArticle; showing: boolean; onPick: () => void }) {
+  // ViewerArticle makes cover_image_path optional, so it is normalised here
+  // rather than cast - coverPath already treats "" as "no cover".
+  const { data: cover } = useSignedUrl(
+    coverPath({ cover_image_path: article.cover_image_path ?? "" }) ?? undefined,
+  );
+
+  return (
+    <button
+      type="button"
+      onClick={onPick}
+      disabled={showing}
+      aria-current={showing ? "true" : undefined}
+      className="group flex h-full w-full flex-col overflow-hidden rounded-2xl border bg-card text-left shadow-sm transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:hover:translate-y-0 disabled:hover:shadow-sm motion-reduce:transform-none motion-reduce:transition-none"
+    >
+      {/* The cover keeps a picture's shape rather than a fixed height, so a
+          wide tile gets a proportionally taller photograph instead of a
+          letterbox slot - which is what made the shelf look thin. */}
+      <span className="relative isolate block aspect-[16/10] w-full shrink-0 overflow-hidden">
+        {cover ? (
+          <img
+            src={cover}
+            alt=""
+            aria-hidden
+            loading="lazy"
+            className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04] motion-reduce:transform-none motion-reduce:transition-none"
+          />
+        ) : (
+          <span className={`absolute inset-0 block bg-gradient-to-br ${bannerTint(article.id)}`} aria-hidden />
+        )}
+        {/* Dark enough under the words to carry any photograph, exactly as
+            the article's own hero does. */}
+        <span className="absolute inset-0 block bg-gradient-to-t from-black/80 via-black/40 to-black/5" aria-hidden />
+        {showing && (
+          <span className="absolute right-3 top-3 rounded-full bg-background/90 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-foreground shadow-sm">
+            Showing now
+          </span>
+        )}
+        {/* A sibling of the overlays, never inside one: a title under an
+            aria-hidden layer leaves the tile with no accessible name while
+            getByText carries on passing. */}
+        <span className="absolute inset-x-0 bottom-0 block px-4 pb-3 text-pretty text-lg font-semibold leading-tight text-white">
+          {article.title}
+        </span>
+      </span>
+      {article.summary && (
+        <span className="line-clamp-3 block flex-1 p-4 text-sm leading-relaxed text-muted-foreground">
+          {article.summary}
+        </span>
+      )}
+    </button>
+  );
+}
+
+/** The grid itself, so the two groups cannot drift apart. */
+const TILE_GRID = "grid gap-4 sm:grid-cols-2 lg:grid-cols-3";
+
+function TileGroup({
+  heading, articles, currentId, onPick, from,
+}: {
+  heading?: string;
+  articles: ViewerArticle[];
+  currentId: string;
+  onPick: (a: ViewerArticle) => void;
+  /** Where this group starts in the overall order, so the stagger carries
+   *  across the heading rather than restarting at the second section. */
+  from: number;
+}) {
+  if (!articles.length) return null;
+  return (
+    <section className="space-y-3">
+      {heading && (
+        <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">{heading}</h2>
+      )}
+      <ul className={TILE_GRID}>
+        {articles.map((a, i) => (
+          <li key={a.id} className="h-full">
+            {/* Capped delay: a long shelf must not leave the last tile
+                arriving seconds after the first. */}
+            <Reveal delay={Math.min((from + i) * 0.05, 0.4)} className="h-full">
+              <LibraryTile article={a} showing={a.id === currentId} onPick={() => onPick(a)} />
+            </Reveal>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** The library, for "what else could you show me". */
 function OtherArticles({
   currentId, age, gender, onPick, onBack,
@@ -431,7 +536,7 @@ function OtherArticles({
     queryFn: async () => {
       const { data, error } = await supabase
         .from("knowledge_articles")
-        .select("id,title,summary,status,is_active,patient_summary,patient_facts,resources,gender,age_rule,min_age,max_age")
+        .select("id,title,summary,status,is_active,patient_summary,patient_facts,resources,cover_image_path,gender,age_rule,min_age,max_age")
         .is("deleted_at", null)
         .eq("status", "published")
         .eq("is_active", true)
@@ -449,54 +554,68 @@ function OtherArticles({
         `${a.title} ${a.summary}`.toLowerCase().includes(needle))
     : ready;
 
+  // Suitability groups the shelf instead of labelling each tile. The old
+  // per-card caption could only say "Suited to this patient" or "Written for
+  // other patients", and the patient is sitting in front of the monitor
+  // reading it. A heading over a group says the same thing to the doctor
+  // without putting a verdict on the patient's own tile.
+  const suited = shown.filter((a) => matchesDemographics(a, age, gender));
+  const others = shown.filter((a) => !matchesDemographics(a, age, gender));
+  // Where no demographics are known - the article page passes none - every
+  // article lands in one group, and a heading over the only section would be
+  // noise. So the headings appear only when there is really a split.
+  const split = suited.length > 0 && others.length > 0;
+
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-4 px-4 py-6 sm:px-6">
-      <div className="flex items-center gap-2">
+    <div className="mx-auto w-full max-w-[1500px] space-y-6 px-4 py-6 sm:px-8 xl:px-12" data-testid="patient-library">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Button variant="ghost" size="sm" onClick={onBack} className="gap-1.5">
           <ArrowLeft className="h-4 w-4" aria-hidden /> Back
         </Button>
-      </div>
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-        <Input
-          value={term}
-          onChange={(e) => setTerm(e.target.value)}
-          placeholder="Search treatments…"
-          className="pl-9"
-          aria-label="Search treatments"
-        />
+        <div className="relative w-full sm:w-80">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <Input
+            value={term}
+            onChange={(e) => setTerm(e.target.value)}
+            placeholder="Search treatments…"
+            className="pl-9"
+            aria-label="Search treatments"
+          />
+        </div>
       </div>
 
       {isLoading ? (
-        <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>
-      ) : !shown.length ? (
-        <p className="py-10 text-center text-sm text-muted-foreground">
-          {ready.length ? "Nothing matches that search." : "No treatments have a patient version yet."}
-        </p>
-      ) : (
-        <ul className="grid gap-2.5 sm:grid-cols-2">
-          {shown.map((a) => {
-            const fits = matchesDemographics(a, age, gender);
-            return (
-              <li key={a.id}>
-                <button
-                  type="button"
-                  onClick={() => onPick(a)}
-                  disabled={a.id === currentId}
-                  className="h-full w-full rounded-xl border p-4 text-left transition-transform hover:-translate-y-0.5 disabled:cursor-default disabled:opacity-50 motion-reduce:transform-none motion-reduce:transition-none"
-                >
-                  <p className="font-medium leading-snug">{a.title}</p>
-                  {a.summary && (
-                    <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{a.summary}</p>
-                  )}
-                  <p className="mt-2 text-[11px] uppercase tracking-wide text-muted-foreground">
-                    {a.id === currentId ? "Showing now" : fits ? "Suited to this patient" : "Written for other patients"}
-                  </p>
-                </button>
-              </li>
-            );
-          })}
+        /* The grid keeps its shape while it loads, rather than jumping into
+           place underneath somebody who has started reading. */
+        <ul className={TILE_GRID} aria-hidden>
+          {Array.from({ length: 6 }, (_, i) => (
+            <li key={i} className="overflow-hidden rounded-2xl border bg-card shadow-sm">
+              <div className="h-40 w-full animate-pulse bg-muted sm:h-44" />
+              <div className="space-y-2 p-4">
+                <div className="h-3 w-full animate-pulse rounded bg-muted" />
+                <div className="h-3 w-2/3 animate-pulse rounded bg-muted" />
+              </div>
+            </li>
+          ))}
         </ul>
+      ) : !shown.length ? (
+        <div className="rounded-2xl border border-dashed px-6 py-16 text-center">
+          <Library className="mx-auto h-9 w-9 text-muted-foreground/50" aria-hidden />
+          <p className="mt-3 text-sm text-muted-foreground">
+            {ready.length ? "Nothing matches that search." : "No treatments have a patient version yet."}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-8">
+          <TileGroup
+            heading={split ? "Suited to this patient" : undefined}
+            articles={suited} currentId={currentId} onPick={onPick} from={0}
+          />
+          <TileGroup
+            heading={split ? "Other treatments" : undefined}
+            articles={others} currentId={currentId} onPick={onPick} from={suited.length}
+          />
+        </div>
       )}
     </div>
   );

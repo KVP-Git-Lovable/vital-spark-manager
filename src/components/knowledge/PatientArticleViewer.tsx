@@ -110,9 +110,13 @@ function useSignedUrl(path: string | undefined) {
  * no cover the same band is drawn as a tint derived from the article's id, so
  * the layout never collapses to text alone.
  */
-function Hero({ article }: { article: ViewerArticle }) {
+function Hero({ article, headingLevel = 1 }: { article: ViewerArticle; headingLevel?: 1 | 2 }) {
   const path = coverPath(article as Pick<KnowledgeArticle, "cover_image_path">);
   const { data: cover } = useSignedUrl(path ?? undefined);
+  // Embedded in the article page, the page's own <h1> already names the
+  // article; a second one would leave the page with two level-1 headings
+  // and a screen reader with no idea which one is the page.
+  const Title = headingLevel === 1 ? "h1" : "h2";
   return (
     <div className="relative isolate h-44 w-full overflow-hidden sm:h-64 lg:h-80">
       {cover ? (
@@ -127,9 +131,9 @@ function Hero({ article }: { article: ViewerArticle }) {
         <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-white/80">
           What this treatment involves
         </p>
-        <h1 className="mt-1 text-pretty text-2xl font-semibold leading-tight text-white sm:text-[2rem]">
+        <Title className="mt-1 text-pretty text-2xl font-semibold leading-tight text-white sm:text-[2rem]">
           {article.title}
-        </h1>
+        </Title>
       </div>
     </div>
   );
@@ -284,7 +288,18 @@ function PointList({ title, points, mark }: { title: string; points?: string[]; 
 }
 
 /** The body of one article, as a patient reads it. */
-function ArticleBody({ article }: { article: ViewerArticle }) {
+/**
+ * The patient version itself, without the dialog around it.
+ *
+ * Exported because the article page's "For the patient" tab has to show the
+ * same thing. That tab used to render a separate, older component, so a
+ * clinician checking their own wording saw a layout no patient would ever be
+ * shown - the one way the preview and the real thing were free to drift. One
+ * component now, so they cannot.
+ */
+export function PatientArticleBody({
+  article, headingLevel = 1,
+}: { article: ViewerArticle; headingLevel?: 1 | 2 }) {
   const facts = patientFacts(article.patient_facts);
   const cards = factCards(facts);
   const text = String(article.patient_summary ?? "").trim();
@@ -298,7 +313,7 @@ function ArticleBody({ article }: { article: ViewerArticle }) {
        everything falls back into one column in this same DOM order, so a
        phone is unchanged. */
     <article className="w-full bg-background">
-      <Hero article={article} />
+      <Hero article={article} headingLevel={headingLevel} />
       <div className="mx-auto grid w-full max-w-[1500px] grid-cols-1 gap-x-10 gap-y-10 px-4 py-8 sm:px-8 lg:grid-cols-[minmax(0,1fr)_340px] xl:gap-x-14 xl:px-12">
         {lead && (
           <section className="space-y-4 lg:col-start-1">
@@ -579,7 +594,7 @@ export function PatientArticleViewer({
           ) : !current || !ready ? (
             <NothingToShow onWrite={onWritePatientVersion} />
           ) : (
-            <ArticleBody article={current} />
+            <PatientArticleBody article={current} />
           )}
         </div>
       </DialogContent>

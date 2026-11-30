@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { PatientArticleViewer } from "./PatientArticleViewer";
+import { PatientArticleViewer, PatientArticleBody } from "./PatientArticleViewer";
 import { PATIENT_SUMMARY_DISCLAIMER } from "@/lib/patientSummary";
 
 /**
@@ -313,5 +313,75 @@ describe("see other articles", () => {
     await screen.findByText("SKIN BOOSTER");
     expect(screen.getByText("Suited to this patient")).toBeTruthy();
     expect(screen.getByText("Written for other patients")).toBeTruthy();
+  });
+});
+
+describe("the same body, embedded in the article page", () => {
+  /**
+   * The article page's "For the patient" tab used to render a different,
+   * older component. A clinician checking their wording therefore saw a
+   * layout no patient would ever be shown, and the two were free to drift
+   * apart with nothing to catch it. These hold them together.
+   */
+  const renderBody = (level?: 1 | 2) =>
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PatientArticleBody article={ARTICLE as never} headingLevel={level} />
+      </QueryClientProvider>,
+    );
+
+  it("is the very thing the tab renders - not a second rendering of its own", async () => {
+    const { readFileSync } = await import("node:fs");
+    const page = readFileSync("src/pages/KnowledgeArticleDetail.tsx", "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+    expect(page).toContain("<PatientArticleBody article={article}");
+    // The older component rendered the patient version a different way. It
+    // still has a job - previewing an unsaved AI draft inside the editor -
+    // but it is no longer what this page shows.
+    expect(page).not.toContain("<PatientSummary ");
+  });
+
+  it("carries the whole brochure, not just the words", () => {
+    renderBody(2);
+    expect(screen.getByText("FACE HAIR REDUCTION")).toBeTruthy();
+    expect(screen.getByText("At a glance")).toBeTruthy();
+    expect(screen.getByText("6–8 sessions")).toBeTruthy();
+    expect(screen.getByText("What happens, and when")).toBeTruthy();
+    expect(screen.getByText("Use sunscreen every day.")).toBeTruthy();
+    expect(screen.getByText(PATIENT_SUMMARY_DISCLAIMER)).toBeTruthy();
+  });
+
+  it("drops its title to an h2, because the page already has the h1", () => {
+    renderBody(2);
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+    expect(screen.getByRole("heading", { level: 2, name: "FACE HAIR REDUCTION" })).toBeTruthy();
+  });
+
+  it("is still an h1 when nothing else on the screen is the heading", () => {
+    renderBody();
+    expect(screen.getByRole("heading", { level: 1, name: "FACE HAIR REDUCTION" })).toBeTruthy();
+  });
+
+  it("leaks no clinical text here either, and the page hands it the whole row", () => {
+    // The page holds the full article - the clinical tab is right beside this
+    // one - so the embedded body is handed every field, exactly as the dialog
+    // is. The protection is that it never reads them.
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PatientArticleBody
+          headingLevel={2}
+          article={{
+            ...ARTICLE,
+            clinical_protocol: "Use the 1064nm handpiece at 14 J/cm2.",
+            contraindications: "Avoid in active infection.",
+            pre_post_care: "Ice for ten minutes.",
+          } as never}
+        />
+      </QueryClientProvider>,
+    );
+    const text = document.body.textContent ?? "";
+    expect(text).not.toContain("1064nm");
+    expect(text).not.toContain("Avoid in active infection");
+    expect(text).not.toContain("Ice for ten minutes");
   });
 });

@@ -10,8 +10,7 @@ import { ArticleContent } from "@/components/knowledge/ArticleContent";
 import { ArticleEditor } from "@/components/knowledge/ArticleEditor";
 import { ArticleEngagement } from "@/components/knowledge/ArticleEngagement";
 import { ArticleHistory } from "@/components/knowledge/ArticleHistory";
-import { PatientSummary } from "@/components/knowledge/PatientSummary";
-import { PatientArticleViewer } from "@/components/knowledge/PatientArticleViewer";
+import { PatientArticleViewer, PatientArticleBody } from "@/components/knowledge/PatientArticleViewer";
 import { hasPatientSummary, patientSummaryIsPublic, WRITE_SUMMARY_CTA } from "@/lib/patientSummary";
 import { printPatientHandout } from "@/lib/patientHandout";
 import { reserveTab } from "@/lib/newTab";
@@ -176,9 +175,10 @@ export default function KnowledgeArticleDetail() {
                 ) : (
                   <>
                     {/* The patient version is read across a desk, not from the
-                        doctor's chair. The inline preview below stays as the
-                        editor's check on their own words; this is the one a
-                        patient is actually shown. */}
+                        doctor's chair. This opens it full screen for that; the
+                        preview below is the same component, so what a
+                        clinician checks here is exactly what the button
+                        shows. */}
                     {canPrintHandout && (
                       <Button size="sm" className="mr-2" data-testid="show-to-patient"
                         onClick={() => setShowingToPatient(true)}>
@@ -199,7 +199,14 @@ export default function KnowledgeArticleDetail() {
                         <Printer className="h-4 w-4 mr-2" />Print handout
                       </Button>
                     )}
-                    <PatientSummary article={article} />
+                    {/* Bordered and clipped, because the preview carries a
+                        full-bleed cover picture: without the clip its square
+                        corners would sit oddly inside the page's card. The
+                        title drops to an h2 - the page's own h1 above is
+                        still the heading for this page. */}
+                    <div className="overflow-hidden rounded-xl border">
+                      <PatientArticleBody article={article} headingLevel={2} />
+                    </div>
                   </>
                 )}
               </TabsContent>

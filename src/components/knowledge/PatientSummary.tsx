@@ -7,12 +7,17 @@ import {
 import { ArticleResources } from "./ArticleResources";
 
 /**
- * The article as a patient sees it.
+ * An AI draft of a patient version, laid out for review.
  *
- * Shown on the doctor's screen, turned towards the patient mid-consult, and
- * printed as a handout by src/lib/patientHandout.ts. Both are driven from the
- * same fields, so what the patient is shown and what they take home cannot
- * drift apart.
+ * This is no longer what a patient sees - PatientArticleBody in
+ * PatientArticleViewer.tsx is, on the page and full screen alike. What is left
+ * here is the one case that component cannot take: a proposal that has not
+ * been saved, so it has no id, no title and no cover picture, and a brochure
+ * hero over it would be inventing all three.
+ *
+ * Still the same fields the handout prints from
+ * (src/lib/patientHandout.ts), so a draft reads the way the finished thing
+ * will.
  *
  * Bigger type than the clinical view and plenty of air between the parts: this
  * is read at arm's length across a desk, often by somebody who has just had

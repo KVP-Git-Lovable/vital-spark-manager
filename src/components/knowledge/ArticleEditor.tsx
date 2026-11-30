@@ -21,6 +21,7 @@ import { ArticleHistory } from "./ArticleHistory";
 import { ArticleEngagement } from "./ArticleEngagement";
 import { KnowledgePicture } from "./KnowledgePicture";
 import { PatientSummaryEditor } from "./PatientSummaryEditor";
+import { PatientVideoField } from "./PatientVideoField";
 import { patientFacts, type PatientFacts } from "@/lib/patientSummary";
 
 // patient_summary and patient_facts belong here, not only in the form: the save
@@ -148,6 +149,12 @@ export function ArticleEditor({ article, cloneFrom, serviceId, start, onClose }:
         onChange={({ patient_summary, patient_facts }) => setForm((f) => ({ ...f, patient_summary, patient_facts }))}
         autoStart={start === "patient-summary"}
         onBusyChange={setBusy}
+        // In the patient section and in BOTH modes, unlike ResourceEditor
+        // below: "Write patient summary" opens this editor patient-only, and
+        // that is precisely the person who needs to attach the video.
+        // Functional update, and the cap checked here too - the KnowledgePicture
+        // onAdd path below checks neither, and the database refuses a 51st.
+        videoField={<PatientVideoField value={resources} onChange={(update) => setResources((current) => update(current))} />}
       />}
       {!patientOnly && !proposal && <ResourceEditor value={resources} onChange={setResources} group={group} onBusyChange={setBusy} />}
       {!patientOnly && !proposal && <KnowledgePicture serviceId={form.service_id} group={group} onBusyChange={setBusy} onAdd={(resource) => setResources((current) => [...current, resource])} />}

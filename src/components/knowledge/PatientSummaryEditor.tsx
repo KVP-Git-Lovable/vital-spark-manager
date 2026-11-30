@@ -35,10 +35,18 @@ const LIST_LIMIT = 8;
 const TIMELINE_LIMIT = 6;
 
 export function PatientSummaryEditor({
-  summary, facts, source, autoStart, onChange, onBusyChange,
+  summary, facts, source, autoStart, onChange, onBusyChange, videoField,
 }: {
   summary: string;
   facts: unknown;
+  /**
+   * The video control, rendered at the end of this section.
+   *
+   * Passed in rather than built here so this component stays ignorant of the
+   * article's resources - it edits patient_summary and patient_facts and
+   * nothing else, and its onChange can only carry those two.
+   */
+  videoField?: React.ReactNode;
   /** The clinical fields as they stand in the form - what gets rewritten. */
   source: { title: string; summary: string; clinical_protocol: string; contraindications: string; pre_post_care: string; complications_management: string };
   /** Opened from "Write patient summary": start writing without a second click. */
@@ -189,6 +197,8 @@ export function PatientSummaryEditor({
       </div>
 
       <TimelineEditor steps={parsed.timeline} onChange={(timeline) => setFacts({ ...parsed, timeline })} />
+
+      {videoField}
     </section>
   );
 }

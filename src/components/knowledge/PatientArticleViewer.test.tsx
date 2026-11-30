@@ -188,6 +188,17 @@ describe("what the patient sees", () => {
     for (const n of ["1", "2", "3"]) expect(screen.getByText(n)).toBeTruthy();
   });
 
+  it("sits on a sheet over a tinted ground, so the margins are not just empty", () => {
+    render_();
+    const sheet = screen.getByRole("heading", { level: 1 }).closest("article");
+    expect(sheet, "the article should be a sheet element").toBeTruthy();
+    expect(sheet!.className).toMatch(/bg-background/);
+    expect(sheet!.className).toMatch(/max-w-3xl/);
+    // The ground behind it, which is what stops the sides reading as blank.
+    const ground = sheet!.parentElement!;
+    expect(ground.className).toMatch(/bg-muted/);
+  });
+
   it("carries the disclaimer", () => {
     render_();
     // The shared constant, so the viewer and the printed handout say the

@@ -118,7 +118,7 @@ function Hero({ article }: { article: ViewerArticle }) {
       {/* Dark enough under the words to clear the contrast bar whatever the
           picture is, and nothing but a gradient above it. */}
       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/45 to-black/10" aria-hidden />
-      <div className="absolute inset-x-0 bottom-0 mx-auto w-full max-w-3xl px-4 pb-5 sm:px-6 sm:pb-6">
+      <div className="absolute inset-x-0 bottom-0 w-full px-4 pb-5 sm:px-8 sm:pb-6">
         <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-white/80">
           What this treatment involves
         </p>
@@ -284,9 +284,13 @@ function ArticleBody({ article }: { article: ViewerArticle }) {
   const [lead, ...rest] = text ? text.split(/\n{2,}/).map((p) => p.trim()) : [];
 
   return (
-    <>
+    /* A sheet on the tinted ground behind it, so the space either side of the
+       measure reads as a page lying on a desk rather than as the page having
+       run out. Full bleed on a phone - there is no width to spend there - and
+       the sheet, its rounding and its margin appear from sm up. */
+    <article className="mx-auto w-full max-w-3xl overflow-hidden bg-background sm:my-6 sm:rounded-2xl sm:border sm:shadow-sm">
       <Hero article={article} />
-      <div className="mx-auto w-full min-w-0 max-w-3xl space-y-10 px-4 py-8 sm:px-6">
+      <div className="w-full min-w-0 space-y-10 px-4 py-8 sm:px-8">
         {lead && (
           <section className="space-y-4">
             {/* The first paragraph carries the weight: larger, darker, and
@@ -360,11 +364,11 @@ function ArticleBody({ article }: { article: ViewerArticle }) {
           </Reveal>
         ) : null}
 
-        <p className="rounded-xl bg-muted/40 px-4 py-3 text-xs italic text-muted-foreground">
+        <p className="rounded-xl bg-muted/60 px-4 py-3 text-xs italic text-muted-foreground">
           {PATIENT_SUMMARY_DISCLAIMER}
         </p>
       </div>
-    </>
+    </article>
   );
 }
 
@@ -552,7 +556,7 @@ export function PatientArticleViewer({
           </div>
         </header>
 
-        <div className="overflow-y-auto">
+        <div className="overflow-y-auto bg-muted/50">
           {browsing ? (
             <OtherArticles
               currentId={current?.id ?? ""}

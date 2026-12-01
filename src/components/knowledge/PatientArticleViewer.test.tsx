@@ -15,14 +15,18 @@ import { PATIENT_SUMMARY_DISCLAIMER } from "@/lib/patientSummary";
  */
 
 const library = vi.fn();
+const clinic = vi.fn((): { name: string; logo_url: string | null } =>
+  ({ name: "The Skin Clinic", logo_url: null }));
 
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     storage: { from: () => ({ createSignedUrl: vi.fn().mockResolvedValue({ data: { signedUrl: "https://signed.test/pic.png" }, error: null }) }) },
-    from: () => {
+    from: (table: string) => {
       const chain: Record<string, unknown> = {};
-      for (const m of ["select", "is", "eq", "order"]) chain[m] = () => chain;
-      (chain as { then: unknown }).then = (resolve: (v: unknown) => void) => resolve({ data: library(), error: null });
+      for (const m of ["select", "is", "eq", "order", "limit"]) chain[m] = () => chain;
+      chain.maybeSingle = async () => ({ data: clinic(), error: null });
+      (chain as { then: unknown }).then = (resolve: (v: unknown) => void) =>
+        resolve({ data: table === "clinic_settings" ? clinic() : library(), error: null });
       return chain;
     },
   },
@@ -49,6 +53,23 @@ const ARTICLE = {
     { id: "r3", kind: "video", title: "AAD page on hair removal", url: "https://www.aad.org/public/cosmetic/hair-removal" },
   ],
 };
+
+/**
+ * Images belonging to the ARTICLE, not to the chrome around it.
+ *
+ * The header carries the clinic's logo now, and it is the first <img> in the
+ * document - so "the first image on the page" stopped meaning "the article's
+ * picture" the moment that landed.
+ */
+const articleImages = () =>
+  [...(document.querySelector("article")?.querySelectorAll("img") ?? [])];
+const articleImage = () => articleImages()[0] ?? null;
+
+/** Radix activates a tab on mousedown, not click: fireEvent.click leaves the
+ *  panel exactly as it was, which is a cheerful way to write a test that
+ *  checks nothing. */
+const openTab = (name: string) =>
+  fireEvent.mouseDown(screen.getByRole("tab", { name }));
 
 const render_ = (props: Partial<React.ComponentProps<typeof PatientArticleViewer>> = {}) =>
   render(
@@ -107,8 +128,8 @@ describe("what the patient sees", () => {
 
   it("shows the article's picture with its caption, not its filename", async () => {
     render_();
-    await waitFor(() => expect(document.body.querySelector("img")).toBeTruthy());
-    const img = document.body.querySelector("img")!;
+    await waitFor(() => expect(articleImage()).toBeTruthy());
+    const img = articleImage()!;
     expect(img.getAttribute("src")).toBe("https://signed.test/pic.png");
     // The alt is the clinician's note; "diagram.png" is a filename and says
     // nothing to a patient.
@@ -125,8 +146,8 @@ describe("what the patient sees", () => {
         resources: [{ id: "r9", kind: "image", title: "chart", url: "https://pics.test/chart.png", note: "A chart." }],
       } as never,
     });
-    await waitFor(() => expect(document.body.querySelector("img")).toBeTruthy());
-    expect(document.body.querySelector("img")!.getAttribute("src")).toBe("https://pics.test/chart.png");
+    await waitFor(() => expect(articleImage()).toBeTruthy());
+    expect(articleImage()!.getAttribute("src")).toBe("https://pics.test/chart.png");
     expect(screen.queryByText("Read more")).toBeNull();
   });
 
@@ -137,14 +158,14 @@ describe("what the patient sees", () => {
     render_({
       article: { ...ARTICLE, resources: [{ id: "r8", kind: "image", title: "ghost" }] } as never,
     });
-    expect(document.body.querySelector("img")).toBeNull();
+    expect(articleImage()).toBeNull();
     expect(document.body.textContent).not.toContain("Loading picture");
   });
 
   it("leads with the cover picture, which is what stops it being a wall of text", async () => {
     render_({ article: { ...ARTICLE, cover_image_path: "covers/face.png" } as never });
-    await waitFor(() => expect(document.body.querySelector("img")).toBeTruthy());
-    const hero = document.body.querySelector("img")!;
+    await waitFor(() => expect(articleImage()).toBeTruthy());
+    const hero = articleImage()!;
     expect(hero.getAttribute("src")).toBe("https://signed.test/pic.png");
     // Decorative: the title sits over it as real text, so a screen reader
     // must not hear the picture announced as well.
@@ -536,5 +557,126 @@ describe("the same body, embedded in the article page", () => {
     expect(text).not.toContain("1064nm");
     expect(text).not.toContain("Avoid in active infection");
     expect(text).not.toContain("Ice for ten minutes");
+  });
+});
+
+describe("filtering the article by section", () => {
+  const YOUTUBE = { id: "v9", kind: "video", title: "How it works", url: "https://youtu.be/dQw4w9WgXcQ" };
+
+  it("offers no tabs at all when there is nothing to filter", async () => {
+    // An article with no pictures and no videos keeps the layout it had.
+    render_({ article: { ...ARTICLE, resources: [] } as never });
+    await screen.findByText(/Facial laser treatment/);
+    expect(screen.queryByRole("tab", { name: "All" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Photos" })).toBeNull();
+  });
+
+  it("offers no Videos tab when the only 'video' is a web page", async () => {
+    // Every video the clinic has today is an AAD page. A Videos tab here
+    // would open on nothing, so the fixture is stripped to that case.
+    render_({
+      article: {
+        ...ARTICLE,
+        resources: ARTICLE.resources.filter((r) => !String(r.url ?? "").includes("youtube")),
+      } as never,
+    });
+    await screen.findByRole("tab", { name: "Photos" });
+    expect(screen.queryByRole("tab", { name: "Videos" })).toBeNull();
+  });
+
+  it("offers no Photos tab when an article has only a video", async () => {
+    // The mirror of the Videos case, and the one I forgot: a bar can offer
+    // Photos while there is not a picture in the article.
+    render_({
+      article: {
+        ...ARTICLE,
+        resources: [{ id: "v9", kind: "video", title: "How it works", url: "https://youtu.be/dQw4w9WgXcQ" }],
+      } as never,
+    });
+    await screen.findByRole("tab", { name: "Videos" });
+    expect(screen.queryByRole("tab", { name: "Photos" })).toBeNull();
+  });
+
+  it("offers a Videos tab once an article really has one", async () => {
+    render_({ article: { ...ARTICLE, resources: [...ARTICLE.resources, YOUTUBE] } as never });
+    expect(await screen.findByRole("tab", { name: "Videos" })).toBeTruthy();
+  });
+
+  it("shows everything on All, which is where it opens", async () => {
+    render_();
+    await screen.findByText(/Facial laser treatment/);
+    expect(screen.getByRole("tab", { name: "All" }).getAttribute("data-state")).toBe("active");
+    expect(screen.getByText("At a glance")).toBeTruthy();
+    // The fixture has no cover, so the hero is a tint: the only image on
+    // All is the article's own picture.
+    await waitFor(() => expect(articleImages()).toHaveLength(1));
+  });
+
+  it("Overview keeps the words, the facts and the aftercare, and drops the pictures", async () => {
+    render_();
+    await screen.findByRole("tab", { name: "Overview" });
+    openTab("Overview");
+
+    expect(screen.getByText(/Facial laser treatment/)).toBeTruthy();
+    expect(screen.getByText("At a glance")).toBeTruthy();
+    expect(screen.getByText("Use sunscreen every day.")).toBeTruthy();
+    expect(screen.getByText("What happens, and when")).toBeTruthy();
+    // The article's own picture is filtered out.
+    await waitFor(() => expect(articleImages()).toHaveLength(0));
+  });
+
+  it("Photos shows the pictures and not the words", async () => {
+    render_();
+    await screen.findByRole("tab", { name: "Photos" });
+    openTab("Photos");
+
+    await waitFor(() => expect(articleImages()).toHaveLength(1));
+    expect(screen.queryByText(/Facial laser treatment/)).toBeNull();
+    expect(screen.queryByText("At a glance")).toBeNull();
+    expect(screen.queryByText("What happens, and when")).toBeNull();
+  });
+
+  it("Videos shows the player and not the pictures", async () => {
+    render_({ article: { ...ARTICLE, resources: [...ARTICLE.resources, YOUTUBE] } as never });
+    await screen.findByRole("tab", { name: "Videos" });
+    openTab("Videos");
+
+    expect(screen.getByRole("heading", { name: /watch/i })).toBeTruthy();
+    expect(screen.queryByText(/Facial laser treatment/)).toBeNull();
+    // The article's picture belongs to the Photos tab.
+    await waitFor(() => expect(articleImages()).toHaveLength(0));
+  });
+
+  it("keeps further reading with the words, because a page is neither", async () => {
+    // The clinic's AAD "videos" land here. They are not photos and they do
+    // not play, so Overview is where they belong.
+    render_();
+    fireEvent.click(await screen.findByRole("tab", { name: "Overview" }));
+    expect(screen.getByText("Read more")).toBeTruthy();
+
+    openTab("Photos");
+    expect(screen.queryByText("Read more")).toBeNull();
+  });
+});
+
+describe("the clinic's own mark", () => {
+  it("shows the logo uploaded in Settings", async () => {
+    clinic.mockReturnValue({ name: "The Skin Clinic", logo_url: "https://cdn.test/uploaded.png" });
+    render_();
+    await waitFor(() =>
+      expect(screen.getByAltText("").getAttribute("src")).toBe("https://cdn.test/uploaded.png"));
+  });
+
+  it("falls back to the bundled mark, so a patient never sees a broken image", async () => {
+    clinic.mockReturnValue({ name: "The Skin Clinic", logo_url: null });
+    render_();
+    await waitFor(() =>
+      expect(screen.getByAltText("").getAttribute("src")).toMatch(/skin-clinic-logo/));
+  });
+
+  it("names the clinic from its settings", async () => {
+    clinic.mockReturnValue({ name: "The Skin Clinic Mangalore", logo_url: null });
+    render_();
+    expect(await screen.findByText("The Skin Clinic Mangalore")).toBeTruthy();
   });
 });

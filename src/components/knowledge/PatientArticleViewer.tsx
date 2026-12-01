@@ -17,10 +17,13 @@ import {
   type FactCardKey,
 } from "@/lib/patientSummary";
 import { embeddableVideo, VIDEO_PROVIDER_LABEL } from "@/lib/videoEmbed";
+import { splitPatientMedia } from "@/lib/patientMedia";
+import bundledLogo from "@/assets/skin-clinic-logo.png";
 import { printPatientHandout } from "@/lib/patientHandout";
 import { reserveTab } from "@/lib/newTab";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 
 /**
@@ -51,6 +54,49 @@ const CARD_ICONS: Record<FactCardKey, typeof Clock> = {
   comfort: Smile,
   results_when: Sparkles,
 };
+
+/**
+ * The clinic's own mark, on the screen a patient is shown.
+ *
+ * Same precedence the PDFs use (src/lib/reportPdf.ts): the logo uploaded in
+ * Settings first, so one upload reaches every surface, and the bundled mark
+ * as the fallback - it is always there, and this screen must never render a
+ * broken image at a patient.
+ *
+ * Shares react-query's ["clinic-settings"] key with the Settings page rather
+ * than opening a second query for the same row.
+ */
+function ClinicMark() {
+  const { data } = useQuery({
+    queryKey: ["clinic-settings"],
+    staleTime: 10 * 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("clinic_settings").select("name,logo_url").limit(1).maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+  });
+
+  const name = data?.name?.trim() || "The Skin Clinic";
+  return (
+    <span className="flex min-w-0 items-center gap-2.5">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white shadow-sm ring-1 ring-black/5">
+        <img
+          src={data?.logo_url || bundledLogo}
+          alt=""
+          aria-hidden
+          className="h-7 w-7 object-contain"
+          onError={(e) => { (e.currentTarget as HTMLImageElement).src = bundledLogo; }}
+        />
+      </span>
+      <span className="truncate font-display text-sm font-semibold">{name}</span>
+    </span>
+  );
+}
+
+/** Which slice of the article the doctor is showing. */
+type PatientTab = "all" | "overview" | "photos" | "videos";
 
 type ViewerArticle = Pick<
   KnowledgeArticle,
@@ -202,60 +248,57 @@ function EmbeddedVideo({ resource }: { resource: KnowledgeResource }) {
 }
 
 /** Pictures and video, in the order the clinician attached them. */
-function Media({ resources }: { resources: unknown }) {
-  // One partition, not two filters. A resource is something that plays or
-  // something you click, and deciding it once means none can be shown twice
-  // or silently dropped by two conditions that disagree. Most of the clinic's
-  // "video" resources are web pages, not videos, so that distinction is the
-  // whole job here.
-  const media: KnowledgeResource[] = [];
-  const links: KnowledgeResource[] = [];
-  for (const r of articleResources(resources)) {
-    if (r.kind === "image" && (r.path || r.url)) media.push(r);
-    else if (r.kind === "video" && (r.path || embeddableVideo(r.url))) media.push(r);
-    else if (r.url) links.push(r);
-  }
-
-  if (!media.length && !links.length) return null;
-
-  const videos = media.filter((r) => r.kind === "video");
-  const pictures = media.filter((r) => r.kind === "image");
-
+/** The playable videos, headed so a patient knows to look up. */
+function Videos({ videos }: { videos: KnowledgeResource[] }) {
+  if (!videos.length) return null;
   return (
-    /* Centred and capped: across the full 1500px a 16:9 player is taller than
-       the screen it is on, and the patient would see nothing else. */
-    <section className="mx-auto w-full max-w-4xl space-y-5">
-      {videos.length > 0 && (
-        <div className="space-y-3">
-          <h2 className="flex items-center gap-2 text-base font-semibold">
-            <PlayCircle className="h-5 w-5 text-primary" aria-hidden /> Watch
-          </h2>
-          {videos.map((r) => (r.path ? <UploadedVideo key={r.id} resource={r} /> : <EmbeddedVideo key={r.id} resource={r} />))}
-        </div>
-      )}
-      {pictures.map((r) => <Picture key={r.id} resource={r} />)}
-      {links.length > 0 && (
-        <div className="rounded-xl border bg-muted/20 p-4">
-          <h3 className="mb-2 text-sm font-semibold">Read more</h3>
-          <ul className="space-y-1.5">
-            {links.map((r) => (
-              <li key={r.id}>
-                <a
-                  href={r.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-start gap-2 text-sm text-primary underline underline-offset-4"
-                >
-                  <ExternalLink className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-                  {r.title}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </section>
+    <div className="space-y-3">
+      <h2 className="flex items-center gap-2 text-base font-semibold">
+        <PlayCircle className="h-5 w-5 text-primary" aria-hidden /> Watch
+      </h2>
+      {videos.map((r) => (r.path ? <UploadedVideo key={r.id} resource={r} /> : <EmbeddedVideo key={r.id} resource={r} />))}
+    </div>
   );
+}
+
+function Pictures({ pictures }: { pictures: KnowledgeResource[] }) {
+  if (!pictures.length) return null;
+  return <>{pictures.map((r) => <Picture key={r.id} resource={r} />)}</>;
+}
+
+/** Further reading - which is where the clinic's "video" web pages land. */
+function ReadMore({ links }: { links: KnowledgeResource[] }) {
+  if (!links.length) return null;
+  return (
+    <div className="rounded-xl border bg-muted/20 p-4">
+      <h3 className="mb-2 text-sm font-semibold">Read more</h3>
+      <ul className="space-y-1.5">
+        {links.map((r) => (
+          <li key={r.id}>
+            <a
+              href={r.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-start gap-2 text-sm text-primary underline underline-offset-4"
+            >
+              <ExternalLink className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+              {r.title}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * Media, centred and capped.
+ *
+ * Across the full 1500px a 16:9 player is taller than the screen it is on,
+ * and the patient would see nothing else.
+ */
+function MediaBlock({ children }: { children: React.ReactNode }) {
+  return <section className="mx-auto w-full max-w-4xl space-y-5">{children}</section>;
 }
 
 function PointList({ title, points, mark }: { title: string; points?: string[]; mark: "do" | "dont" }) {
@@ -305,6 +348,25 @@ export function PatientArticleBody({
   const text = String(article.patient_summary ?? "").trim();
   const [lead, ...rest] = text ? text.split(/\n{2,}/).map((p) => p.trim()) : [];
 
+  // One decision about what the resources are, shared with the tab bar, so a
+  // Videos tab can never open on nothing.
+  const { pictures, videos, links } = splitPatientMedia(article.resources);
+  const [tab, setTab] = useState<PatientTab>("all");
+
+  // A tab is offered only when it has something in it. With neither pictures
+  // nor videos there is nothing to filter and the bar does not appear at
+  // all, which leaves an article without media exactly as it was.
+  const hasMedia = pictures.length > 0 || videos.length > 0;
+  const showTabs = hasMedia;
+  const active: PatientTab = showTabs ? tab : "all";
+
+  const showWords = active === "all" || active === "overview";
+  const showPictures = (active === "all" || active === "photos") && pictures.length > 0;
+  const showVideos = (active === "all" || active === "videos") && videos.length > 0;
+  // Further reading is neither a photo nor a video, so it belongs with the
+  // words - and that is where the clinic's AAD pages end up.
+  const showLinks = showWords && links.length > 0;
+
   return (
     /* Edge to edge, and on a wide screen a spread rather than one column.
        A single column across 1800px would give lines nobody can read back
@@ -314,8 +376,24 @@ export function PatientArticleBody({
        phone is unchanged. */
     <article className="w-full bg-background">
       <Hero article={article} headingLevel={headingLevel} />
+
+      {showTabs && (
+        /* Inside the scroll container, so on a phone it scrolls away rather
+           than eating height for the whole article. */
+        <div className="mx-auto w-full max-w-[1500px] px-4 pt-5 sm:px-8 xl:px-12">
+          <Tabs value={active} onValueChange={(v) => setTab(v as PatientTab)}>
+            <TabsList>
+              <TabsTrigger value="all">All</TabsTrigger>
+              <TabsTrigger value="overview">Overview</TabsTrigger>
+              {pictures.length > 0 && <TabsTrigger value="photos">Photos</TabsTrigger>}
+              {videos.length > 0 && <TabsTrigger value="videos">Videos</TabsTrigger>}
+            </TabsList>
+          </Tabs>
+        </div>
+      )}
+
       <div className="mx-auto grid w-full max-w-[1500px] grid-cols-1 gap-x-10 gap-y-10 px-4 py-8 sm:px-8 lg:grid-cols-[minmax(0,1fr)_340px] xl:gap-x-14 xl:px-12">
-        {lead && (
+        {showWords && lead && (
           <section className="space-y-4 lg:col-start-1">
             {/* The first paragraph carries the weight: larger, darker, and
                 marked with a rule, so somebody who reads one thing reads the
@@ -329,7 +407,7 @@ export function PatientArticleBody({
           </section>
         )}
 
-        {cards.length > 0 && (
+        {showWords && cards.length > 0 && (
           <Reveal className="lg:col-start-2 lg:row-start-1">
             <section className="lg:sticky lg:top-6">
               <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">At a glance</h2>
@@ -357,9 +435,17 @@ export function PatientArticleBody({
           </Reveal>
         )}
 
-        <Reveal className="lg:col-span-2"><Media resources={article.resources} /></Reveal>
+        {(showVideos || showPictures || showLinks) && (
+          <Reveal className="lg:col-span-2">
+            <MediaBlock>
+              {showVideos && <Videos videos={videos} />}
+              {showPictures && <Pictures pictures={pictures} />}
+              {showLinks && <ReadMore links={links} />}
+            </MediaBlock>
+          </Reveal>
+        )}
 
-        {(facts.dos?.length || facts.donts?.length) ? (
+        {showWords && (facts.dos?.length || facts.donts?.length) ? (
           <Reveal className="lg:col-span-2">
             <div className="grid gap-4 sm:grid-cols-2">
               <PointList title="Please do" points={facts.dos} mark="do" />
@@ -368,7 +454,7 @@ export function PatientArticleBody({
           </Reveal>
         ) : null}
 
-        {facts.timeline?.length ? (
+        {showWords && facts.timeline?.length ? (
           <Reveal className="lg:col-span-2">
             <section>
               <h2 className="mb-4 text-lg font-semibold">What happens, and when</h2>
@@ -666,14 +752,15 @@ export function PatientArticleViewer({
         data-testid="patient-article-viewer"
       >
         <header className="flex flex-wrap items-start justify-between gap-3 border-b px-4 py-3.5 sm:px-6">
-          <div className="min-w-0">
+          <div className="flex min-w-0 items-center gap-3">
             {/* The hero below carries the title at full size. Repeating it here
                 an inch above itself read as a mistake, so the bar keeps only
                 what the hero does not say - and the dialog still has its
                 accessible name, which Radix requires and a screen reader
                 announces on open. */}
             <DialogTitle className="sr-only">{current?.title ?? "Patient information"}</DialogTitle>
-            <DialogDescription className="truncate text-sm font-medium text-muted-foreground">
+            <ClinicMark />
+            <DialogDescription className="hidden truncate border-l pl-3 text-sm font-medium text-muted-foreground sm:block">
               {serviceName && serviceName !== current?.title ? `${serviceName} · ` : ""}Written for patients
             </DialogDescription>
           </div>

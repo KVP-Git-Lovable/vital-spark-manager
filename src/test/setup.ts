@@ -28,6 +28,7 @@ Object.defineProperty(window, "matchMedia", {
 class TestIntersectionObserver implements IntersectionObserver {
   readonly root = null;
   readonly rootMargin = "";
+  readonly scrollMargin = "";
   readonly thresholds: ReadonlyArray<number> = [];
   observe() {}
   unobserve() {}

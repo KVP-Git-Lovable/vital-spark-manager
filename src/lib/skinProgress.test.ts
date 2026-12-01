@@ -258,8 +258,39 @@ describe("the runner, as a piece of source", () => {
 
   it("asks the model to judge the pair before scoring it", () => {
     expect(src).toMatch(/"comparable": false/);
-    expect(src).toMatch(/different body areas/i);
+    // Worded for two sets of photographs now, but the property is the same:
+    // a face against a back is refused, not scored.
+    expect(src).toMatch(/a face visit and a back visit/i);
     expect(src).toMatch(/Do not score a pair you have refused/i);
+    expect(src).toMatch(/across two different body parts is worse than no answer/i);
+  });
+
+  it("asks the model to CHOOSE the pair, because nothing else can", () => {
+    // The whole reason the first run scored 1 of 19. A visit is about five
+    // photographs from different angles and nothing records which is which,
+    // so picking by date is picking at random. The model is shown both
+    // visits and asked to find the matching view first.
+    expect(src).toMatch(/STEP 1 - CHOOSE THE PAIR/);
+    expect(src).toMatch(/EARLIER VISIT/);
+    expect(src).toMatch(/LATER VISIT/);
+    expect(src).toMatch(/beforeIndex/);
+    expect(src).toMatch(/afterIndex/);
+  });
+
+  it("refuses a score the model will not attach to two photographs", () => {
+    // An improvement percentage nobody can trace back to two pictures is not
+    // a clinical finding. Guessing at photo 1 would be worse than refusing.
+    expect(src).toMatch(/without saying which two photographs it compared/i);
+    expect(src).toMatch(/beforeIndex === null \|\| afterIndex === null/);
+  });
+
+  it("caps and spreads the photographs it sends from each visit", () => {
+    // The busiest visit in the queue has twenty shots. Sending the first six
+    // would send six crops of one lesion and drop the wide frames that make
+    // a matching view findable.
+    expect(src).toMatch(/const SHOTS_PER_VISIT = \d+;/);
+    expect(src).toMatch(/function sample\(/);
+    expect(src).toMatch(/Math\.round\(i \* step\)/);
   });
 
   it("carries the same verdict reader the tests above pin", () => {
@@ -278,14 +309,13 @@ describe("the runner, as a piece of source", () => {
   });
 
   it("judges the area rather than the framing, in step with the button", () => {
-    // Both prompts carry this rule. The nightly run is stricter about WHICH
-    // pairs it trusts - it picks them by date with no record of what they
-    // show - but neither should throw away a valid pair because one photo is
-    // closer in than the other.
+    // Both prompts carry this rule: neither should throw away a valid pair
+    // because one photograph is closer in than the other.
     expect(src).toMatch(/JUDGE THE AREA, NOT THE FRAMING/);
     expect(src).not.toMatch(/views too different to compare/i);
-    // The strictness that belongs only here is kept.
-    expect(src).toMatch(/picked automatically by date/i);
+    // What belongs only here: it is told that nothing records which angle
+    // each photograph is, which is why it has to choose the pair itself.
+    expect(src).toMatch(/NOTHING in their records says which is which/i);
   });
 
   it("caps each run and takes no instruction from its caller", () => {
@@ -338,7 +368,10 @@ describe("the runner, as a piece of source", () => {
     // without this a resumed run pays the gateway a second time for a figure
     // already stored about the very same two photos.
     expect(src).toMatch(/const answered = new Set\(/);
-    expect(src).toMatch(/answered\.has\(`\$\{patientId\}\|\$\{pair\.measure\}\|\$\{pair\.before\.id\}\|\$\{pair\.after\.id\}`\)/);
+    // Keyed by the two VISITS, not by photo id: which photographs get
+    // compared is the model's answer now, so a photo-id key would look
+    // unanswered next run and be paid for twice.
+    expect(src).toMatch(/answered\.has\(`\$\{job\.patientId\}\|\$\{job\.measure\}\|\$\{job\.beforeDay\}\|\$\{job\.afterDay\}`\)/);
     expect(src).toMatch(/pairs_already_done \+= 1/);
   });
 

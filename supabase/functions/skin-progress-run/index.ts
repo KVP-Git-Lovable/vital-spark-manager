@@ -78,39 +78,75 @@ const POOL = 3;
 
 const MODEL = "google/gemini-2.5-flash";
 
-const INSTRUCTIONS = `You are a dermatology AI comparing two clinical photographs of the same patient from The Skin Clinic.
+const INSTRUCTIONS = `You are a dermatology AI comparing clinical photographs of ONE patient from The Skin Clinic, taken at two different visits.
 
-STEP 1 - DECIDE WHETHER THE TWO PHOTOS CAN BE COMPARED AT ALL. This is the most important part of your job. These photos were picked automatically by date, with no record of what they show, so they are frequently NOT a valid pair. Refuse the comparison if ANY of these is true:
-- they show different body areas (a face and an arm, a scalp and a back)
-- they show the same region from two views with no landmark in common to match (a front view against a strict profile)
-- either image is not a clinical skin photograph (a document, a prescription, a report, a screenshot, a product, a room)
-- either image is too blurred, too dark or too obstructed to assess
+You are given every photograph from an EARLIER visit, then every photograph from a LATER visit. The clinic photographs a patient from several angles at each visit - frontal, left, right, scalp, close-ups - and NOTHING in their records says which is which. Finding the pair that matches is your first job, and it is the job that makes the rest worth doing.
+
+STEP 1 - CHOOSE THE PAIR. Pick ONE photograph from the earlier visit and ONE from the later visit that show the SAME body area from a view close enough to compare. Prefer the pair that shows the condition being treated most clearly. Photographs are numbered in the text before each image; use those numbers.
+
+JUDGE THE AREA, NOT THE FRAMING. A different zoom, distance, crop, lighting, device or tilt of the SAME area is NOT a reason to reject a pair. A wide shot of the crown of a head and a close-up of the same bald patch ARE a valid pair: find the landmarks that appear in both - a hairline, a whorl, a mole, the edge of an ear - and compare what you can see in both.
+
+STEP 2 - REFUSE IF THERE IS NO SUCH PAIR. Refuse if ANY of these is true of every candidate pair:
+- no area photographed at the earlier visit was photographed again at the later one (a face visit and a back visit)
+- the only shared region appears from views with no landmark in common to match (a front view against a strict profile)
+- the photographs are not clinical skin photographs (documents, prescriptions, reports, screenshots, products, rooms)
+- they are too blurred, too dark or too obstructed to assess
 - they do not plausibly show the same person
 
 If you refuse, respond ONLY with:
-{"comparable": false, "reason": "<one short sentence saying what the two photos actually show>"}
-
-JUDGE THE AREA, NOT THE FRAMING. A different zoom, distance, crop, lighting, device or tilt of the SAME area is NOT a reason to refuse. A wide shot of the crown of a head and a close-up of the same bald patch ARE a valid pair: find the landmarks that appear in both - a hairline, a whorl, a mole, the edge of an ear - and compare what you can see in both. Only refuse when there is genuinely nothing in common to match.
+{"comparable": false, "reason": "<one short sentence saying what the two sets of photographs actually show>"}
 
 Do not score a pair you have refused. An improvement percentage across two different body parts is worse than no answer, because it goes into a patient's record.
 
-STEP 2 - ONLY IF the two photos show the same area of the same person, with landmarks you can match across both (however differently framed), respond ONLY with:
+STEP 3 - ONLY IF you found a matching pair, score THAT pair and respond ONLY with:
 {
   "comparable": true,
+  "beforeIndex": <the number of the earlier photo you chose>,
+  "afterIndex": <the number of the later photo you chose>,
+  "matchedArea": "<the area both photos show, in three or four words>",
   "overallImprovement": <number 0-100>,
   "summary": "<2-3 sentence summary of the change>",
   "metrics": [{ "name": "<metric>", "before": <0-10>, "after": <0-10>, "change": "<improved/worsened/unchanged>" }],
   "details": "<detailed paragraph on the skin changes observed>"
 }
 
+beforeIndex and afterIndex are REQUIRED when comparable is true. Without them the score cannot be recorded against the photographs it came from, and it will be discarded.
+
 Cover at least Texture, Tone Evenness, Pigmentation, Hydration, Pore Visibility and Fine Lines. Scores run 1 (worst) to 10 (best). overallImprovement is 0 for no improvement and 100 for complete resolution; it must never exceed 100.
 
 Respond with raw JSON only - no markdown, no code fences, no commentary.`;
 
+/**
+ * Photographs sent from each visit.
+ *
+ * A visit averages five or six shots and the busiest in the queue has twenty.
+ * Twenty plus twenty in one request is slow and dear for no gain, so each
+ * side is sampled evenly across the day rather than truncated - truncation
+ * would send six close-ups of one lesion and omit the wide shots that make a
+ * pair findable.
+ */
+const SHOTS_PER_VISIT = 6;
+
 interface Photo { id: string; photo_url: string; taken_at: string }
 type Measure = "overall" | "since_last";
-interface Pair { measure: Measure; before: Photo; after: Photo }
-interface Job { patientId: string; pair: Pair }
+
+/** One comparison: every photo of the earlier visit against the later one. */
+interface Job {
+  patientId: string;
+  measure: Measure;
+  beforeDay: string;
+  afterDay: string;
+  before: Photo[];
+  after: Photo[];
+}
+
+/** A patient's turn in the queue, as the SQL hands it over. */
+interface QueueRow {
+  patient_id: string;
+  first_day: string | null;
+  prev_day: string | null;
+  latest_day: string | null;
+}
 
 /**
  * Run a list of jobs a few at a time.
@@ -127,7 +163,7 @@ async function mapPool<T>(items: T[], concurrency: number, fn: (item: T) => Prom
   await Promise.all(workers);
 }
 
-/** Oldest first, matching the ordering skin_progress_queue uses for "latest". */
+/** Oldest first, and only rows with something to fetch. */
 function ordered(photos: Photo[]): Photo[] {
   return [...photos]
     .filter((p) => p?.id && p?.photo_url)
@@ -137,21 +173,46 @@ function ordered(photos: Photo[]): Photo[] {
     });
 }
 
+/** The clinic's own day for a photo, which is how visits are grouped. */
+function clinicDay(takenAt: string): string {
+  return new Date(takenAt).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+}
+
 /**
- * The two comparisons the clinic asked for.
+ * At most SHOTS_PER_VISIT, spread evenly across the visit.
  *
- * With exactly two photos both measures are the same pair, so only 'overall'
- * is made: running the model twice over one pair would pay twice for an
- * identical answer.
+ * Evenly, not the first six: a visit's photographs run wide shots then
+ * close-ups, so taking the head of the list would send six crops of one
+ * lesion and drop every frame that makes a matching view findable.
  */
-function pairs(photos: Photo[]): Pair[] {
-  const list = ordered(photos);
-  if (list.length < 2) return [];
-  const first = list[0];
-  const latest = list[list.length - 1];
-  const previous = list[list.length - 2];
-  const out: Pair[] = [{ measure: "overall", before: first, after: latest }];
-  if (previous.id !== first.id) out.push({ measure: "since_last", before: previous, after: latest });
+function sample(photos: Photo[], limit = SHOTS_PER_VISIT): Photo[] {
+  if (photos.length <= limit) return photos;
+  const step = (photos.length - 1) / (limit - 1);
+  return Array.from({ length: limit }, (_, i) => photos[Math.round(i * step)]);
+}
+
+/**
+ * The two comparisons the clinic asked for, as VISITS rather than photos.
+ *
+ * "overall" is the first visit against the latest; "since_last" the visit
+ * before the latest against the latest. Where those are the same visit only
+ * 'overall' is made - running the model twice over one pair would pay twice
+ * for an identical answer.
+ */
+function jobsFor(row: QueueRow, byDay: Map<string, Photo[]>): Job[] {
+  const { patient_id: patientId, first_day: first, prev_day: prev, latest_day: latest } = row;
+  if (!first || !latest || first === latest) return [];
+
+  const out: Job[] = [];
+  const build = (measure: Measure, beforeDay: string): void => {
+    const before = sample(ordered(byDay.get(beforeDay) ?? []));
+    const after = sample(ordered(byDay.get(latest) ?? []));
+    if (!before.length || !after.length) return;
+    out.push({ patientId, measure, beforeDay, afterDay: latest, before, after });
+  };
+
+  build("overall", first);
+  if (prev && prev !== first && prev !== latest) build("since_last", prev);
   return out;
 }
 
@@ -161,10 +222,23 @@ interface Verdict {
   reason: string | null;
   metrics: unknown[];
   summary: string | null;
+  /** 1-based, as the prompt numbers them. Null when the pair was refused. */
+  beforeIndex: number | null;
+  afterIndex: number | null;
+  matchedArea: string | null;
 }
 
-const refused = (reason: string): Verdict =>
-  ({ comparable: false, improvement: null, reason, metrics: [], summary: null });
+const refused = (reason: string): Verdict => ({
+  comparable: false, improvement: null, reason, metrics: [], summary: null,
+  beforeIndex: null, afterIndex: null, matchedArea: null,
+});
+
+/** A 1-based index the model returned, or null if it is not one. */
+function pickIndex(raw: unknown, count: number): number | null {
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1 || n > count) return null;
+  return n;
+}
 
 /**
  * What the model said, taken only as far as it can be trusted.
@@ -176,7 +250,7 @@ const refused = (reason: string): Verdict =>
  * existing dialog renders whatever arrives, unclamped - "160% improvement"
  * would print today.
  */
-function readVerdict(raw: unknown): Verdict {
+function readVerdict(raw: unknown, beforeCount: number, afterCount: number): Verdict {
   if (!raw || typeof raw !== "object") return refused("The AI sent nothing readable back.");
   const r = raw as Record<string, unknown>;
   if (r.comparable === false) {
@@ -192,12 +266,26 @@ function readVerdict(raw: unknown): Verdict {
   const value = Number(raw0);
   if (!Number.isFinite(value)) return refused("The AI gave no improvement figure.");
   if (value < 0 || value > 100) return refused(`The AI gave an improvement of ${value}, which is outside 0-100.`);
+
+  // Which two photographs it scored. Without both, the figure cannot be
+  // attached to the pictures it came from, and an improvement percentage
+  // nobody can trace back to two photographs is not a clinical finding -
+  // it is a number. So this is a refusal, not a guess at index 1.
+  const beforeIndex = pickIndex(r.beforeIndex, beforeCount);
+  const afterIndex = pickIndex(r.afterIndex, afterCount);
+  if (beforeIndex === null || afterIndex === null) {
+    return refused("The AI scored a pair without saying which two photographs it compared.");
+  }
+
   return {
     comparable: true,
     improvement: Math.round(value * 10) / 10,
     reason: null,
     metrics: Array.isArray(r.metrics) ? r.metrics : [],
     summary: typeof r.summary === "string" ? r.summary : null,
+    beforeIndex,
+    afterIndex,
+    matchedArea: typeof r.matchedArea === "string" && r.matchedArea.trim() ? r.matchedArea.trim() : null,
   };
 }
 
@@ -228,7 +316,8 @@ serve(async (req) => {
     .rpc("skin_progress_queue", { p_limit: PATIENTS_PER_RUN, p_only_today: onlyToday });
   if (queueError) return json({ error: queueError.message }, 500);
 
-  const patientIds = ((queue ?? []) as { patient_id: string }[]).map((q) => q.patient_id);
+  const rows = (queue ?? []) as QueueRow[];
+  const patientIds = rows.map((q) => q.patient_id);
 
   const report = {
     patients: patientIds.length,
@@ -248,41 +337,48 @@ serve(async (req) => {
   const [{ data: photoRows }, { data: existingRows }] = await Promise.all([
     admin.from("patient_photos").select("id,photo_url,taken_at,patient_id")
       .in("patient_id", patientIds).order("taken_at", { ascending: true }),
-    admin.from("skin_progress").select("patient_id,measure,before_photo_id,after_photo_id")
+    admin.from("skin_progress").select("patient_id,measure,before_day,after_day")
       .in("patient_id", patientIds),
   ]);
 
-  const photosByPatient = new Map<string, Photo[]>();
+  // Photographs grouped by patient and then by the clinic's own day, which is
+  // what a visit is here: 94% of these rows have no appointment attached, so
+  // the date is the only thing that groups them.
+  const byPatientDay = new Map<string, Map<string, Photo[]>>();
   for (const row of (photoRows ?? []) as (Photo & { patient_id: string })[]) {
-    const list = photosByPatient.get(row.patient_id) ?? [];
+    const days = byPatientDay.get(row.patient_id) ?? new Map<string, Photo[]>();
+    const day = clinicDay(row.taken_at);
+    const list = days.get(day) ?? [];
     list.push({ id: row.id, photo_url: row.photo_url, taken_at: row.taken_at });
-    photosByPatient.set(row.patient_id, list);
+    days.set(day, list);
+    byPatientDay.set(row.patient_id, days);
   }
 
-  // What has already been answered, keyed by the exact pair it was answered
-  // about. A patient comes back into the queue whenever any measure is
-  // missing, so without this a resumed run would ask the gateway again - and
-  // pay again - for a figure already stored about the very same two photos.
+  // What has already been answered, keyed by the two VISITS it was about.
+  // It cannot be keyed by photo id any more: which photographs get compared
+  // is now the model's answer rather than the query's, so the same pair of
+  // visits would look unanswered next run and be paid for twice.
   const answered = new Set(
-    ((existingRows ?? []) as { patient_id: string; measure: string; before_photo_id: string | null; after_photo_id: string | null }[])
-      .map((r) => `${r.patient_id}|${r.measure}|${r.before_photo_id}|${r.after_photo_id}`),
+    ((existingRows ?? []) as { patient_id: string; measure: string; before_day: string | null; after_day: string | null }[])
+      .map((r) => `${r.patient_id}|${r.measure}|${r.before_day}|${r.after_day}`),
   );
 
   const jobs: Job[] = [];
-  for (const patientId of patientIds) {
-    for (const pair of pairs(photosByPatient.get(patientId) ?? [])) {
-      if (answered.has(`${patientId}|${pair.measure}|${pair.before.id}|${pair.after.id}`)) {
+  for (const row of rows) {
+    for (const job of jobsFor(row, byPatientDay.get(row.patient_id) ?? new Map())) {
+      if (answered.has(`${job.patientId}|${job.measure}|${job.beforeDay}|${job.afterDay}`)) {
         report.pairs_already_done += 1;
         continue;
       }
-      jobs.push({ patientId, pair });
+      jobs.push(job);
     }
   }
   report.pairs_due = jobs.length;
 
   let stop: string | null = null;
 
-  await mapPool(jobs, POOL, async ({ patientId, pair }) => {
+  await mapPool(jobs, POOL, async (job) => {
+    const { patientId, measure, beforeDay, afterDay, before, after } = job;
     if (stop) { report.not_started += 1; return; }
     // Out of time. A pair already in flight is always finished and written -
     // abandoning one mid-call would spend the money and keep nothing.
@@ -309,10 +405,21 @@ serve(async (req) => {
             { role: "system", content: INSTRUCTIONS },
             {
               role: "user",
+              // Every image is preceded by its own number, so the model can
+              // name the two it chose and the reply can be tied back to real
+              // photo ids rather than to the order they happened to arrive in.
               content: [
-                { type: "text", text: "First photo (earlier), then second photo (later). Decide first whether they can be compared at all." },
-                { type: "image_url", image_url: { url: pair.before.photo_url } },
-                { type: "image_url", image_url: { url: pair.after.photo_url } },
+                { type: "text", text: `EARLIER VISIT (${beforeDay}) - ${before.length} photograph(s):` },
+                ...before.flatMap((photo, i) => ([
+                  { type: "text", text: `Earlier photo ${i + 1}:` },
+                  { type: "image_url", image_url: { url: photo.photo_url } },
+                ])),
+                { type: "text", text: `LATER VISIT (${afterDay}) - ${after.length} photograph(s):` },
+                ...after.flatMap((photo, i) => ([
+                  { type: "text", text: `Later photo ${i + 1}:` },
+                  { type: "image_url", image_url: { url: photo.photo_url } },
+                ])),
+                { type: "text", text: "Choose the matching pair first. If no pair matches, refuse." },
               ],
             },
           ],
@@ -343,25 +450,34 @@ serve(async (req) => {
       if (content.startsWith("```")) {
         content = content.replace(/^```(?:json)?\n?/, "").replace(/\n?```$/, "");
       }
-      verdict = readVerdict(JSON.parse(content));
+      verdict = readVerdict(JSON.parse(content), before.length, after.length);
     } catch (error) {
       // A reply that is not JSON, or a network failure. Counted, not stored:
       // a parse failure is not a clinical finding.
-      console.error("skin-progress-run", patientId, pair.measure, error);
+      console.error("skin-progress-run", patientId, measure, error);
       report.failed += 1;
       return;
     }
 
+    // The photographs the model actually chose, or none at all when it
+    // refused: a refusal is about the two VISITS, and naming two arbitrary
+    // photographs on it would say the model looked at those and said no.
+    const chosenBefore = verdict.beforeIndex ? before[verdict.beforeIndex - 1] : null;
+    const chosenAfter = verdict.afterIndex ? after[verdict.afterIndex - 1] : null;
+
     const { error: writeError } = await admin.from("skin_progress").upsert({
       patient_id: patientId,
-      measure: pair.measure,
-      before_photo_id: pair.before.id,
-      after_photo_id: pair.after.id,
-      before_taken_at: pair.before.taken_at,
-      after_taken_at: pair.after.taken_at,
+      measure,
+      before_day: beforeDay,
+      after_day: afterDay,
+      before_photo_id: chosenBefore?.id ?? null,
+      after_photo_id: chosenAfter?.id ?? null,
+      before_taken_at: chosenBefore?.taken_at ?? null,
+      after_taken_at: chosenAfter?.taken_at ?? null,
       improvement: verdict.improvement,
       comparable: verdict.comparable,
       not_comparable_reason: verdict.reason,
+      matched_area: verdict.matchedArea,
       summary: verdict.summary,
       metrics: verdict.metrics,
       model: MODEL,
@@ -369,7 +485,7 @@ serve(async (req) => {
     }, { onConflict: "patient_id,measure" });
 
     if (writeError) {
-      console.error("skin-progress-run write", patientId, pair.measure, writeError.message);
+      console.error("skin-progress-run write", patientId, measure, writeError.message);
       report.failed += 1;
       return;
     }
@@ -377,7 +493,7 @@ serve(async (req) => {
     if (verdict.comparable) report.scored += 1;
     else {
       report.refused += 1;
-      report.reasons.push({ patient_id: patientId, measure: pair.measure, reason: verdict.reason ?? "" });
+      report.reasons.push({ patient_id: patientId, measure, reason: verdict.reason ?? "" });
     }
   });
 

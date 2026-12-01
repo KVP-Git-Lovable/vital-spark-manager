@@ -386,31 +386,51 @@ serve(async (req) => {
     stopped_early: false,
     not_started: 0,
     latched: false,
+    no_pairs_built: 0,
     areas: [] as string[],
     reasons: [] as { patient_id: string; measure: string; reason: string }[],
   };
   if (patientIds.length === 0) return json(report);
 
-  // Two queries rather than two per patient.
-  const [{ data: photoRows }, { data: existingRows }] = await Promise.all([
-    admin.from("patient_photos").select("id,photo_url,taken_at,patient_id")
-      .in("patient_id", patientIds).order("taken_at", { ascending: true }),
-    admin.from("skin_progress").select("patient_id,measure,before_day,after_day")
-      .in("patient_id", patientIds),
-  ]);
+  const { data: existingRows } = await admin
+    .from("skin_progress").select("patient_id,measure,before_day,after_day")
+    .in("patient_id", patientIds);
 
-  // Photographs grouped by patient and then by the clinic's own day, which is
-  // what a visit is here: 94% of these rows have no appointment attached, so
-  // the date is the only thing that groups them.
+  /**
+   * Photographs, fetched ONE PATIENT AT A TIME.
+   *
+   * This was a single `.in(patient_id, ...)` query and it was quietly broken.
+   * PostgREST returns at most 1,000 rows by default; 25 queued patients hold
+   * 1,138 photographs between them, and the query was ordered by date across
+   * the whole set - so the thousand that came back were the OLDEST, and
+   * patients whose photographs are recent got none of their latest visit at
+   * all. They were queued, yielded no comparison, and silently stayed queued.
+   * The run that exposed it reported 25 patients and 4 pairs due.
+   *
+   * It also means the previous design's "latest photo" was frequently not the
+   * patient's latest, which is part of why the first automatic run scored 1
+   * in 19.
+   *
+   * Per patient, the busiest record in this clinic holds 261 photographs, so
+   * a single patient cannot reach the cap on their own.
+   */
   const byPatientDay = new Map<string, Map<string, Photo[]>>();
-  for (const row of (photoRows ?? []) as (Photo & { patient_id: string })[]) {
-    const days = byPatientDay.get(row.patient_id) ?? new Map<string, Photo[]>();
-    const day = clinicDay(row.taken_at);
-    const list = days.get(day) ?? [];
-    list.push({ id: row.id, photo_url: row.photo_url, taken_at: row.taken_at });
-    days.set(day, list);
-    byPatientDay.set(row.patient_id, days);
-  }
+  await mapPool(patientIds, 6, async (patientId) => {
+    const { data, error } = await admin
+      .from("patient_photos").select("id,photo_url,taken_at")
+      .eq("patient_id", patientId)
+      .order("taken_at", { ascending: true });
+    if (error) {
+      console.error("skin-progress-run photos", patientId, error.message);
+      return;
+    }
+    const days = new Map<string, Photo[]>();
+    for (const row of (data ?? []) as Photo[]) {
+      const day = clinicDay(row.taken_at);
+      days.set(day, [...(days.get(day) ?? []), row]);
+    }
+    byPatientDay.set(patientId, days);
+  });
 
   // What has already been answered, keyed by the two VISITS it was about.
   // It cannot be keyed by photo id any more: which photographs get compared
@@ -423,7 +443,12 @@ serve(async (req) => {
 
   const jobs: Job[] = [];
   for (const row of rows) {
-    for (const job of jobsFor(row, byPatientDay.get(row.patient_id) ?? new Map())) {
+    const built = jobsFor(row, byPatientDay.get(row.patient_id) ?? new Map());
+    // A patient the queue handed over who yields nothing is a fault, not a
+    // quiet no-op: it is what the 1,000-row truncation looked like from
+    // outside, and it looked like nothing at all.
+    if (!built.length) report.no_pairs_built += 1;
+    for (const job of built) {
       if (answered.has(`${job.patientId}|${job.measure}|${job.beforeDay}|${job.afterDay}`)) {
         report.pairs_already_done += 1;
         continue;

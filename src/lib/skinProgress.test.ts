@@ -335,6 +335,24 @@ describe("the runner, as a piece of source", () => {
     expect(src).toMatch(/NOTHING in their records says which is which/i);
   });
 
+  it("fetches photographs one patient at a time, not in one bulk query", () => {
+    // A single .in(patient_id, ...) query hit PostgREST's 1,000-row default:
+    // 25 queued patients hold 1,138 photographs between them, and the query
+    // was ordered by date across the whole set, so the thousand that came
+    // back were the OLDEST. Patients whose photographs are recent got none
+    // of their latest visit, built no comparison, and stayed queued in
+    // silence. One run reported 25 patients and 4 pairs due.
+    expect(src).not.toMatch(/from\("patient_photos"\)[\s\S]{0,160}\.in\("patient_id"/);
+    expect(src).toMatch(/from\("patient_photos"\)[\s\S]{0,160}\.eq\("patient_id", patientId\)/);
+  });
+
+  it("counts a queued patient that yielded no comparison", () => {
+    // That truncation looked like nothing at all from outside. It has a
+    // number now.
+    expect(src).toMatch(/report\.no_pairs_built \+= 1/);
+    expect(src).toMatch(/no_pairs_built: 0,/);
+  });
+
   it("caps each run and takes no instruction from its caller", () => {
     // The nightly job authenticates with the public anon key, so anything the
     // caller could name would be namable by anyone who finds the URL.

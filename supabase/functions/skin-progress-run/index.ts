@@ -4,9 +4,10 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 /**
  * The Skin Tracker, run without a clinician clicking.
  *
- * It picks its own work, compares two photos per measure through the Lovable
- * gateway, and writes the improvement % into skin_progress - first photo to
- * latest, and previous photo to latest.
+ * It picks its own work, reads a slice of each patient's photographic history
+ * through the Lovable gateway, and writes an improvement % into skin_progress
+ * for every body area it can measure - each one across the visits that
+ * actually show it, rather than across the patient's first and last visit.
  *
  * ── The one thing this function exists to get right ──
  *
@@ -95,37 +96,39 @@ const AREA_KEYS = [
 /** More than this in one comparison is a model losing the plot, not a patient. */
 const MAX_AREAS = 4;
 
-const INSTRUCTIONS = `You are a dermatology AI comparing clinical photographs of ONE patient from The Skin Clinic, taken at two different visits.
+const INSTRUCTIONS = `You are a dermatology AI reading a patient's clinical photographs from The Skin Clinic, taken across several visits over months or years.
 
-You are given every photograph from an EARLIER visit, then every photograph from a LATER visit. The clinic photographs a patient from several angles at each visit - frontal, left, right, scalp, close-ups - and NOTHING in their records says which is which. Finding the pairs that match is your first job, and it is the job that makes the rest worth doing.
+You are given the photographs from each visit in turn, oldest visit first. Each visit is numbered, and each photograph within it is numbered. The clinic photographs a patient from several angles at each visit - frontal, left, right, scalp, close-ups - and NOTHING in their records says which is which, nor which treatment any of them is for. Working that out from the pictures is your job.
 
-A patient is often treated for more than one thing at once - a facial and a hair treatment, say - so report EVERY area you can match, not just the clearest one.
+A patient is usually treated for more than one thing over time: a course of facials in one year, a hair treatment the next. Their earliest visit and their latest visit are often about COMPLETELY DIFFERENT body areas, and comparing those two would be meaningless. So you must measure each area across the visits that actually show it.
 
-STEP 1 - CHOOSE THE PAIRS. For each body area photographed at BOTH visits, pick ONE photograph from the earlier visit and ONE from the later visit that show that area from a view close enough to compare. Photographs are numbered in the text before each image; use those numbers. Report at most ${MAX_AREAS} areas, best first.
+STEP 1 - WORK OUT WHICH AREAS APPEAR, AND IN WHICH VISITS. Go through the visits and note, for each body area photographed, the visits it appears in.
+
+STEP 2 - FOR EACH AREA SEEN IN TWO OR MORE VISITS, REPORT UP TO TWO COMPARISONS:
+- "overall": the EARLIEST visit showing that area against the LATEST visit showing that area. This is the area's whole treatment history, not the patient's.
+- "since_last": the two most recent visits showing that area. Leave this out entirely when it would be the same pair as "overall".
 
 JUDGE THE AREA, NOT THE FRAMING. A different zoom, distance, crop, lighting, device or tilt of the SAME area is NOT a reason to reject a pair. A wide shot of the crown of a head and a close-up of the same bald patch ARE a valid pair: find the landmarks that appear in both - a hairline, a whorl, a mole, the edge of an ear - and compare what you can see in both.
 
-STEP 2 - REFUSE IF THERE IS NO SUCH PAIR AT ALL. Refuse only if NO area can be matched:
-- no area photographed at the earlier visit was photographed again at the later one (a face visit and a back visit)
-- the only shared region appears from views with no landmark in common to match (a front view against a strict profile)
-- the photographs are not clinical skin photographs (documents, prescriptions, reports, screenshots, products, rooms)
-- they are too blurred, too dark or too obstructed to assess
-- they do not plausibly show the same person
+STEP 3 - REFUSE ONLY IF NOTHING CAN BE MEASURED. Refuse if no body area appears in two or more visits with views that can be matched, or if the photographs are not clinical skin photographs (documents, prescriptions, reports, screenshots, products, rooms), or are too blurred, dark or obstructed to assess, or do not plausibly show the same person.
 
 If you refuse, respond ONLY with:
-{"comparable": false, "reason": "<one short sentence saying what the two sets of photographs actually show>"}
+{"comparable": false, "reason": "<one short sentence saying what the photographs actually show>"}
 
 Do not score a pair you have refused. An improvement percentage across two different body parts is worse than no answer, because it goes into a patient's record.
 
-STEP 3 - SCORE EACH AREA YOU MATCHED. Respond ONLY with:
+STEP 4 - OTHERWISE, respond ONLY with:
 {
   "comparable": true,
   "areas": [
     {
       "areaKey": "<exactly one of: ${AREA_KEYS.join(", ")}>",
-      "matchedArea": "<the area these two photos show, in three or four words>",
-      "beforeIndex": <the number of the earlier photo you chose>,
-      "afterIndex": <the number of the later photo you chose>,
+      "matchedArea": "<the area these photographs show, in three or four words>",
+      "measure": "<overall or since_last>",
+      "beforeVisit": <visit number of the earlier photograph>,
+      "beforePhoto": <photograph number within that visit>,
+      "afterVisit": <visit number of the later photograph>,
+      "afterPhoto": <photograph number within that visit>,
       "overallImprovement": <number 0-100>,
       "summary": "<2-3 sentence summary of the change in THIS area>",
       "metrics": [{ "name": "<metric>", "before": <0-10>, "after": <0-10>, "change": "<improved/worsened/unchanged>" }],
@@ -134,34 +137,41 @@ STEP 3 - SCORE EACH AREA YOU MATCHED. Respond ONLY with:
   ]
 }
 
-One entry per area, and never two entries with the same areaKey - merge them if you are tempted. beforeIndex, afterIndex and areaKey are REQUIRED on every entry: an entry missing any of them is discarded, because a figure nobody can trace back to two photographs is not a clinical finding.
+Report at most ${MAX_AREAS} areas, and for each at most one "overall" and one "since_last".
+
+Every entry MUST carry areaKey, measure, and all four of beforeVisit, beforePhoto, afterVisit, afterPhoto, and beforeVisit must be EARLIER than afterVisit. An entry missing any of those, or with the visits the wrong way round, is discarded - a figure nobody can trace back to two photographs is not a clinical finding, and a backwards pair would report a worsening as an improvement.
 
 Cover at least Texture, Tone Evenness, Pigmentation, Hydration, Pore Visibility and Fine Lines where they apply to the area. Scores run 1 (worst) to 10 (best). overallImprovement is 0 for no improvement and 100 for complete resolution; it must never exceed 100.
 
 Respond with raw JSON only - no markdown, no code fences, no commentary.`;
 
 /**
- * Photographs sent from each visit.
+ * How much of a patient's history goes into one call.
  *
- * A visit averages five or six shots and the busiest in the queue has twenty.
- * Twenty plus twenty in one request is slow and dear for no gain, so each
- * side is sampled evenly across the day rather than truncated - truncation
- * would send six close-ups of one lesion and omit the wide shots that make a
- * pair findable.
+ * The runner used to look at three visits - first, previous, latest - and
+ * Kiran Shetty has eighteen. His first visit photographs a face, his latest
+ * photographs a scalp, so "first to latest" could only ever refuse, and the
+ * fifteen visits in between, including every one where his face appears,
+ * were never fetched. 1,355 of the clinic's 2,954 eligible patients have
+ * five visits or more.
+ *
+ * So a slice of the history goes in instead, and the model is asked to
+ * measure each area across the visits that actually contain it.
  */
-const SHOTS_PER_VISIT = 6;
+const VISITS_PER_CALL = 5;
+const SHOTS_PER_VISIT = 4;
 
 interface Photo { id: string; photo_url: string; taken_at: string }
 type Measure = "overall" | "since_last";
 
-/** One comparison: every photo of the earlier visit against the later one. */
+/** One visit's worth of photographs, as the model is shown them. */
+interface Visit { day: string; photos: Photo[] }
+
+/** One patient's comparison: a slice of their history, in one call. */
 interface Job {
   patientId: string;
-  measure: Measure;
-  beforeDay: string;
-  afterDay: string;
-  before: Photo[];
-  after: Photo[];
+  latestDay: string;
+  visits: Visit[];
 }
 
 /** A patient's turn in the queue, as the SQL hands it over. */
@@ -203,49 +213,65 @@ function clinicDay(takenAt: string): string {
 }
 
 /**
- * At most SHOTS_PER_VISIT, spread evenly across the visit.
+ * At most `limit` items, spread evenly across the list.
  *
- * Evenly, not the first six: a visit's photographs run wide shots then
- * close-ups, so taking the head of the list would send six crops of one
- * lesion and drop every frame that makes a matching view findable.
+ * Evenly, not the first few: a visit's photographs run wide shots then
+ * close-ups, so taking the head would send four crops of one lesion and drop
+ * every frame that makes a matching view findable. The same argument applies
+ * to picking visits out of a long history.
  */
-function sample(photos: Photo[], limit = SHOTS_PER_VISIT): Photo[] {
-  if (photos.length <= limit) return photos;
-  const step = (photos.length - 1) / (limit - 1);
-  return Array.from({ length: limit }, (_, i) => photos[Math.round(i * step)]);
+function sample<T>(items: T[], limit: number): T[] {
+  if (items.length <= limit) return items;
+  if (limit <= 1) return items.slice(0, limit);
+  const step = (items.length - 1) / (limit - 1);
+  return Array.from({ length: limit }, (_, i) => items[Math.round(i * step)]);
 }
 
 /**
- * The two comparisons the clinic asked for, as VISITS rather than photos.
+ * Which visits to show, out of however many the patient has.
  *
- * "overall" is the first visit against the latest; "since_last" the visit
- * before the latest against the latest. Where those are the same visit only
- * 'overall' is made - running the model twice over one pair would pay twice
- * for an identical answer.
+ * The first, the latest and the one before the latest are always in: they
+ * are what "total progress" and "since the last visit" are anchored on. The
+ * remaining slots are spread across what is left, so a patient with
+ * forty-four visits is sampled rather than cut off after three.
  */
-function jobsFor(row: QueueRow, byDay: Map<string, Photo[]>): Job[] {
-  const { patient_id: patientId, first_day: first, prev_day: prev, latest_day: latest } = row;
-  if (!first || !latest || first === latest) return [];
+export function pickVisitDays(days: string[], limit = VISITS_PER_CALL): string[] {
+  const all = [...new Set(days)].sort();
+  if (all.length <= limit) return all;
 
-  const out: Job[] = [];
-  const build = (measure: Measure, beforeDay: string): void => {
-    const before = sample(ordered(byDay.get(beforeDay) ?? []));
-    const after = sample(ordered(byDay.get(latest) ?? []));
-    if (!before.length || !after.length) return;
-    out.push({ patientId, measure, beforeDay, afterDay: latest, before, after });
-  };
+  const must = new Set<string>([all[0], all[all.length - 1]]);
+  if (limit >= 3) must.add(all[all.length - 2]);
 
-  build("overall", first);
-  if (prev && prev !== first && prev !== latest) build("since_last", prev);
-  return out;
+  const rest = all.filter((d) => !must.has(d));
+  for (const d of sample(rest, Math.max(0, limit - must.size))) must.add(d);
+
+  return [...must].sort();
 }
 
-/** One area's score, already checked. */
+/** The slice of history that goes to the model, or nothing to ask about. */
+function jobFor(row: QueueRow, byDay: Map<string, Photo[]>): Job | null {
+  const latest = row.latest_day;
+  if (!latest) return null;
+
+  const days = pickVisitDays([...byDay.keys()]);
+  const visits = days
+    .map((day) => ({ day, photos: sample(ordered(byDay.get(day) ?? []), SHOTS_PER_VISIT) }))
+    .filter((v) => v.photos.length > 0);
+
+  // One visit is not a comparison.
+  if (visits.length < 2) return null;
+  return { patientId: row.patient_id, latestDay: latest, visits };
+}
+
+/** One area's score, already checked against the visits it names. */
 interface AreaVerdict {
   areaKey: string;
+  measure: Measure;
   matchedArea: string | null;
-  beforeIndex: number;
-  afterIndex: number;
+  before: Photo;
+  after: Photo;
+  beforeDay: string;
+  afterDay: string;
   improvement: number;
   metrics: unknown[];
   summary: string | null;
@@ -276,20 +302,25 @@ function pickAreaKey(raw: unknown): string {
 /**
  * One entry from the areas array, or null if it cannot be trusted.
  *
- * Null drops that area and leaves the others standing. The three ways a
- * vision model gets this wrong have all been seen: no figure at all, a
- * figure off the scale it was asked for, and a score with no photographs
- * named - and the last is the one worth refusing over, because an
- * improvement percentage nobody can trace back to two pictures is not a
- * clinical finding.
+ * Null drops that area and leaves the others standing. Four ways a vision
+ * model gets this wrong, all seen: no figure at all; a figure off the scale
+ * it was asked for; a score with no photographs named; and the visits the
+ * wrong way round - which would report a worsening as an improvement, and is
+ * the one that would be believed.
  */
-function readArea(raw: unknown, beforeCount: number, afterCount: number): AreaVerdict | null {
+function readArea(raw: unknown, visits: Visit[]): AreaVerdict | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
 
-  const beforeIndex = pickIndex(r.beforeIndex, beforeCount);
-  const afterIndex = pickIndex(r.afterIndex, afterCount);
-  if (beforeIndex === null || afterIndex === null) return null;
+  const bv = pickIndex(r.beforeVisit, visits.length);
+  const av = pickIndex(r.afterVisit, visits.length);
+  if (bv === null || av === null || bv >= av) return null;
+
+  const beforeVisit = visits[bv - 1];
+  const afterVisit = visits[av - 1];
+  const bp = pickIndex(r.beforePhoto, beforeVisit.photos.length);
+  const ap = pickIndex(r.afterPhoto, afterVisit.photos.length);
+  if (bp === null || ap === null) return null;
 
   // Number(null) and Number("") are 0 - a finite, real-looking score. An
   // entry that named its photographs and gave no figure must not become 0%.
@@ -298,11 +329,16 @@ function readArea(raw: unknown, beforeCount: number, afterCount: number): AreaVe
   const value = Number(raw0);
   if (!Number.isFinite(value) || value < 0 || value > 100) return null;
 
+  const measure: Measure = String(r.measure ?? "").trim() === "since_last" ? "since_last" : "overall";
+
   return {
     areaKey: pickAreaKey(r.areaKey),
+    measure,
     matchedArea: typeof r.matchedArea === "string" && r.matchedArea.trim() ? r.matchedArea.trim() : null,
-    beforeIndex,
-    afterIndex,
+    before: beforeVisit.photos[bp - 1],
+    after: afterVisit.photos[ap - 1],
+    beforeDay: beforeVisit.day,
+    afterDay: afterVisit.day,
     improvement: Math.round(value * 10) / 10,
     metrics: Array.isArray(r.metrics) ? r.metrics : [],
     summary: typeof r.summary === "string" ? r.summary : null,
@@ -312,12 +348,11 @@ function readArea(raw: unknown, beforeCount: number, afterCount: number): AreaVe
 /**
  * What the model said, taken only as far as it can be trusted.
  *
- * Mirrors the rules src/lib/skinProgress.ts pins for the clinician's own
- * button. A reply is refused when it says the visits are not comparable,
- * when it vouches for them and sends nothing usable, or when every area it
- * returned failed its own check - silence is not consent in any of the three.
+ * A reply is refused when it says nothing can be measured, when it vouches
+ * and sends nothing usable, or when every area it returned failed its own
+ * check - silence is not consent in any of the three.
  */
-function readVerdict(raw: unknown, beforeCount: number, afterCount: number): Verdict {
+function readVerdict(raw: unknown, visits: Visit[]): Verdict {
   if (!raw || typeof raw !== "object") return refused("The AI sent nothing readable back.");
   const r = raw as Record<string, unknown>;
 
@@ -330,16 +365,18 @@ function readVerdict(raw: unknown, beforeCount: number, afterCount: number): Ver
   const entries = Array.isArray(r.areas) ? r.areas : [];
   if (!entries.length) return refused("The AI vouched for the photos but named no area it had compared.");
 
-  // First entry per key wins: the prompt forbids duplicates, and two figures
-  // for one area would collide on the table's own uniqueness anyway.
+  // One row per (area, measure): the table's own key, so a duplicate would
+  // overwrite its twin and the clinic would see one of them at random.
   const seen = new Set<string>();
   const areas: AreaVerdict[] = [];
   for (const entry of entries) {
-    const area = readArea(entry, beforeCount, afterCount);
-    if (!area || seen.has(area.areaKey)) continue;
-    seen.add(area.areaKey);
+    const area = readArea(entry, visits);
+    if (!area) continue;
+    const key = `${area.areaKey}|${area.measure}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
     areas.push(area);
-    if (areas.length >= MAX_AREAS) break;
+    if (seen.size >= MAX_AREAS * 2) break;
   }
   if (!areas.length) return refused("The AI gave no area with a usable improvement figure.");
 
@@ -379,7 +416,6 @@ serve(async (req) => {
   const report = {
     patients: patientIds.length,
     pairs_due: 0,
-    pairs_already_done: 0,
     scored: 0,
     refused: 0,
     failed: 0,
@@ -388,13 +424,9 @@ serve(async (req) => {
     latched: false,
     no_pairs_built: 0,
     areas: [] as string[],
-    reasons: [] as { patient_id: string; measure: string; reason: string }[],
+    reasons: [] as { patient_id: string; reason: string }[],
   };
   if (patientIds.length === 0) return json(report);
-
-  const { data: existingRows } = await admin
-    .from("skin_progress").select("patient_id,measure,before_day,after_day")
-    .in("patient_id", patientIds);
 
   /**
    * Photographs, fetched ONE PATIENT AT A TIME.
@@ -432,36 +464,21 @@ serve(async (req) => {
     byPatientDay.set(patientId, days);
   });
 
-  // What has already been answered, keyed by the two VISITS it was about.
-  // It cannot be keyed by photo id any more: which photographs get compared
-  // is now the model's answer rather than the query's, so the same pair of
-  // visits would look unanswered next run and be paid for twice.
-  const answered = new Set(
-    ((existingRows ?? []) as { patient_id: string; measure: string; before_day: string | null; after_day: string | null }[])
-      .map((r) => `${r.patient_id}|${r.measure}|${r.before_day}|${r.after_day}`),
-  );
-
   const jobs: Job[] = [];
   for (const row of rows) {
-    const built = jobsFor(row, byPatientDay.get(row.patient_id) ?? new Map());
+    const job = jobFor(row, byPatientDay.get(row.patient_id) ?? new Map());
     // A patient the queue handed over who yields nothing is a fault, not a
     // quiet no-op: it is what the 1,000-row truncation looked like from
     // outside, and it looked like nothing at all.
-    if (!built.length) report.no_pairs_built += 1;
-    for (const job of built) {
-      if (answered.has(`${job.patientId}|${job.measure}|${job.beforeDay}|${job.afterDay}`)) {
-        report.pairs_already_done += 1;
-        continue;
-      }
-      jobs.push(job);
-    }
+    if (!job) { report.no_pairs_built += 1; continue; }
+    jobs.push(job);
   }
   report.pairs_due = jobs.length;
 
   let stop: string | null = null;
 
   await mapPool(jobs, POOL, async (job) => {
-    const { patientId, measure, beforeDay, afterDay, before, after } = job;
+    const { patientId, latestDay, visits } = job;
     if (stop) { report.not_started += 1; return; }
     // Out of time. A pair already in flight is always finished and written -
     // abandoning one mid-call would spend the money and keep nothing.
@@ -488,21 +505,19 @@ serve(async (req) => {
             { role: "system", content: INSTRUCTIONS },
             {
               role: "user",
-              // Every image is preceded by its own number, so the model can
-              // name the two it chose and the reply can be tied back to real
-              // photo ids rather than to the order they happened to arrive in.
+              // Every visit and every image inside it is numbered in the text
+              // before it, so the reply can be tied back to real photo ids and
+              // real dates rather than to the order things happened to arrive.
               content: [
-                { type: "text", text: `EARLIER VISIT (${beforeDay}) - ${before.length} photograph(s):` },
-                ...before.flatMap((photo, i) => ([
-                  { type: "text", text: `Earlier photo ${i + 1}:` },
-                  { type: "image_url", image_url: { url: photo.photo_url } },
+                { type: "text", text: `${visits.length} visits, oldest first.` },
+                ...visits.flatMap((visit, v) => ([
+                  { type: "text", text: `VISIT ${v + 1} (${visit.day}) - ${visit.photos.length} photograph(s):` },
+                  ...visit.photos.flatMap((photo, i) => ([
+                    { type: "text", text: `Visit ${v + 1}, photo ${i + 1}:` },
+                    { type: "image_url", image_url: { url: photo.photo_url } },
+                  ])),
                 ])),
-                { type: "text", text: `LATER VISIT (${afterDay}) - ${after.length} photograph(s):` },
-                ...after.flatMap((photo, i) => ([
-                  { type: "text", text: `Later photo ${i + 1}:` },
-                  { type: "image_url", image_url: { url: photo.photo_url } },
-                ])),
-                { type: "text", text: "Choose the matching pair first. If no pair matches, refuse." },
+                { type: "text", text: "Work out which areas appear in which visits, then measure each area across the visits that show it." },
               ],
             },
           ],
@@ -533,11 +548,11 @@ serve(async (req) => {
       if (content.startsWith("```")) {
         content = content.replace(/^```(?:json)?\n?/, "").replace(/\n?```$/, "");
       }
-      verdict = readVerdict(JSON.parse(content), before.length, after.length);
+      verdict = readVerdict(JSON.parse(content), visits);
     } catch (error) {
       // A reply that is not JSON, or a network failure. Counted, not stored:
       // a parse failure is not a clinical finding.
-      console.error("skin-progress-run", patientId, measure, error);
+      console.error("skin-progress-run", patientId, error);
       report.failed += 1;
       return;
     }
@@ -545,25 +560,29 @@ serve(async (req) => {
     const now = new Date().toISOString();
     const common = {
       patient_id: patientId,
-      measure,
-      before_day: beforeDay,
-      after_day: afterDay,
       model: MODEL,
       computed_at: now,
+      // Not after_day: an area's figure now ends at the last visit showing
+      // THAT area, so after_day can no longer answer "is this patient up to
+      // date with their latest visit". This can.
+      computed_for_day: latestDay,
     };
 
-    // A refusal is about the two VISITS, so it is one row under 'other' with
-    // no photographs named: pointing it at two arbitrary pictures would say
-    // the model looked at those and said no, which it did not.
+    // A refusal is about the whole slice of history, so it is one row under
+    // 'other' with no photographs named: pointing it at two arbitrary
+    // pictures would say the model looked at those and said no.
     const rows = verdict.comparable
       ? verdict.areas.map((area) => ({
           ...common,
+          measure: area.measure,
           area_key: area.areaKey,
           matched_area: area.matchedArea,
-          before_photo_id: before[area.beforeIndex - 1]?.id ?? null,
-          after_photo_id: after[area.afterIndex - 1]?.id ?? null,
-          before_taken_at: before[area.beforeIndex - 1]?.taken_at ?? null,
-          after_taken_at: after[area.afterIndex - 1]?.taken_at ?? null,
+          before_day: area.beforeDay,
+          after_day: area.afterDay,
+          before_photo_id: area.before.id,
+          after_photo_id: area.after.id,
+          before_taken_at: area.before.taken_at,
+          after_taken_at: area.after.taken_at,
           improvement: area.improvement,
           comparable: true,
           not_comparable_reason: null,
@@ -572,8 +591,11 @@ serve(async (req) => {
         }))
       : [{
           ...common,
+          measure: "overall",
           area_key: "other",
           matched_area: null,
+          before_day: visits[0]?.day ?? null,
+          after_day: latestDay,
           before_photo_id: null,
           after_photo_id: null,
           before_taken_at: null,
@@ -590,7 +612,7 @@ serve(async (req) => {
       .upsert(rows, { onConflict: "patient_id,measure,area_key" });
 
     if (writeError) {
-      console.error("skin-progress-run write", patientId, measure, writeError.message);
+      console.error("skin-progress-run write", patientId, writeError.message);
       report.failed += 1;
       return;
     }
@@ -600,7 +622,7 @@ serve(async (req) => {
       for (const a of verdict.areas) report.areas.push(a.areaKey);
     } else {
       report.refused += 1;
-      report.reasons.push({ patient_id: patientId, measure, reason: verdict.reason ?? "" });
+      report.reasons.push({ patient_id: patientId, reason: verdict.reason ?? "" });
     }
   });
 

@@ -167,3 +167,38 @@ describe("a patient treated for more than one thing", () => {
     expect(screen.getAllByRole("progressbar")).toHaveLength(1);
   });
 });
+
+describe("areas measured over different stretches of history", () => {
+  // Kiran Shetty's real shape: his face was treated in 2023 and his scalp in
+  // 2026, so the two figures span completely different years. The dates are
+  // what make that legible rather than confusing.
+  const face = row({
+    measure: "overall", improvement: 55, area_key: "face",
+    matched_area: "left cheek", before_day: "2023-07-05", after_day: "2026-05-27",
+  });
+  const scalp = row({
+    measure: "since_last", improvement: 20, area_key: "scalp",
+    matched_area: "crown of the scalp", before_day: "2026-10-28", after_day: "2026-11-30",
+  });
+
+  it("gives each area its own dates, not the patient's first and last visit", async () => {
+    rows.mockReturnValue([face, scalp]);
+    show();
+
+    await screen.findByText("5 Jul 2023 → 27 May 2026");
+    expect(screen.getByText("28 Oct 2026 → 30 Nov 2026")).toBeTruthy();
+    // Both figures stand; neither is anchored to the same visit.
+    expect(screen.getByText("55% improvement")).toBeTruthy();
+    expect(screen.getByText("20% improvement")).toBeTruthy();
+  });
+
+  it("shows an area the patient has moved on from, rather than dropping it", async () => {
+    // His face has not been photographed since May. That figure is still
+    // true, and its dates say so - hiding it would lose the history.
+    rows.mockReturnValue([face, scalp]);
+    show();
+
+    await screen.findByText("Face");
+    expect(screen.getByText("Scalp")).toBeTruthy();
+  });
+});

@@ -258,37 +258,57 @@ describe("the runner, as a piece of source", () => {
 
   it("asks the model to judge the pair before scoring it", () => {
     expect(src).toMatch(/"comparable": false/);
-    // Worded for two sets of photographs now, but the property is the same:
-    // a face against a back is refused, not scored.
-    expect(src).toMatch(/a face visit and a back visit/i);
+    // The property is unchanged: a face against a back is refused, never
+    // scored. The wording moved when the prompt started reading a whole
+    // history rather than two visits.
+    expect(src).toMatch(/no body area appears in two or more visits/i);
     expect(src).toMatch(/Do not score a pair you have refused/i);
     expect(src).toMatch(/across two different body parts is worse than no answer/i);
   });
 
-  it("asks the model to CHOOSE the pair, because nothing else can", () => {
-    // The whole reason the first run scored 1 of 19. A visit is about five
-    // photographs from different angles and nothing records which is which,
-    // so picking by date is picking at random. The model is shown both
-    // visits and asked to find the matching view first.
-    expect(src).toMatch(/STEP 1 - CHOOSE THE PAIR/);
-    expect(src).toMatch(/EARLIER VISIT/);
-    expect(src).toMatch(/LATER VISIT/);
-    expect(src).toMatch(/beforeIndex/);
-    expect(src).toMatch(/afterIndex/);
+  it("asks the model to work out which areas appear in which visits", () => {
+    // Nothing records which angle a photograph is, nor which treatment it is
+    // for, so the model has to read it out of the pictures. Picking by date
+    // alone is picking at random - which is how the first run scored 1 of 19.
+    expect(src).toMatch(/STEP 1 - WORK OUT WHICH AREAS APPEAR, AND IN WHICH VISITS/);
+    expect(src).toMatch(/VISIT \$\{v \+ 1\}/);
+    expect(src).toMatch(/beforeVisit/);
+    expect(src).toMatch(/afterVisit/);
+  });
+
+  it("measures an area across ITS OWN visits, not the patient's first and last", () => {
+    // Kiran Shetty's first visit photographs a face and his latest a scalp,
+    // so "first to latest" could only ever refuse and his face was never
+    // measured at all. Each area is now anchored on the visits that show it.
+    expect(src).toMatch(/the EARLIEST visit showing that area against the LATEST visit showing that area/);
+    expect(src).toMatch(/This is the area's whole treatment history, not the patient's/);
+    expect(src).toMatch(/the two most recent visits showing that area/);
+  });
+
+  it("sends a slice of the history rather than three fixed visits", () => {
+    expect(src).toMatch(/const VISITS_PER_CALL = \d+;/);
+    expect(src).toMatch(/export function pickVisitDays\(/);
+    // First, latest and previous are always in - they are what the two
+    // measures are anchored on - and the rest is spread, not truncated.
+    expect(src).toMatch(/must\.add\(all\[all\.length - 2\]\)/);
+    expect(src).toMatch(/sample\(rest, Math\.max\(0, limit - must\.size\)\)/);
   });
 
   it("drops an area it will not attach to two photographs", () => {
     // An improvement percentage nobody can trace back to two pictures is not
     // a clinical finding. The entry is dropped and its siblings survive;
     // only when nothing survives is the whole comparison refused.
-    expect(src).toMatch(/if \(beforeIndex === null \|\| afterIndex === null\) return null;/);
+    expect(src).toMatch(/if \(bp === null \|\| ap === null\) return null;/);
     expect(src).toMatch(/no area with a usable improvement figure/i);
+    // And a backwards pair is dropped, not scored: it would report a
+    // worsening as an improvement, which is the error that gets believed.
+    expect(src).toMatch(/bv === null \|\| av === null \|\| bv >= av/);
   });
 
   it("scores every area it can match, not just the clearest one", () => {
     // A patient is often treated for two things at once - a facial and a
     // hair treatment - and one figure answered neither question.
-    expect(src).toMatch(/report EVERY area you can match/i);
+    expect(src).toMatch(/FOR EACH AREA SEEN IN TWO OR MORE VISITS/i);
     expect(src).toMatch(/const AREA_KEYS = \[/);
     expect(src).toMatch(/const MAX_AREAS = \d+;/);
     // The key is fixed, never the model's own words: "crown of the scalp"
@@ -298,7 +318,8 @@ describe("the runner, as a piece of source", () => {
   });
 
   it("will not file two figures under one area", () => {
-    expect(src).toMatch(/seen\.has\(area\.areaKey\)/);
+    expect(src).toMatch(/const key = `\$\{area\.areaKey\}\|\$\{area\.measure\}`/);
+    expect(src).toMatch(/if \(seen\.has\(key\)\) continue;/);
   });
 
   it("caps and spreads the photographs it sends from each visit", () => {
@@ -306,7 +327,7 @@ describe("the runner, as a piece of source", () => {
     // would send six crops of one lesion and drop the wide frames that make
     // a matching view findable.
     expect(src).toMatch(/const SHOTS_PER_VISIT = \d+;/);
-    expect(src).toMatch(/function sample\(/);
+    expect(src).toMatch(/function sample<T>\(/);
     expect(src).toMatch(/Math\.round\(i \* step\)/);
   });
 
@@ -398,16 +419,12 @@ describe("the runner, as a piece of source", () => {
     expect(afterCall).not.toMatch(/Date\.now\(\) > deadline/);
   });
 
-  it("does not ask again about a pair already answered", () => {
-    // A patient re-enters the queue whenever ANY measure is missing, so
-    // without this a resumed run pays the gateway a second time for a figure
-    // already stored about the very same two photos.
-    expect(src).toMatch(/const answered = new Set\(/);
-    // Keyed by the two VISITS, not by photo id: which photographs get
-    // compared is the model's answer now, so a photo-id key would look
-    // unanswered next run and be paid for twice.
-    expect(src).toMatch(/answered\.has\(`\$\{job\.patientId\}\|\$\{job\.measure\}\|\$\{job\.beforeDay\}\|\$\{job\.afterDay\}`\)/);
-    expect(src).toMatch(/pairs_already_done \+= 1/);
+  it("records what it was up to date with, so it is not paid for twice", () => {
+    // after_day stopped being able to answer "has this patient been done":
+    // an area's figure now ends at the last visit showing THAT area, which
+    // for a treatment the patient has moved on from is not their latest
+    // visit. Without a separate key such a patient would be due for ever.
+    expect(src).toMatch(/computed_for_day: latestDay/);
   });
 
   it("runs a few gateway calls at once, but only a few", () => {
@@ -461,6 +478,37 @@ describe("the queue that decides what is still due", () => {
   it("changes no signature, so the published build is untouched", () => {
     expect(sql).toMatch(/create or replace function public\.skin_progress_queue\(\s*p_limit integer default 25,\s*p_only_today boolean default false\s*\)/);
     expect(sql).not.toMatch(/drop function/i);
+  });
+});
+
+describe("the queue, once an area has its own history", () => {
+  const sql = readFileSync("supabase/migrations/20261201140000_measure_each_area_over_its_own_history.sql", "utf8")
+    .replace(/^\s*--.*$/gm, "");
+
+  it("asks what the patient was last computed FOR, not what a row points at", () => {
+    // after_day ends at the last visit showing that one area. For a patient
+    // who has moved on to a different treatment that is not their latest
+    // visit, so an after_day test would mark them due for ever and pay for
+    // them every night.
+    expect(sql).toMatch(/sp\.computed_for_day = pp\.latest_day/);
+    expect(sql).not.toMatch(/sp\.after_day = pp\.latest_day/);
+  });
+
+  it("adds the column without breaking the deployed build", () => {
+    expect(sql).toMatch(/add column if not exists computed_for_day date/);
+    // Nullable and backfilled: a NOT NULL without a default, or a rename,
+    // would break the currently published build before anyone deploys.
+    expect(sql).not.toMatch(/computed_for_day date not null/i);
+    expect(sql).toMatch(/set computed_for_day = after_day/);
+  });
+
+  it("keeps every guard the earlier versions had", () => {
+    expect(sql).toMatch(/revoke all on function public\.skin_progress_queue\(integer, boolean\) from public, anon, authenticated/);
+    expect(sql).toMatch(/grant execute on function public\.skin_progress_queue\(integer, boolean\) to service_role/);
+    expect(sql).not.toMatch(/security definer/i);
+    expect(sql).toMatch(/limit greatest\(1, least\(coalesce\(p_limit, 25\), 200\)\)/);
+    expect(sql).toMatch(/at time zone 'Asia\/Kolkata'/);
+    expect(sql).toMatch(/having count\(\*\) >= 2/);
   });
 });
 

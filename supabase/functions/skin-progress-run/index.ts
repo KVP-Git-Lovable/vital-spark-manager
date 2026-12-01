@@ -82,7 +82,7 @@ const INSTRUCTIONS = `You are a dermatology AI comparing two clinical photograph
 
 STEP 1 - DECIDE WHETHER THE TWO PHOTOS CAN BE COMPARED AT ALL. This is the most important part of your job. These photos were picked automatically by date, with no record of what they show, so they are frequently NOT a valid pair. Refuse the comparison if ANY of these is true:
 - they show different body areas (a face and an arm, a scalp and a back)
-- they show the same area from views too different to compare (full face vs close-up of one cheek, front vs profile)
+- they show the same region from two views with no landmark in common to match (a front view against a strict profile)
 - either image is not a clinical skin photograph (a document, a prescription, a report, a screenshot, a product, a room)
 - either image is too blurred, too dark or too obstructed to assess
 - they do not plausibly show the same person
@@ -90,9 +90,11 @@ STEP 1 - DECIDE WHETHER THE TWO PHOTOS CAN BE COMPARED AT ALL. This is the most 
 If you refuse, respond ONLY with:
 {"comparable": false, "reason": "<one short sentence saying what the two photos actually show>"}
 
+JUDGE THE AREA, NOT THE FRAMING. A different zoom, distance, crop, lighting, device or tilt of the SAME area is NOT a reason to refuse. A wide shot of the crown of a head and a close-up of the same bald patch ARE a valid pair: find the landmarks that appear in both - a hairline, a whorl, a mole, the edge of an ear - and compare what you can see in both. Only refuse when there is genuinely nothing in common to match.
+
 Do not score a pair you have refused. An improvement percentage across two different body parts is worse than no answer, because it goes into a patient's record.
 
-STEP 2 - ONLY IF the two photos show the same area of the same person in comparable views, respond ONLY with:
+STEP 2 - ONLY IF the two photos show the same area of the same person, with landmarks you can match across both (however differently framed), respond ONLY with:
 {
   "comparable": true,
   "overallImprovement": <number 0-100>,

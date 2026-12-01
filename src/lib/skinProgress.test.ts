@@ -121,8 +121,8 @@ describe("reading what the AI said", () => {
   });
 
   it("refuses the pair when the AI simply did not vouch for it", () => {
-    // Silence is not consent. A reply with a score and no verdict is the
-    // shape today's prompt produces, and it must not be stored as a finding.
+    // Silence is not consent. A reply with a score and no verdict must not be
+    // stored as a finding.
     for (const raw of [
       { overallImprovement: 55 },
       { comparable: "yes", overallImprovement: 55 },
@@ -132,7 +132,42 @@ describe("reading what the AI said", () => {
       expect(v.comparable).toBe(false);
       expect(v.improvement).toBeNull();
       expect(v.reason).toMatch(/did not confirm/i);
+      // A malformed reply is the service's answer, not its absence. It must
+      // not be swallowed by the out-of-date-service case below, or a real
+      // bug in the model's output would be reported as a missing deploy.
+      expect(v.kind).toBe("reply");
     }
+  });
+
+  it("blames the service, not the photographs, when the reply is the ungated shape", () => {
+    // What the OLD deployed function returns: a finished analysis that was
+    // never asked whether the pair is comparable. Between 27 November and the
+    // deploy that followed this was every single reply, and the clinic was
+    // told for four days to go and take better photographs.
+    const v = readVerdict({
+      overallImprovement: 55,
+      summary: "Texture is smoother.",
+      metrics: [{ name: "Texture", before: 4, after: 6, change: "improved" }],
+      details: "...", recommendations: ["..."],
+    });
+    expect(v.comparable).toBe(false);
+    expect(v.improvement).toBeNull();
+    expect(v.kind).toBe("service");
+    // The one thing this message must never do.
+    expect(v.reason).not.toMatch(/photos (do not|cannot)|same area|different/i);
+    expect(v.reason).toMatch(/out of date/i);
+  });
+
+  it("still calls a refusal from the model a problem with the pair", () => {
+    const v = readVerdict({ comparable: false, reason: "A face and a forearm." });
+    expect(v.kind).toBe("pair");
+    expect(v.reason).toBe("A face and a forearm.");
+  });
+
+  it("leaves an accepted pair with no refusal kind at all", () => {
+    const v = readVerdict({ comparable: true, overallImprovement: 42, metrics: [] });
+    expect(v.comparable).toBe(true);
+    expect(v.kind).toBeNull();
   });
 
   it("refuses a vouched reply that carries no usable number", () => {
@@ -240,6 +275,17 @@ describe("the runner, as a piece of source", () => {
     // thousands of calls stops instead of failing thousands of times.
     expect(src).toMatch(/status === 402 \|\| response\.status === 403/);
     expect(src).toMatch(/from\("skin_ai_state"\)\.upsert/);
+  });
+
+  it("judges the area rather than the framing, in step with the button", () => {
+    // Both prompts carry this rule. The nightly run is stricter about WHICH
+    // pairs it trusts - it picks them by date with no record of what they
+    // show - but neither should throw away a valid pair because one photo is
+    // closer in than the other.
+    expect(src).toMatch(/JUDGE THE AREA, NOT THE FRAMING/);
+    expect(src).not.toMatch(/views too different to compare/i);
+    // The strictness that belongs only here is kept.
+    expect(src).toMatch(/picked automatically by date/i);
   });
 
   it("caps each run and takes no instruction from its caller", () => {
@@ -353,6 +399,16 @@ describe("the button a clinician actually presses", () => {
     expect(src).toMatch(/must never exceed 100/i);
   });
 
+  it("refuses on the area, not on how the photo was framed", () => {
+    // The clinic's own pair - a wide shot of the crown against a close-up of
+    // the same bald patch - was being refused. Same area, same patient, two
+    // magnifications. Judging the framing instead of the area throws away the
+    // before-and-after photographs a clinic naturally takes over months.
+    expect(src).toMatch(/JUDGE THE AREA, NOT THE FRAMING/);
+    expect(src).toMatch(/zoom, distance, crop, lighting, device or tilt/i);
+    expect(src).not.toMatch(/views too different to compare/i);
+  });
+
   it("returns a refusal in the one shape the PUBLISHED build handles well", () => {
     // An edge function changes the instant it is deployed; clinic.quickapp.ai
     // only changes when somebody publishes. The published build does
@@ -386,7 +442,7 @@ describe("the dialog that shows the answer", () => {
 
   it("checks the reply rather than trusting it", () => {
     // Shares readVerdict with the runner, so the two cannot drift apart.
-    expect(src).toMatch(/import \{ readVerdict \} from "@\/lib\/skinProgress"/);
+    expect(src).toMatch(/import \{ readVerdict[^}]*\} from "@\/lib\/skinProgress"/);
     expect(src).toMatch(/const verdict = readVerdict\(data\)/);
   });
 

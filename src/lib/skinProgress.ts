@@ -71,17 +71,45 @@ export function skinPairs(photos: PhotoForPairing[]): SkinPair[] {
   return pairs;
 }
 
+/**
+ * Why a reply was refused, which is not the same question as whether it was.
+ *
+ * "pair"    - the model looked and said no. The photos really are the problem.
+ * "service" - the analysis service is out of date and never answered the
+ *             question. The photos are fine and the clinic can do nothing
+ *             about it; telling them to pick better ones is wrong advice.
+ * "reply"   - the service answered, but with something unusable.
+ */
+export type SkinRefusal = "pair" | "service" | "reply";
+
 export interface SkinVerdict {
   comparable: boolean;
   improvement: number | null;
   reason: string | null;
+  /** Null when the pair was accepted. */
+  kind: SkinRefusal | null;
   metrics: unknown[];
   summary: string | null;
 }
 
-const REFUSED = (reason: string): SkinVerdict => ({
-  comparable: false, improvement: null, reason, metrics: [], summary: null,
+const REFUSED = (reason: string, kind: SkinRefusal = "reply"): SkinVerdict => ({
+  comparable: false, improvement: null, reason, kind, metrics: [], summary: null,
 });
+
+/**
+ * The shape the ungated function returns: a finished analysis with no verdict
+ * attached, because that version was never asked for one.
+ *
+ * Worth telling apart from a malformed reply. Between 27 November and the
+ * deploy that followed, this was EVERY reply - the client had begun requiring
+ * a vouch the deployed function did not send - and the clinic was told for
+ * four days that there was something wrong with their photographs.
+ */
+function looksLikeUngatedAnalysis(r: Record<string, unknown>): boolean {
+  if ("comparable" in r) return false;
+  if (r.overallImprovement === undefined || r.overallImprovement === null) return false;
+  return Array.isArray(r.metrics) || typeof r.summary === "string";
+}
 
 /**
  * What the model said, taken only as far as it can be trusted.
@@ -100,7 +128,16 @@ export function readVerdict(raw: unknown): SkinVerdict {
     const why = typeof r.reason === "string" && r.reason.trim()
       ? r.reason.trim()
       : "The two photos do not show the same area.";
-    return REFUSED(why);
+    return REFUSED(why, "pair");
+  }
+  if (looksLikeUngatedAnalysis(r)) {
+    // Still refused - an unvouched score is exactly what the gate is for -
+    // but the fault is the service's, and saying so is the difference between
+    // somebody redeploying it and somebody re-photographing a patient.
+    return REFUSED(
+      "The photo comparison service is out of date: it answered without saying whether the two photos can be compared.",
+      "service",
+    );
   }
   if (r.comparable !== true) {
     // No vouch, no score. Silence is not consent here.
@@ -120,6 +157,7 @@ export function readVerdict(raw: unknown): SkinVerdict {
     comparable: true,
     improvement: Math.round(value * 10) / 10,
     reason: null,
+    kind: null,
     metrics: Array.isArray(r.metrics) ? r.metrics : [],
     summary: typeof r.summary === "string" ? r.summary : null,
   };

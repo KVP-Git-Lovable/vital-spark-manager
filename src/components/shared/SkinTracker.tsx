@@ -10,7 +10,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { SkinAnalysisResults, SkinNotComparable, type SkinAnalysis } from "./SkinAnalysisResults";
-import { readVerdict } from "@/lib/skinProgress";
+import { readVerdict, type SkinRefusal } from "@/lib/skinProgress";
 import { saveAiRecord } from "@/lib/aiRepository";
 import { useQueryClient } from "@tanstack/react-query";
 import { compareFileName } from "@/lib/compareExport";
@@ -48,7 +48,7 @@ export function SkinTracker({ open, onOpenChange, photos, patientName, patientId
   const [analysis, setAnalysis] = useState<SkinAnalysis | null>(null);
   // Why the AI would not score the pair. Never set at the same time as an
   // analysis: the dialog shows a figure or a reason, never both.
-  const [refusal, setRefusal] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<{ reason: string; kind: SkinRefusal } | null>(null);
   const sliderRef = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
   // Measured, not assumed. The pan is recorded in on-screen pixels as the
@@ -202,7 +202,10 @@ export function SkinTracker({ open, onOpenChange, photos, patientName, patientId
       // A refusal is an answer, not a failure, so it is shown in the dialog
       // rather than thrown as a toast that disappears.
       if (data?.comparable === false) {
-        setRefusal(String(data.reason || data.error || "These two photos cannot be compared."));
+        setRefusal({
+          reason: String(data.reason || data.error || "These two photos cannot be compared."),
+          kind: "pair",
+        });
         return;
       }
       if (data?.error) throw new Error(data.error);
@@ -213,7 +216,10 @@ export function SkinTracker({ open, onOpenChange, photos, patientName, patientId
       // arrives - which is how "160% improvement" could have been printed.
       const verdict = readVerdict(data);
       if (!verdict.comparable) {
-        setRefusal(verdict.reason ?? "These two photos cannot be compared.");
+        setRefusal({
+          reason: verdict.reason ?? "These two photos cannot be compared.",
+          kind: verdict.kind ?? "reply",
+        });
         return;
       }
 
@@ -544,7 +550,7 @@ export function SkinTracker({ open, onOpenChange, photos, patientName, patientId
                 </div>
               )}
               {analysis && <SkinAnalysisResults analysis={analysis} />}
-              {refusal && <SkinNotComparable reason={refusal} />}
+              {refusal && <SkinNotComparable reason={refusal.reason} kind={refusal.kind} />}
             </div>
           )}
         </div>

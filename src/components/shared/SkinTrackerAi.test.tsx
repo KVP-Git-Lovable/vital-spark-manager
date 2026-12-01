@@ -108,14 +108,19 @@ describe("when the AI will not vouch for the pair", () => {
 
   it("refuses a reply that gives a score without vouching for the pair", async () => {
     // Silence is not consent. This is the shape the ungated function returns,
-    // so an old deployment cannot sneak a score past the new dialog.
+    // so an old deployment cannot sneak a score past the new dialog - but it
+    // is told apart from a bad pair, because the photos are not at fault.
     invoke.mockResolvedValue({ data: { overallImprovement: 55, summary: "x", metrics: [] }, error: null });
     openWithPair();
     analyse();
 
-    await screen.findByText(/cannot be compared/i);
+    await screen.findByText(/photo comparison is unavailable/i);
     expect(percentages()).toHaveLength(0);
     expect(saveAiRecord).not.toHaveBeenCalled();
+    // The four days this cost the clinic were four days of being told to go
+    // and photograph the patient again.
+    expect(document.body.textContent).not.toMatch(/cannot be compared/i);
+    expect(screen.getByText(/nothing wrong with these photos/i)).toBeTruthy();
   });
 
   it("refuses a score off the 0-100 scale rather than printing it", async () => {

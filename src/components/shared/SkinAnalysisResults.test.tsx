@@ -65,4 +65,19 @@ describe("the refusal card", () => {
     render(<SkinNotComparable reason="Different areas." />);
     expect(screen.getByText(/same area/i)).toBeTruthy();
   });
+
+  it("does not blame the photos when the service is the one at fault", () => {
+    // The advice that belongs on a refused PAIR is wrong here, and it is what
+    // sent the clinic looking for a fault in photographs that had none.
+    render(<SkinNotComparable kind="service" reason="The service is out of date." />);
+    expect(screen.getByText(/photo comparison is unavailable/i)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/cannot be compared/i);
+    expect(document.body.textContent).not.toMatch(/pick two photos|same angle|try again/i);
+    expect(screen.getByText(/nothing wrong with these photos/i)).toBeTruthy();
+  });
+
+  it("still blames the pair by default, so every existing caller is unchanged", () => {
+    render(<SkinNotComparable reason="A face and a forearm." />);
+    expect(screen.getByText(/cannot be compared/i)).toBeTruthy();
+  });
 });

@@ -2,6 +2,7 @@ import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { TrendingUp, TrendingDown, Minus, Sparkles, Lightbulb, AlertTriangle } from "lucide-react";
+import type { SkinRefusal } from "@/lib/skinProgress";
 
 export interface SkinMetric {
   name: string;
@@ -19,23 +20,37 @@ export interface SkinAnalysis {
 }
 
 /**
- * The AI would not vouch for the pair.
+ * No score, and why.
  *
- * Shown instead of a score, never alongside one. The two photos a clinician
- * picks are frequently different areas or views - that is what the automatic
- * run found across the clinic's own photos - and a percentage computed across
- * those is a made-up number in a patient's record, not a weak one.
+ * Two different situations, and the difference matters more than it looks.
+ *
+ * "pair" - the AI looked at the photographs and would not vouch for them. A
+ * clinician's two photos are frequently different areas or views, and a
+ * percentage computed across those is a made-up number in a patient's record,
+ * not a weak one. Here "pick two photos of the same area" is the right advice.
+ *
+ * "service" - the AI never answered the question, because the analysis service
+ * is out of date. The photographs may be perfect. This card used to say the
+ * same thing in both cases, and for four days it sent the clinic hunting for a
+ * fault in photographs that had nothing wrong with them.
  */
-export function SkinNotComparable({ reason }: { reason: string }) {
+export function SkinNotComparable({
+  reason, kind = "pair",
+}: { reason: string; kind?: SkinRefusal }) {
+  const service = kind === "service";
   return (
     <Card className="p-4 border-amber-500/30 bg-amber-500/5 animate-in fade-in slide-in-from-bottom-2 duration-500">
       <div className="flex items-center gap-3 mb-1.5">
         <AlertTriangle className="h-5 w-5 text-amber-600 dark:text-amber-500" />
-        <h4 className="font-display font-semibold text-sm">These two photos cannot be compared</h4>
+        <h4 className="font-display font-semibold text-sm">
+          {service ? "Photo comparison is unavailable" : "These two photos cannot be compared"}
+        </h4>
       </div>
       <p className="text-sm text-foreground/80">{reason}</p>
       <p className="text-xs text-muted-foreground mt-2">
-        Pick two photos of the same area, taken from the same angle, and try again.
+        {service
+          ? "There is nothing wrong with these photos. The skin-analysis service needs updating before comparison can run again."
+          : "Pick two photos of the same area, taken from the same angle, and try again."}
       </p>
     </Card>
   );

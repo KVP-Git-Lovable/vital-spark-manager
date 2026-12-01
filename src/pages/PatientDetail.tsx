@@ -730,10 +730,6 @@ const PatientDetail = () => {
                   {patient.phone && !hideOtherDoctorDetails && <span className="hidden sm:inline">• {patient.phone}</span>}
                 </div>
                 {patient.phone && !hideOtherDoctorDetails && <p className="text-xs text-muted-foreground sm:hidden mt-0.5">{patient.phone}</p>}
-                {/* The AI's figure where it is seen without opening a tab.
-                    Renders nothing at all until the runner has reached this
-                    patient, so the header keeps its shape for everybody else. */}
-                <SkinProgressStrip patientId={id!} variant="inline" />
               </div>
             </div>
             <div className="flex flex-col items-stretch sm:items-end gap-2">

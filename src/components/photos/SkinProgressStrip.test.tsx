@@ -7,10 +7,14 @@ import type { SkinProgressRow } from "@/lib/skinProgress";
 /**
  * The AI's figure on the patient's record.
  *
- * Two places now - a line above the photo grid, and one line in the patient
- * header - and the properties that matter are the same in both: a refusal
- * never prints as a number, and a patient the runner has not reached yet
- * gets no furniture at all.
+ * One place: a line above the photo grid. It was briefly in the patient
+ * header too, and that was wrong - a refusal is a whole sentence ("the
+ * earlier visit photographs document facial skin, while the later visit
+ * photographs focus on scalp hair thinning") and it shoved the name block
+ * around. A figure belongs with the photographs it came from.
+ *
+ * The properties that matter: a refusal never prints as a number, and a
+ * patient the runner has not reached yet gets no furniture at all.
  */
 
 const rows = vi.fn(() => [] as SkinProgressRow[]);
@@ -27,10 +31,10 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 
-const show = (variant?: "card" | "inline") =>
+const show = () =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <SkinProgressStrip patientId="pat-1" variant={variant} />
+      <SkinProgressStrip patientId="pat-1" />
     </QueryClientProvider>,
   );
 
@@ -70,42 +74,14 @@ describe("above the photo grid", () => {
   });
 });
 
-describe("in the patient header", () => {
-  it("shows the overall figure on one line", async () => {
-    rows.mockReturnValue([row(), row({ measure: "since_last", improvement: 8 })]);
-    show("inline");
-
-    await screen.findByText("42.4% improvement");
-    // The header is a tight line already - the second measure belongs on the
-    // Photos tab, not here.
-    expect(screen.queryByText("8% improvement")).toBeNull();
-  });
-
-  it("says a refusal rather than going quiet about it", async () => {
-    // "Not measured yet" and "the AI would not compare these" are different
-    // things, and a clinician should not have to open a tab to tell them
-    // apart.
-    rows.mockReturnValue([row({
-      comparable: false, improvement: null,
-      not_comparable_reason: "The photos show opposite sides of the face.",
-    })]);
-    show("inline");
-
-    await screen.findByText("The photos show opposite sides of the face.");
-    expect(document.body.textContent).not.toMatch(/\d+%/);
-  });
-
-  it("stays out of the header entirely when there is nothing to say", async () => {
-    const { container } = show("inline");
-    await waitFor(() => expect(container.querySelector("div")).toBeNull());
-  });
-
-  it("is the variant the patient page actually asks for", async () => {
-    // A default-variant strip in the header would drop a bordered card into
-    // the middle of the name block.
+describe("where it is rendered", () => {
+  it("is on the photo grid and nowhere else", async () => {
+    // It was briefly in the patient header as well. A refusal is a full
+    // sentence, and in a header built for "P-084A0 Male Age 40" it pushed
+    // the name block around - which is how the clinic found it.
     const { readFileSync } = await import("node:fs");
     const src = readFileSync("src/pages/PatientDetail.tsx", "utf8");
-    expect(src).toMatch(/<SkinProgressStrip patientId=\{id!\} variant="inline" \/>/);
-    expect(src).toMatch(/<SkinProgressStrip patientId=\{id!\} \/>/);
+    const uses = src.match(/<SkinProgressStrip[^>]*\/>/g) ?? [];
+    expect(uses).toEqual(["<SkinProgressStrip patientId={id!} />"]);
   });
 });

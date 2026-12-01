@@ -342,7 +342,22 @@ describe("the runner, as a piece of source", () => {
     // First, latest and previous are always in - they are what the two
     // measures are anchored on - and the rest is spread, not truncated.
     expect(src).toMatch(/must\.add\(all\[all\.length - 2\]\)/);
-    expect(src).toMatch(/sample\(rest, Math\.max\(0, limit - must\.size\)\)/);
+    expect(src).toMatch(/spread\(rest, Math\.max\(0, limit - must\.size\)\)/);
+  });
+
+  it("fills the spare slots from the MIDDLE of the history, not its edges", () => {
+    // sample() takes the endpoints of a list, which is right inside a visit -
+    // the wide shot and the close-up both help find a matching view - and
+    // exactly wrong across a history, where the ends are already spoken for.
+    // Taking the endpoints of what is left picks the visits sitting beside
+    // them: Kiran Shetty's two spare slots went to the day AFTER his first
+    // visit and three weeks before his previous one, so 2025 and most of
+    // 2026 went unseen and his face came back measured across a single day.
+    expect(src).toMatch(/function spread<T>\(/);
+    expect(src).toMatch(/Math\.floor\(\(\(i \+ 0\.5\) \* items\.length\) \/ limit\)/);
+    // sample() stays for photographs within a visit, where the ends are
+    // wanted. The two must not be confused again.
+    expect(src).toMatch(/sample\(ordered\(byDay\.get\(day\) \?\? \[\]\), SHOTS_PER_VISIT\)/);
   });
 
   it("drops an area it will not attach to two photographs", () => {

@@ -235,6 +235,28 @@ function sample<T>(items: T[], limit: number): T[] {
  * remaining slots are spread across what is left, so a patient with
  * forty-four visits is sampled rather than cut off after three.
  */
+/**
+ * `limit` items taken from the INSIDE of a list, not from its ends.
+ *
+ * Different job from sample(), and the difference matters. Within a visit you
+ * want the extremes - the wide shot and the close-up both help find a
+ * matching view. Across a history you want the opposite: the ends are
+ * already spoken for, and taking the endpoints of what is left picks the
+ * visits sitting immediately beside them.
+ *
+ * Kiran Shetty is what that looked like. Eighteen visits, and the two filler
+ * slots went to 6 July 2023 - the day after his first visit - and 23
+ * September 2026, three weeks before his previous one. Every visit in 2025
+ * and most of 2026 went unseen, and his face came back measured across a
+ * single day, labelled as his whole history.
+ */
+function spread<T>(items: T[], limit: number): T[] {
+  if (limit <= 0) return [];
+  if (items.length <= limit) return items;
+  return Array.from({ length: limit }, (_, i) =>
+    items[Math.floor(((i + 0.5) * items.length) / limit)]);
+}
+
 export function pickVisitDays(days: string[], limit = VISITS_PER_CALL): string[] {
   const all = [...new Set(days)].sort();
   if (all.length <= limit) return all;
@@ -243,7 +265,7 @@ export function pickVisitDays(days: string[], limit = VISITS_PER_CALL): string[]
   if (limit >= 3) must.add(all[all.length - 2]);
 
   const rest = all.filter((d) => !must.has(d));
-  for (const d of sample(rest, Math.max(0, limit - must.size))) must.add(d);
+  for (const d of spread(rest, Math.max(0, limit - must.size))) must.add(d);
 
   return [...must].sort();
 }

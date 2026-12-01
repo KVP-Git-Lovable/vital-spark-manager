@@ -6907,14 +6907,17 @@ export type Database = {
       }
       skin_progress: {
         Row: {
+          after_day: string | null
           after_photo_id: string | null
           after_taken_at: string | null
+          before_day: string | null
           before_photo_id: string | null
           before_taken_at: string | null
           comparable: boolean
           computed_at: string
           id: string
           improvement: number | null
+          matched_area: string | null
           measure: string
           metrics: Json
           model: string | null
@@ -6923,14 +6926,17 @@ export type Database = {
           summary: string | null
         }
         Insert: {
+          after_day?: string | null
           after_photo_id?: string | null
           after_taken_at?: string | null
+          before_day?: string | null
           before_photo_id?: string | null
           before_taken_at?: string | null
           comparable?: boolean
           computed_at?: string
           id?: string
           improvement?: number | null
+          matched_area?: string | null
           measure: string
           metrics?: Json
           model?: string | null
@@ -6939,14 +6945,17 @@ export type Database = {
           summary?: string | null
         }
         Update: {
+          after_day?: string | null
           after_photo_id?: string | null
           after_taken_at?: string | null
+          before_day?: string | null
           before_photo_id?: string | null
           before_taken_at?: string | null
           comparable?: boolean
           computed_at?: string
           id?: string
           improvement?: number | null
+          matched_area?: string | null
           measure?: string
           metrics?: Json
           model?: string | null
@@ -9785,10 +9794,13 @@ export type Database = {
       skin_progress_queue: {
         Args: { p_limit?: number; p_only_today?: boolean }
         Returns: {
-          latest_photo_id: string
+          day_count: number
+          first_day: string
+          latest_day: string
           latest_taken_at: string
           patient_id: string
           photo_count: number
+          prev_day: string
         }[]
       }
       trash_allowed_object: { Args: { _object_type: string }; Returns: boolean }

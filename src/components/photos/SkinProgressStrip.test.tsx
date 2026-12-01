@@ -31,12 +31,15 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 
-const show = () =>
+const show = (photos?: { taken_at?: string | null }[]) =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <SkinProgressStrip patientId="pat-1" />
+      <SkinProgressStrip patientId="pat-1" photos={photos} />
     </QueryClientProvider>,
   );
+
+/** A photograph taken at a given instant, which is all the card reads. */
+const at = (iso: string) => ({ taken_at: iso });
 
 const row = (over: Partial<SkinProgressRow> = {}): SkinProgressRow => ({
   measure: "overall", improvement: 42.4, comparable: true,
@@ -83,7 +86,10 @@ describe("where it is rendered", () => {
     const { readFileSync } = await import("node:fs");
     const src = readFileSync("src/pages/PatientDetail.tsx", "utf8");
     const uses = src.match(/<SkinProgressStrip[^>]*\/>/g) ?? [];
-    expect(uses).toEqual(["<SkinProgressStrip patientId={id!} />"]);
+    // One placement, and it is handed the photographs the tab already has
+    // rather than running a second query to find out whether the patient
+    // can be measured at all.
+    expect(uses).toEqual(["<SkinProgressStrip patientId={id!} photos={photos} />"]);
   });
 });
 
@@ -200,5 +206,49 @@ describe("areas measured over different stretches of history", () => {
 
     await screen.findByText("Face");
     expect(screen.getByText("Scalp")).toBeTruthy();
+  });
+});
+
+describe("before anything has been measured", () => {
+  // The clinic chose not to backfill, so 53 figures exist against 2,954
+  // eligible patients. Rendering nothing left them asking twice where the
+  // feature had gone.
+  beforeEach(() => rows.mockReturnValue([]));
+
+  it("says it has not run yet, and never shows a figure for it", async () => {
+    show([at("2026-10-28T06:00:00Z"), at("2026-11-30T06:00:00Z")]);
+
+    await screen.findByText("Not measured yet");
+    expect(screen.getByText(/photographs from 2 visits/i)).toBeTruthy();
+    // An empty state printing 0% would be the same lie the refusal wording
+    // exists to avoid.
+    expect(document.body.textContent).not.toMatch(/\d+% improvement/);
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
+  it("says plainly when there is nothing to compare, rather than implying a wait", async () => {
+    // One visit is not pending - it will not happen until the patient comes
+    // back. 3,015 of the 5,969 patients with photographs are here.
+    show([at("2026-11-30T05:00:00Z"), at("2026-11-30T09:00:00Z")]);
+
+    await screen.findByText("Nothing to compare yet");
+    expect(screen.getByText(/from one visit/i)).toBeTruthy();
+    expect(screen.queryByText("Not measured yet")).toBeNull();
+  });
+
+  it("stays out of the way entirely when the patient has no photographs", async () => {
+    const { container } = show([]);
+    await waitFor(() => expect(container.querySelector("div")).toBeNull());
+  });
+});
+
+describe("once a figure exists", () => {
+  it("shows the figures and no placeholder beside them", async () => {
+    rows.mockReturnValue([row({ area_key: "scalp", matched_area: "crown of the scalp" })]);
+    show([at("2026-10-28T06:00:00Z"), at("2026-11-30T06:00:00Z")]);
+
+    await screen.findByText("42.4% improvement");
+    expect(screen.queryByText("Not measured yet")).toBeNull();
+    expect(screen.queryByText("Nothing to compare yet")).toBeNull();
   });
 });

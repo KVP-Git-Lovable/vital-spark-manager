@@ -163,6 +163,38 @@ export function readVerdict(raw: unknown): SkinVerdict {
   };
 }
 
+/**
+ * The clinic's own day for a photograph, which is what a "visit" is here.
+ *
+ * Mirrors clinicDay in supabase/functions/skin-progress-run/index.ts, which
+ * in turn has to agree with the queue's
+ * `(taken_at at time zone 'Asia/Kolkata')::date`. If these three ever
+ * disagree the card promises a measurement the queue does not think is due -
+ * or stays silent about one that is.
+ */
+export function clinicDay(takenAt: string): string {
+  return new Date(takenAt).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+}
+
+/**
+ * How many separate visits a patient has photographs from.
+ *
+ * Two or more is the whole of eligibility: one visit has nothing to compare
+ * against, and 3,015 of the 5,969 patients with photographs are in exactly
+ * that position. Counting photographs instead would say a patient
+ * photographed five times in one afternoon can be measured, and they cannot.
+ */
+export function photoDayCount(photos: { taken_at?: string | null }[] | null | undefined): number {
+  const days = new Set<string>();
+  for (const photo of photos ?? []) {
+    const taken = photo?.taken_at;
+    if (!taken) continue;
+    const day = clinicDay(taken);
+    if (day && day !== "Invalid Date") days.add(day);
+  }
+  return days.size;
+}
+
 export interface SkinProgressRow {
   measure: string;
   improvement: number | string | null;

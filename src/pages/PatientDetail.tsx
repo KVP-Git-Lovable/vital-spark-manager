@@ -1481,7 +1481,7 @@ const PatientDetail = () => {
         <TabsContent value="photos">
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-4">
             {/* What the AI made of this patient's photos, if it has run. */}
-            <SkinProgressStrip patientId={id!} />
+            <SkinProgressStrip patientId={id!} photos={photos} />
             <div className="flex justify-end gap-2 mb-3">
               {/* Several photos at once. This used to be a single-file input
                   here, so ten photos meant ten trips through the picker; the

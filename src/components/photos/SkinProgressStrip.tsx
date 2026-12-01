@@ -4,7 +4,8 @@ import { Sparkles } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Progress } from "@/components/ui/progress";
 import {
-  areaLabel, areaRank, measureLabel, progressLabel, type SkinProgressRow,
+  areaLabel, areaRank, measureLabel, photoDayCount, progressLabel,
+  type SkinProgressRow,
 } from "@/lib/skinProgress";
 
 /**
@@ -68,7 +69,33 @@ function Figure({ row }: { row: SkinProgressRow }) {
   );
 }
 
-export function SkinProgressStrip({ patientId }: { patientId: string }) {
+function Shell({ computed, children }: { computed?: string | null; children: React.ReactNode }) {
+  return (
+    <div className="mb-4 overflow-hidden rounded-xl border bg-card shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-primary/[0.04] px-4 py-2.5">
+        <span className="flex items-center gap-2 text-sm font-semibold">
+          <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
+          AI skin progress
+        </span>
+        {computed && (
+          <span className="text-[11px] text-muted-foreground">
+            computed {format(new Date(computed), "d MMM yyyy")}
+          </span>
+        )}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+export function SkinProgressStrip({
+  patientId, photos,
+}: {
+  patientId: string;
+  /** The patient's photographs, which the Photos tab has already fetched.
+   *  Used only to work out whether there is anything to measure yet. */
+  photos?: { taken_at?: string | null }[];
+}) {
   const { data: rows = [] } = useQuery({
     queryKey: ["skin-progress", patientId],
     queryFn: async () => {
@@ -82,7 +109,40 @@ export function SkinProgressStrip({ patientId }: { patientId: string }) {
     enabled: !!patientId,
   });
 
-  if (rows.length === 0) return null;
+  // Nothing measured yet. Saying so is the point: the clinic chose not to
+  // backfill, so 53 figures exist against 2,954 eligible patients, and
+  // rendering nothing left them asking twice where the feature had gone.
+  if (rows.length === 0) {
+    const visits = photoDayCount(photos);
+    if (visits === 0) return null;
+
+    return (
+      <Shell>
+        <div className="px-4 py-3">
+          {visits >= 2 ? (
+            <>
+              <p className="text-sm font-medium">Not measured yet</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                This patient has photographs from {visits} visits. They are measured overnight.
+              </p>
+            </>
+          ) : (
+            <>
+              {/* Not pending - never going to happen until they come back.
+                  3,015 of the 5,969 patients with photographs are here, and
+                  a doctor should not be left waiting for a number that
+                  cannot exist. */}
+              <p className="text-sm font-medium">Nothing to compare yet</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                All of this patient's photographs are from one visit. A figure needs photographs
+                from a second visit to compare against.
+              </p>
+            </>
+          )}
+        </div>
+      </Shell>
+    );
+  }
 
   // One block per area, each holding its measures. Overall before since-last,
   // which is the order a clinician reads them.
@@ -104,19 +164,7 @@ export function SkinProgressStrip({ patientId }: { patientId: string }) {
   const computed = rows.find((r) => r.computed_at)?.computed_at;
 
   return (
-    <div className="mb-4 overflow-hidden rounded-xl border bg-card shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-primary/[0.04] px-4 py-2.5">
-        <span className="flex items-center gap-2 text-sm font-semibold">
-          <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
-          AI skin progress
-        </span>
-        {computed && (
-          <span className="text-[11px] text-muted-foreground">
-            computed {format(new Date(computed), "d MMM yyyy")}
-          </span>
-        )}
-      </div>
-
+    <Shell computed={computed}>
       <div className="divide-y">
         {ordered.map((group) => (
           <div key={group.key} className="px-4 py-2.5">
@@ -134,6 +182,6 @@ export function SkinProgressStrip({ patientId }: { patientId: string }) {
           </div>
         ))}
       </div>
-    </div>
+    </Shell>
   );
 }

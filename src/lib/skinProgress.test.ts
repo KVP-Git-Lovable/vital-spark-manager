@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  measureLabel, orderedPhotos, progressLabel, readVerdict, skinPairs,
+  measureLabel, orderedPhotos, photoDayCount, progressLabel, readVerdict, skinPairs,
   type PhotoForPairing, type SkinProgressRow,
 } from "./skinProgress";
 
@@ -246,6 +246,57 @@ describe("the line on the patient's record", () => {
   it("names the two measures in words a clinician reads", () => {
     expect(measureLabel("overall")).toBe("First photo to latest");
     expect(measureLabel("since_last")).toBe("Since the previous photo");
+  });
+});
+
+describe("counting a patient's visits", () => {
+  it("counts clinic days, not photographs", () => {
+    // Five photographs in one afternoon is one visit, and a patient with one
+    // visit can never be measured. Counting photographs would say otherwise.
+    expect(photoDayCount([
+      { taken_at: "2026-11-30T05:00:00Z" },
+      { taken_at: "2026-11-30T06:30:00Z" },
+      { taken_at: "2026-11-30T09:15:00Z" },
+    ])).toBe(1);
+  });
+
+  it("uses the clinic's day, not UTC's", () => {
+    // 23:00 UTC is 04:30 the NEXT morning in Mangalore, so these two
+    // photographs are the same visit - which is the boundary the runner and
+    // the queue both use. Counting in UTC would call them two.
+    expect(photoDayCount([
+      { taken_at: "2026-11-29T23:00:00Z" },
+      { taken_at: "2026-11-30T04:00:00Z" },
+    ])).toBe(1);
+
+    // And an evening photograph in Mangalore is still that same day.
+    expect(photoDayCount([
+      { taken_at: "2026-11-30T04:00:00Z" },
+      { taken_at: "2026-11-30T16:00:00Z" },
+    ])).toBe(1);
+  });
+
+  it("counts separate visits separately", () => {
+    expect(photoDayCount([
+      { taken_at: "2023-07-05T06:00:00Z" },
+      { taken_at: "2026-10-28T06:00:00Z" },
+      { taken_at: "2026-11-30T06:00:00Z" },
+    ])).toBe(3);
+  });
+
+  it("ignores a photograph with no date, and an empty list", () => {
+    expect(photoDayCount([{ taken_at: null }, { taken_at: "" }])).toBe(0);
+    expect(photoDayCount([])).toBe(0);
+    expect(photoDayCount(null)).toBe(0);
+    expect(photoDayCount(undefined)).toBe(0);
+  });
+
+  it("agrees with the runner on what a day is", () => {
+    // Three places compute this: here, clinicDay in the edge function, and
+    // the queue's `at time zone 'Asia/Kolkata'`. If they drift, the card
+    // promises a measurement the queue does not think is due.
+    const runner = readFileSync("supabase/functions/skin-progress-run/index.ts", "utf8");
+    expect(runner).toMatch(/toLocaleDateString\("en-CA", \{ timeZone: "Asia\/Kolkata" \}\)/);
   });
 });
 

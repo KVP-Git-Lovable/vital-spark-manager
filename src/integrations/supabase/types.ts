@@ -6908,9 +6908,9 @@ export type Database = {
       skin_progress: {
         Row: {
           after_day: string | null
-          area_key: string
           after_photo_id: string | null
           after_taken_at: string | null
+          area_key: string
           before_day: string | null
           before_photo_id: string | null
           before_taken_at: string | null
@@ -6928,9 +6928,9 @@ export type Database = {
         }
         Insert: {
           after_day?: string | null
-          area_key?: string
           after_photo_id?: string | null
           after_taken_at?: string | null
+          area_key?: string
           before_day?: string | null
           before_photo_id?: string | null
           before_taken_at?: string | null
@@ -6948,9 +6948,9 @@ export type Database = {
         }
         Update: {
           after_day?: string | null
-          area_key?: string
           after_photo_id?: string | null
           after_taken_at?: string | null
+          area_key?: string
           before_day?: string | null
           before_photo_id?: string | null
           before_taken_at?: string | null

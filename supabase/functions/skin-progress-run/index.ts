@@ -78,15 +78,34 @@ const POOL = 3;
 
 const MODEL = "google/gemini-2.5-flash";
 
+/**
+ * The body areas a figure can be filed under.
+ *
+ * A fixed list, because the free text cannot group: the first ten rows the
+ * clinic computed said "crown of the scalp", "superior scalp and crown",
+ * "vertex and mid-scalp" and "scalp crown and vertex" for one region. The
+ * model's own words are kept alongside in matched_area for the clinician to
+ * read; this is the one that puts two figures on the same shelf.
+ */
+const AREA_KEYS = [
+  "scalp", "face", "neck", "chest", "back", "abdomen",
+  "arm", "hand", "underarm", "leg", "foot", "other",
+] as const;
+
+/** More than this in one comparison is a model losing the plot, not a patient. */
+const MAX_AREAS = 4;
+
 const INSTRUCTIONS = `You are a dermatology AI comparing clinical photographs of ONE patient from The Skin Clinic, taken at two different visits.
 
-You are given every photograph from an EARLIER visit, then every photograph from a LATER visit. The clinic photographs a patient from several angles at each visit - frontal, left, right, scalp, close-ups - and NOTHING in their records says which is which. Finding the pair that matches is your first job, and it is the job that makes the rest worth doing.
+You are given every photograph from an EARLIER visit, then every photograph from a LATER visit. The clinic photographs a patient from several angles at each visit - frontal, left, right, scalp, close-ups - and NOTHING in their records says which is which. Finding the pairs that match is your first job, and it is the job that makes the rest worth doing.
 
-STEP 1 - CHOOSE THE PAIR. Pick ONE photograph from the earlier visit and ONE from the later visit that show the SAME body area from a view close enough to compare. Prefer the pair that shows the condition being treated most clearly. Photographs are numbered in the text before each image; use those numbers.
+A patient is often treated for more than one thing at once - a facial and a hair treatment, say - so report EVERY area you can match, not just the clearest one.
+
+STEP 1 - CHOOSE THE PAIRS. For each body area photographed at BOTH visits, pick ONE photograph from the earlier visit and ONE from the later visit that show that area from a view close enough to compare. Photographs are numbered in the text before each image; use those numbers. Report at most ${MAX_AREAS} areas, best first.
 
 JUDGE THE AREA, NOT THE FRAMING. A different zoom, distance, crop, lighting, device or tilt of the SAME area is NOT a reason to reject a pair. A wide shot of the crown of a head and a close-up of the same bald patch ARE a valid pair: find the landmarks that appear in both - a hairline, a whorl, a mole, the edge of an ear - and compare what you can see in both.
 
-STEP 2 - REFUSE IF THERE IS NO SUCH PAIR. Refuse if ANY of these is true of every candidate pair:
+STEP 2 - REFUSE IF THERE IS NO SUCH PAIR AT ALL. Refuse only if NO area can be matched:
 - no area photographed at the earlier visit was photographed again at the later one (a face visit and a back visit)
 - the only shared region appears from views with no landmark in common to match (a front view against a strict profile)
 - the photographs are not clinical skin photographs (documents, prescriptions, reports, screenshots, products, rooms)
@@ -98,21 +117,26 @@ If you refuse, respond ONLY with:
 
 Do not score a pair you have refused. An improvement percentage across two different body parts is worse than no answer, because it goes into a patient's record.
 
-STEP 3 - ONLY IF you found a matching pair, score THAT pair and respond ONLY with:
+STEP 3 - SCORE EACH AREA YOU MATCHED. Respond ONLY with:
 {
   "comparable": true,
-  "beforeIndex": <the number of the earlier photo you chose>,
-  "afterIndex": <the number of the later photo you chose>,
-  "matchedArea": "<the area both photos show, in three or four words>",
-  "overallImprovement": <number 0-100>,
-  "summary": "<2-3 sentence summary of the change>",
-  "metrics": [{ "name": "<metric>", "before": <0-10>, "after": <0-10>, "change": "<improved/worsened/unchanged>" }],
-  "details": "<detailed paragraph on the skin changes observed>"
+  "areas": [
+    {
+      "areaKey": "<exactly one of: ${AREA_KEYS.join(", ")}>",
+      "matchedArea": "<the area these two photos show, in three or four words>",
+      "beforeIndex": <the number of the earlier photo you chose>,
+      "afterIndex": <the number of the later photo you chose>,
+      "overallImprovement": <number 0-100>,
+      "summary": "<2-3 sentence summary of the change in THIS area>",
+      "metrics": [{ "name": "<metric>", "before": <0-10>, "after": <0-10>, "change": "<improved/worsened/unchanged>" }],
+      "details": "<detailed paragraph on the skin changes observed in this area>"
+    }
+  ]
 }
 
-beforeIndex and afterIndex are REQUIRED when comparable is true. Without them the score cannot be recorded against the photographs it came from, and it will be discarded.
+One entry per area, and never two entries with the same areaKey - merge them if you are tempted. beforeIndex, afterIndex and areaKey are REQUIRED on every entry: an entry missing any of them is discarded, because a figure nobody can trace back to two photographs is not a clinical finding.
 
-Cover at least Texture, Tone Evenness, Pigmentation, Hydration, Pore Visibility and Fine Lines. Scores run 1 (worst) to 10 (best). overallImprovement is 0 for no improvement and 100 for complete resolution; it must never exceed 100.
+Cover at least Texture, Tone Evenness, Pigmentation, Hydration, Pore Visibility and Fine Lines where they apply to the area. Scores run 1 (worst) to 10 (best). overallImprovement is 0 for no improvement and 100 for complete resolution; it must never exceed 100.
 
 Respond with raw JSON only - no markdown, no code fences, no commentary.`;
 
@@ -216,22 +240,25 @@ function jobsFor(row: QueueRow, byDay: Map<string, Photo[]>): Job[] {
   return out;
 }
 
-interface Verdict {
-  comparable: boolean;
-  improvement: number | null;
-  reason: string | null;
+/** One area's score, already checked. */
+interface AreaVerdict {
+  areaKey: string;
+  matchedArea: string | null;
+  beforeIndex: number;
+  afterIndex: number;
+  improvement: number;
   metrics: unknown[];
   summary: string | null;
-  /** 1-based, as the prompt numbers them. Null when the pair was refused. */
-  beforeIndex: number | null;
-  afterIndex: number | null;
-  matchedArea: string | null;
 }
 
-const refused = (reason: string): Verdict => ({
-  comparable: false, improvement: null, reason, metrics: [], summary: null,
-  beforeIndex: null, afterIndex: null, matchedArea: null,
-});
+interface Verdict {
+  comparable: boolean;
+  reason: string | null;
+  /** Empty whenever comparable is false. */
+  areas: AreaVerdict[];
+}
+
+const refused = (reason: string): Verdict => ({ comparable: false, reason, areas: [] });
 
 /** A 1-based index the model returned, or null if it is not one. */
 function pickIndex(raw: unknown, count: number): number | null {
@@ -240,53 +267,83 @@ function pickIndex(raw: unknown, count: number): number | null {
   return n;
 }
 
+/** The fixed key, or "other" - never the model's own word. */
+function pickAreaKey(raw: unknown): string {
+  const k = String(raw ?? "").trim().toLowerCase();
+  return (AREA_KEYS as readonly string[]).includes(k) ? k : "other";
+}
+
+/**
+ * One entry from the areas array, or null if it cannot be trusted.
+ *
+ * Null drops that area and leaves the others standing. The three ways a
+ * vision model gets this wrong have all been seen: no figure at all, a
+ * figure off the scale it was asked for, and a score with no photographs
+ * named - and the last is the one worth refusing over, because an
+ * improvement percentage nobody can trace back to two pictures is not a
+ * clinical finding.
+ */
+function readArea(raw: unknown, beforeCount: number, afterCount: number): AreaVerdict | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+
+  const beforeIndex = pickIndex(r.beforeIndex, beforeCount);
+  const afterIndex = pickIndex(r.afterIndex, afterCount);
+  if (beforeIndex === null || afterIndex === null) return null;
+
+  // Number(null) and Number("") are 0 - a finite, real-looking score. An
+  // entry that named its photographs and gave no figure must not become 0%.
+  const raw0 = r.overallImprovement;
+  if (raw0 === null || raw0 === undefined || raw0 === "") return null;
+  const value = Number(raw0);
+  if (!Number.isFinite(value) || value < 0 || value > 100) return null;
+
+  return {
+    areaKey: pickAreaKey(r.areaKey),
+    matchedArea: typeof r.matchedArea === "string" && r.matchedArea.trim() ? r.matchedArea.trim() : null,
+    beforeIndex,
+    afterIndex,
+    improvement: Math.round(value * 10) / 10,
+    metrics: Array.isArray(r.metrics) ? r.metrics : [],
+    summary: typeof r.summary === "string" ? r.summary : null,
+  };
+}
+
 /**
  * What the model said, taken only as far as it can be trusted.
  *
- * Mirrors src/lib/skinProgress.ts, which the unit tests pin. Three ways a
- * reply is refused, and a vision model produces all three: it says the photos
- * are not comparable (the point of the gate); it vouches for them but gives no
- * usable number; or it gives a number off the scale it was asked for. The
- * existing dialog renders whatever arrives, unclamped - "160% improvement"
- * would print today.
+ * Mirrors the rules src/lib/skinProgress.ts pins for the clinician's own
+ * button. A reply is refused when it says the visits are not comparable,
+ * when it vouches for them and sends nothing usable, or when every area it
+ * returned failed its own check - silence is not consent in any of the three.
  */
 function readVerdict(raw: unknown, beforeCount: number, afterCount: number): Verdict {
   if (!raw || typeof raw !== "object") return refused("The AI sent nothing readable back.");
   const r = raw as Record<string, unknown>;
+
   if (r.comparable === false) {
     const why = typeof r.reason === "string" && r.reason.trim() ? r.reason.trim() : "The two photos do not show the same area.";
     return refused(why);
   }
-  // No vouch, no score. Silence is not consent here.
   if (r.comparable !== true) return refused("The AI did not confirm the photos show the same area.");
-  // Number(null) and Number("") are 0 - a finite, real-looking score. A reply
-  // that vouched for the pair and gave no figure must not become "0%".
-  const raw0 = r.overallImprovement;
-  if (raw0 === null || raw0 === undefined || raw0 === "") return refused("The AI gave no improvement figure.");
-  const value = Number(raw0);
-  if (!Number.isFinite(value)) return refused("The AI gave no improvement figure.");
-  if (value < 0 || value > 100) return refused(`The AI gave an improvement of ${value}, which is outside 0-100.`);
 
-  // Which two photographs it scored. Without both, the figure cannot be
-  // attached to the pictures it came from, and an improvement percentage
-  // nobody can trace back to two photographs is not a clinical finding -
-  // it is a number. So this is a refusal, not a guess at index 1.
-  const beforeIndex = pickIndex(r.beforeIndex, beforeCount);
-  const afterIndex = pickIndex(r.afterIndex, afterCount);
-  if (beforeIndex === null || afterIndex === null) {
-    return refused("The AI scored a pair without saying which two photographs it compared.");
+  const entries = Array.isArray(r.areas) ? r.areas : [];
+  if (!entries.length) return refused("The AI vouched for the photos but named no area it had compared.");
+
+  // First entry per key wins: the prompt forbids duplicates, and two figures
+  // for one area would collide on the table's own uniqueness anyway.
+  const seen = new Set<string>();
+  const areas: AreaVerdict[] = [];
+  for (const entry of entries) {
+    const area = readArea(entry, beforeCount, afterCount);
+    if (!area || seen.has(area.areaKey)) continue;
+    seen.add(area.areaKey);
+    areas.push(area);
+    if (areas.length >= MAX_AREAS) break;
   }
+  if (!areas.length) return refused("The AI gave no area with a usable improvement figure.");
 
-  return {
-    comparable: true,
-    improvement: Math.round(value * 10) / 10,
-    reason: null,
-    metrics: Array.isArray(r.metrics) ? r.metrics : [],
-    summary: typeof r.summary === "string" ? r.summary : null,
-    beforeIndex,
-    afterIndex,
-    matchedArea: typeof r.matchedArea === "string" && r.matchedArea.trim() ? r.matchedArea.trim() : null,
-  };
+  return { comparable: true, reason: null, areas };
 }
 
 serve(async (req) => {
@@ -329,6 +386,7 @@ serve(async (req) => {
     stopped_early: false,
     not_started: 0,
     latched: false,
+    areas: [] as string[],
     reasons: [] as { patient_id: string; measure: string; reason: string }[],
   };
   if (patientIds.length === 0) return json(report);
@@ -459,30 +517,52 @@ serve(async (req) => {
       return;
     }
 
-    // The photographs the model actually chose, or none at all when it
-    // refused: a refusal is about the two VISITS, and naming two arbitrary
-    // photographs on it would say the model looked at those and said no.
-    const chosenBefore = verdict.beforeIndex ? before[verdict.beforeIndex - 1] : null;
-    const chosenAfter = verdict.afterIndex ? after[verdict.afterIndex - 1] : null;
-
-    const { error: writeError } = await admin.from("skin_progress").upsert({
+    const now = new Date().toISOString();
+    const common = {
       patient_id: patientId,
       measure,
       before_day: beforeDay,
       after_day: afterDay,
-      before_photo_id: chosenBefore?.id ?? null,
-      after_photo_id: chosenAfter?.id ?? null,
-      before_taken_at: chosenBefore?.taken_at ?? null,
-      after_taken_at: chosenAfter?.taken_at ?? null,
-      improvement: verdict.improvement,
-      comparable: verdict.comparable,
-      not_comparable_reason: verdict.reason,
-      matched_area: verdict.matchedArea,
-      summary: verdict.summary,
-      metrics: verdict.metrics,
       model: MODEL,
-      computed_at: new Date().toISOString(),
-    }, { onConflict: "patient_id,measure" });
+      computed_at: now,
+    };
+
+    // A refusal is about the two VISITS, so it is one row under 'other' with
+    // no photographs named: pointing it at two arbitrary pictures would say
+    // the model looked at those and said no, which it did not.
+    const rows = verdict.comparable
+      ? verdict.areas.map((area) => ({
+          ...common,
+          area_key: area.areaKey,
+          matched_area: area.matchedArea,
+          before_photo_id: before[area.beforeIndex - 1]?.id ?? null,
+          after_photo_id: after[area.afterIndex - 1]?.id ?? null,
+          before_taken_at: before[area.beforeIndex - 1]?.taken_at ?? null,
+          after_taken_at: after[area.afterIndex - 1]?.taken_at ?? null,
+          improvement: area.improvement,
+          comparable: true,
+          not_comparable_reason: null,
+          summary: area.summary,
+          metrics: area.metrics,
+        }))
+      : [{
+          ...common,
+          area_key: "other",
+          matched_area: null,
+          before_photo_id: null,
+          after_photo_id: null,
+          before_taken_at: null,
+          after_taken_at: null,
+          improvement: null,
+          comparable: false,
+          not_comparable_reason: verdict.reason,
+          summary: null,
+          metrics: [],
+        }];
+
+    const { error: writeError } = await admin
+      .from("skin_progress")
+      .upsert(rows, { onConflict: "patient_id,measure,area_key" });
 
     if (writeError) {
       console.error("skin-progress-run write", patientId, measure, writeError.message);
@@ -490,8 +570,10 @@ serve(async (req) => {
       return;
     }
 
-    if (verdict.comparable) report.scored += 1;
-    else {
+    if (verdict.comparable) {
+      report.scored += verdict.areas.length;
+      for (const a of verdict.areas) report.areas.push(a.areaKey);
+    } else {
       report.refused += 1;
       report.reasons.push({ patient_id: patientId, measure, reason: verdict.reason ?? "" });
     }

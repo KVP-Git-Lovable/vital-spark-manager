@@ -277,11 +277,28 @@ describe("the runner, as a piece of source", () => {
     expect(src).toMatch(/afterIndex/);
   });
 
-  it("refuses a score the model will not attach to two photographs", () => {
+  it("drops an area it will not attach to two photographs", () => {
     // An improvement percentage nobody can trace back to two pictures is not
-    // a clinical finding. Guessing at photo 1 would be worse than refusing.
-    expect(src).toMatch(/without saying which two photographs it compared/i);
-    expect(src).toMatch(/beforeIndex === null \|\| afterIndex === null/);
+    // a clinical finding. The entry is dropped and its siblings survive;
+    // only when nothing survives is the whole comparison refused.
+    expect(src).toMatch(/if \(beforeIndex === null \|\| afterIndex === null\) return null;/);
+    expect(src).toMatch(/no area with a usable improvement figure/i);
+  });
+
+  it("scores every area it can match, not just the clearest one", () => {
+    // A patient is often treated for two things at once - a facial and a
+    // hair treatment - and one figure answered neither question.
+    expect(src).toMatch(/report EVERY area you can match/i);
+    expect(src).toMatch(/const AREA_KEYS = \[/);
+    expect(src).toMatch(/const MAX_AREAS = \d+;/);
+    // The key is fixed, never the model's own words: "crown of the scalp"
+    // and "vertex and mid-scalp" are one region under two names.
+    expect(src).toMatch(/function pickAreaKey\(/);
+    expect(src).toMatch(/AREA_KEYS as readonly string\[\]\)\.includes\(k\) \? k : "other"/);
+  });
+
+  it("will not file two figures under one area", () => {
+    expect(src).toMatch(/seen\.has\(area\.areaKey\)/);
   });
 
   it("caps and spreads the photographs it sends from each visit", () => {
@@ -296,8 +313,8 @@ describe("the runner, as a piece of source", () => {
   it("carries the same verdict reader the tests above pin", () => {
     expect(src).toMatch(/r\.comparable !== true/);
     expect(src).toMatch(/value < 0 \|\| value > 100/);
-    expect(src).toMatch(/improvement: verdict\.improvement/);
-    expect(src).toMatch(/comparable: verdict\.comparable/);
+    expect(src).toMatch(/improvement: area\.improvement/);
+    expect(src).toMatch(/comparable: verdict\.comparable \? true : false|comparable: true/);
   });
 
   it("checks the billing latch before the run and between calls", () => {
@@ -380,8 +397,20 @@ describe("the runner, as a piece of source", () => {
     expect(src).toMatch(/mapPool\(jobs, POOL,/);
   });
 
-  it("writes one row per patient per measure rather than a pile of history", () => {
-    expect(src).toMatch(/onConflict: "patient_id,measure"/);
+  it("writes one row per patient per measure per area, not a pile of history", () => {
+    // The key gained the area when a patient stopped being limited to one
+    // figure. Keyed on (patient, measure) alone, a second area would
+    // overwrite the first and the clinic would see one of their two
+    // treatments at random.
+    expect(src).toMatch(/onConflict: "patient_id,measure,area_key"/);
+  });
+
+  it("files a refusal under one row, with no photographs named", () => {
+    // A refusal is about the two VISITS. Pointing it at two arbitrary
+    // pictures would say the model looked at those and said no.
+    const block = src.slice(src.indexOf("const rows = verdict.comparable"));
+    expect(block).toMatch(/area_key: "other"/);
+    expect(block).toMatch(/before_photo_id: null/);
   });
 });
 

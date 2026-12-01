@@ -1,29 +1,80 @@
 import { useQuery } from "@tanstack/react-query";
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { Sparkles } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { measureLabel, progressLabel, type SkinProgressRow } from "@/lib/skinProgress";
+import { Progress } from "@/components/ui/progress";
+import {
+  areaLabel, areaRank, measureLabel, progressLabel, type SkinProgressRow,
+} from "@/lib/skinProgress";
 
 /**
- * The AI's improvement figure, on the patient's own record.
+ * The AI's improvement figures, on the patient's own record.
  *
- * One quiet line above the photo grid - the two measures the clinic asked
- * for, first photo to latest and since the previous photo - and nothing at
- * all when the runner has not reached this patient. Deliberately not a card,
- * a tab or a panel: the photo tab's layout is unchanged.
+ * Above the photo grid, grouped by body area. The grouping is the whole
+ * point: a patient is often treated for two things at once - a facial and a
+ * hair treatment - and a single percentage with nothing to say which it
+ * measured answered neither question. The clinic's words were "either hair
+ * scalp, or the previous some treatment he has done for face, where is that
+ * progress".
+ *
+ * It reports the AREA, not the service. There is no link in the records from
+ * a photograph to a treatment - no photo carries a procedure id and only 6%
+ * carry an appointment - so the area the model can see in the pictures is the
+ * honest unit, and the card says so in those terms rather than naming a
+ * treatment it cannot know.
  *
  * A pair the AI would not vouch for prints its reason instead of a figure.
- * That is the point of showing it this way: "not comparable - one photo is of
- * the face, the other of a forearm" tells a clinician something true, where a
- * 0% would be a lie about the same two photos.
+ * "Not comparable - the earlier visit documents facial skin, the later one
+ * scalp hair thinning" tells a clinician something true, where a 0% would be
+ * a lie about the same photographs.
+ *
+ * Nothing renders at all until the runner has reached this patient.
  */
+
+/** A date column value ("2026-11-30") as the clinic writes it. */
+function day(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try {
+    return format(parseISO(value), "d MMM yyyy");
+  } catch {
+    return null;
+  }
+}
+
+function Figure({ row }: { row: SkinProgressRow }) {
+  const span = [day(row.before_day), day(row.after_day)].filter(Boolean).join(" → ");
+  const pct = row.comparable ? Number(row.improvement) : null;
+  const value = pct !== null && Number.isFinite(pct) ? Math.max(0, Math.min(100, pct)) : null;
+
+  return (
+    <div className="grid grid-cols-1 gap-x-4 gap-y-1 py-1.5 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)] sm:items-center">
+      <span className="text-xs text-muted-foreground">{measureLabel(row.measure)}</span>
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className={row.comparable
+            ? "text-base font-semibold tabular-nums text-foreground"
+            : "text-sm italic text-muted-foreground"}>
+            {progressLabel(row)}
+          </span>
+          {span && <span className="text-[11px] text-muted-foreground">{span}</span>}
+        </div>
+        {/* Only where there is a real figure: a bar at zero would read as
+            "no change measured" on a pair nobody could measure. */}
+        {value !== null && (
+          <Progress value={value} className="mt-1.5 h-1.5 max-w-xs" aria-label={`${value}% improvement`} />
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function SkinProgressStrip({ patientId }: { patientId: string }) {
   const { data: rows = [] } = useQuery({
     queryKey: ["skin-progress", patientId],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("skin_progress")
-        .select("measure,improvement,comparable,not_comparable_reason,computed_at")
+        .select("measure,improvement,comparable,not_comparable_reason,computed_at,area_key,matched_area,before_day,after_day")
         .eq("patient_id", patientId);
       if (error) throw error;
       return (data ?? []) as SkinProgressRow[];
@@ -33,33 +84,55 @@ export function SkinProgressStrip({ patientId }: { patientId: string }) {
 
   if (rows.length === 0) return null;
 
-  // Overall first, then the recent change - the order a clinician reads them.
-  const order = ["overall", "since_last"];
-  const sorted = [...rows].sort((a, b) => order.indexOf(a.measure) - order.indexOf(b.measure));
-  const computed = sorted.find((r) => r.computed_at)?.computed_at;
+  // One block per area, each holding its measures. Overall before since-last,
+  // which is the order a clinician reads them.
+  const measureRank = (m: string) => (m === "since_last" ? 1 : 0);
+  const groups = new Map<string, SkinProgressRow[]>();
+  for (const row of rows) {
+    const key = String(row.area_key ?? "other").trim().toLowerCase() || "other";
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+  const ordered = [...groups.entries()]
+    .sort(([a], [b]) => areaRank(a) - areaRank(b))
+    .map(([key, list]) => ({
+      key,
+      // The model's own words, where it gave any for this area.
+      detail: list.find((r) => r.matched_area)?.matched_area ?? null,
+      rows: [...list].sort((a, b) => measureRank(a.measure) - measureRank(b.measure)),
+    }));
+
+  const computed = rows.find((r) => r.computed_at)?.computed_at;
 
   return (
-    <div className="mb-3 rounded-lg border bg-muted/30 px-3 py-2">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-        <span className="flex items-center gap-1.5 font-medium text-muted-foreground">
-          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> AI skin progress
+    <div className="mb-4 overflow-hidden rounded-xl border bg-card shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-primary/[0.04] px-4 py-2.5">
+        <span className="flex items-center gap-2 text-sm font-semibold">
+          <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
+          AI skin progress
         </span>
-        {sorted.map((row) => (
-          <span key={row.measure} className="flex min-w-0 items-baseline gap-1.5">
-            {/* The label never wraps. A refusal is a whole sentence, and on a
-                phone the squeeze used to break "First photo to latest:" one
-                word per line beside it. */}
-            <span className="shrink-0 whitespace-nowrap text-muted-foreground">{measureLabel(row.measure)}:</span>
-            <span className={row.comparable ? "font-semibold text-foreground" : "text-muted-foreground italic"}>
-              {progressLabel(row)}
-            </span>
-          </span>
-        ))}
         {computed && (
-          <span className="text-muted-foreground">
+          <span className="text-[11px] text-muted-foreground">
             computed {format(new Date(computed), "d MMM yyyy")}
           </span>
         )}
+      </div>
+
+      <div className="divide-y">
+        {ordered.map((group) => (
+          <div key={group.key} className="px-4 py-2.5">
+            <p className="flex flex-wrap items-baseline gap-x-2">
+              <span className="text-xs font-semibold uppercase tracking-wide text-primary">
+                {areaLabel(group.key)}
+              </span>
+              {group.detail && (
+                <span className="text-xs text-muted-foreground">{group.detail}</span>
+              )}
+            </p>
+            <div className="mt-0.5 divide-y divide-dashed">
+              {group.rows.map((row) => <Figure key={`${row.measure}-${row.area_key}`} row={row} />)}
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );

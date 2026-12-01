@@ -169,6 +169,42 @@ export interface SkinProgressRow {
   comparable: boolean;
   not_comparable_reason: string | null;
   computed_at: string | null;
+  /** The fixed body-area key a figure is filed under. */
+  area_key?: string | null;
+  /** The AI's own words for what the two photographs showed. */
+  matched_area?: string | null;
+  before_day?: string | null;
+  after_day?: string | null;
+}
+
+/**
+ * What a body-area key is called on screen.
+ *
+ * A patient under treatment for two things at once gets a figure for each,
+ * and the key is what puts them on separate shelves - the AI's own wording
+ * cannot, because "crown of the scalp", "superior scalp and crown" and
+ * "vertex and mid-scalp" are three names for one region.
+ */
+const AREA_LABELS: Record<string, string> = {
+  scalp: "Scalp", face: "Face", neck: "Neck", chest: "Chest", back: "Back",
+  abdomen: "Abdomen", arm: "Arm", hand: "Hand", underarm: "Underarm",
+  leg: "Leg", foot: "Foot", other: "Other areas",
+};
+
+export function areaLabel(key: string | null | undefined): string {
+  const k = String(key ?? "").trim().toLowerCase();
+  return AREA_LABELS[k] ?? AREA_LABELS.other;
+}
+
+/** Areas in the order a clinician reads them; anything unlisted sorts last. */
+export const AREA_ORDER = [
+  "face", "scalp", "neck", "underarm", "chest", "back",
+  "abdomen", "arm", "hand", "leg", "foot", "other",
+];
+
+export function areaRank(key: string | null | undefined): number {
+  const i = AREA_ORDER.indexOf(String(key ?? "other").trim().toLowerCase());
+  return i === -1 ? AREA_ORDER.length : i;
 }
 
 /** The line on the patient's record. A missing number reads as missing. */

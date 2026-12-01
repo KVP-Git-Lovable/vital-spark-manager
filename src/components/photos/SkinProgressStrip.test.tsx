@@ -40,7 +40,8 @@ const show = () =>
 
 const row = (over: Partial<SkinProgressRow> = {}): SkinProgressRow => ({
   measure: "overall", improvement: 42.4, comparable: true,
-  not_comparable_reason: null, computed_at: "2026-12-01T04:00:00Z", ...over,
+  not_comparable_reason: null, computed_at: "2026-12-01T04:00:00Z",
+  area_key: "face", matched_area: null, before_day: null, after_day: null, ...over,
 });
 
 beforeEach(() => { vi.clearAllMocks(); rows.mockReturnValue([]); });
@@ -83,5 +84,86 @@ describe("where it is rendered", () => {
     const src = readFileSync("src/pages/PatientDetail.tsx", "utf8");
     const uses = src.match(/<SkinProgressStrip[^>]*\/>/g) ?? [];
     expect(uses).toEqual(["<SkinProgressStrip patientId={id!} />"]);
+  });
+});
+
+describe("a patient treated for more than one thing", () => {
+  // The whole reason this card exists. Kiran Shetty had a facial in
+  // September and a hair treatment in November; one percentage with nothing
+  // to say which it measured answered neither question.
+  const scalp = row({
+    measure: "since_last", improvement: 20, area_key: "scalp",
+    matched_area: "crown of the scalp", before_day: "2026-10-28", after_day: "2026-11-30",
+  });
+  const face = row({
+    measure: "overall", improvement: 45, area_key: "face",
+    matched_area: "left cheek and jawline", before_day: "2026-05-19", after_day: "2026-11-30",
+  });
+
+  it("gives each area its own block, with its own figure", async () => {
+    rows.mockReturnValue([scalp, face]);
+    show();
+
+    await screen.findByText("Scalp");
+    expect(screen.getByText("Face")).toBeTruthy();
+    expect(screen.getByText("20% improvement")).toBeTruthy();
+    expect(screen.getByText("45% improvement")).toBeTruthy();
+  });
+
+  it("shows the AI's own words for what it compared", async () => {
+    // "Scalp" says which shelf; "crown of the scalp" says what it actually
+    // looked at, which is what a doctor needs to trust the number.
+    rows.mockReturnValue([scalp, face]);
+    show();
+
+    await screen.findByText("crown of the scalp");
+    expect(screen.getByText("left cheek and jawline")).toBeTruthy();
+  });
+
+  it("says which two visits each figure spans", async () => {
+    rows.mockReturnValue([scalp, face]);
+    show();
+    await screen.findByText("28 Oct 2026 → 30 Nov 2026");
+    expect(screen.getByText("19 May 2026 → 30 Nov 2026")).toBeTruthy();
+  });
+
+  it("keeps the areas in a fixed order, so the card does not reshuffle", async () => {
+    rows.mockReturnValue([scalp, face]);
+    show();
+    await screen.findByText("Scalp");
+    const seen = screen.getAllByText(/^(Face|Scalp)$/).map((n) => n.textContent);
+    expect(seen).toEqual(["Face", "Scalp"]);
+  });
+
+  it("puts both measures of one area under that one heading", async () => {
+    rows.mockReturnValue([
+      scalp,
+      row({ measure: "overall", improvement: 60, area_key: "scalp", matched_area: "crown of the scalp" }),
+    ]);
+    show();
+
+    await screen.findByText("Scalp");
+    expect(screen.getAllByText("Scalp")).toHaveLength(1);
+    expect(screen.getByText("60% improvement")).toBeTruthy();
+    expect(screen.getByText("20% improvement")).toBeTruthy();
+  });
+
+  it("still prints a refusal's sentence instead of a number", async () => {
+    rows.mockReturnValue([
+      face,
+      row({
+        measure: "overall", improvement: null, comparable: false, area_key: "other",
+        not_comparable_reason: "The earlier visit documents facial skin, the later one scalp hair thinning.",
+      }),
+    ]);
+    show();
+
+    await screen.findByText("The earlier visit documents facial skin, the later one scalp hair thinning.");
+    // The scored area keeps its figure; the refusal gets none of its own.
+    expect(screen.getByText("45% improvement")).toBeTruthy();
+    expect(screen.getAllByText(/\d+% improvement/)).toHaveLength(1);
+    // And no bar either. A bar sitting at zero reads as "measured, no
+    // change" on a pair nobody could measure - the same lie as a 0%.
+    expect(screen.getAllByRole("progressbar")).toHaveLength(1);
   });
 });

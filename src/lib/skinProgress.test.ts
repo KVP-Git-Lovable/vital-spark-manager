@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  measureLabel, orderedPhotos, photoDayCount, progressLabel, readVerdict, skinPairs,
+  dueOvernight, measureLabel, orderedPhotos, photoDayCount, progressLabel, readVerdict, skinPairs,
   type PhotoForPairing, type SkinProgressRow,
 } from "./skinProgress";
 
@@ -297,6 +297,49 @@ describe("counting a patient's visits", () => {
     // promises a measurement the queue does not think is due.
     const runner = readFileSync("supabase/functions/skin-progress-run/index.ts", "utf8");
     expect(runner).toMatch(/toLocaleDateString\("en-CA", \{ timeZone: "Asia\/Kolkata" \}\)/);
+  });
+});
+
+describe("whether tonight's run will reach a patient", () => {
+  // The nightly job fires skin-progress-run?today=1, which narrows the queue
+  // to patients photographed THAT day. The card told everybody they were
+  // "measured overnight", so the clinic expected a figure next morning for a
+  // patient whose last visit was months earlier.
+  const now = new Date("2026-12-01T10:00:00Z"); // 15:30 in Mangalore
+
+  it("is true when the patient was photographed today", () => {
+    expect(dueOvernight([{ taken_at: "2026-12-01T05:00:00Z" }], now)).toBe(true);
+  });
+
+  it("is false when their last visit was weeks ago", () => {
+    expect(dueOvernight([
+      { taken_at: "2026-10-07T06:00:00Z" },
+      { taken_at: "2026-11-20T06:00:00Z" },
+    ], now)).toBe(false);
+  });
+
+  it("uses the clinic's day, so a late-evening visit still counts as today", () => {
+    // 19:00 UTC on 30 Nov is 00:30 on 1 December in Mangalore.
+    expect(dueOvernight([{ taken_at: "2026-11-30T19:00:00Z" }], now)).toBe(true);
+    // And 18:00 UTC on 30 Nov is 23:30 the same evening there - not today.
+    expect(dueOvernight([{ taken_at: "2026-11-30T18:00:00Z" }], now)).toBe(false);
+  });
+
+  it("reads TODAY as the clinic's day too, not just the photograph's", () => {
+    // Late evening UTC is already tomorrow in Mangalore. At 19:00 UTC on the
+    // 1st it is 00:30 on the 2nd there, so a photograph taken an hour later
+    // is today's for the clinic - and yesterday's by a UTC clock. Checked
+    // here because the earlier cases run at an hour where the two agree,
+    // which hid the difference entirely.
+    const lateUtc = new Date("2026-12-01T19:00:00Z");
+    expect(dueOvernight([{ taken_at: "2026-12-01T20:00:00Z" }], lateUtc)).toBe(true);
+    // And the clinic's previous day is not today.
+    expect(dueOvernight([{ taken_at: "2026-12-01T10:00:00Z" }], lateUtc)).toBe(false);
+  });
+
+  it("is false for no photographs at all", () => {
+    expect(dueOvernight([], now)).toBe(false);
+    expect(dueOvernight(null, now)).toBe(false);
   });
 });
 

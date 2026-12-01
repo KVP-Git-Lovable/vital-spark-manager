@@ -220,6 +220,11 @@ describe("before anything has been measured", () => {
 
     await screen.findByText("Not measured yet");
     expect(screen.getByText(/photographs from 2 visits/i)).toBeTruthy();
+    // Last seen in November, and these tests do not run in November: the
+    // nightly job is scoped to the day's visits, so this patient waits for
+    // their next one. Saying "tonight" here is what misled the clinic.
+    expect(screen.getByText(/night after this patient's next visit/i)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/calculated tonight/i);
     // An empty state printing 0% would be the same lie the refusal wording
     // exists to avoid.
     expect(document.body.textContent).not.toMatch(/\d+% improvement/);
@@ -234,6 +239,17 @@ describe("before anything has been measured", () => {
     await screen.findByText("Nothing to compare yet");
     expect(screen.getByText(/from one visit/i)).toBeTruthy();
     expect(screen.queryByText("Not measured yet")).toBeNull();
+  });
+
+  it("says tonight only for a patient photographed today", async () => {
+    // The one case where "overnight" is the truth: the job picks up whoever
+    // was photographed that day, so this patient really is measured tonight.
+    const today = new Date().toISOString();
+    show([at("2024-01-02T06:00:00Z"), { taken_at: today }]);
+
+    await screen.findByText("Not measured yet");
+    expect(screen.getByText(/calculated tonight/i)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/next visit/i);
   });
 
   it("stays out of the way entirely when the patient has no photographs", async () => {

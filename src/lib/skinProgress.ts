@@ -195,6 +195,27 @@ export function photoDayCount(photos: { taken_at?: string | null }[] | null | un
   return days.size;
 }
 
+/**
+ * Whether the overnight run will reach this patient on its next pass.
+ *
+ * The nightly job is scoped to patients photographed THAT day, so "measured
+ * overnight" is true for somebody seen this morning and quite wrong for
+ * somebody last seen in March - they wait until their next visit. The card
+ * said the former to everybody, which is how the clinic came to expect a
+ * figure the following morning for a patient whose last visit was months
+ * ago.
+ */
+export function dueOvernight(
+  photos: { taken_at?: string | null }[] | null | undefined,
+  now: Date = new Date(),
+): boolean {
+  const today = clinicDay(now.toISOString());
+  for (const photo of photos ?? []) {
+    if (photo?.taken_at && clinicDay(photo.taken_at) === today) return true;
+  }
+  return false;
+}
+
 export interface SkinProgressRow {
   measure: string;
   improvement: number | string | null;

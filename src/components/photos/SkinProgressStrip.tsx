@@ -4,7 +4,7 @@ import { Sparkles } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Progress } from "@/components/ui/progress";
 import {
-  areaLabel, areaRank, measureLabel, photoDayCount, progressLabel,
+  areaLabel, areaRank, dueOvernight, measureLabel, photoDayCount, progressLabel,
   type SkinProgressRow,
 } from "@/lib/skinProgress";
 
@@ -109,9 +109,8 @@ export function SkinProgressStrip({
     enabled: !!patientId,
   });
 
-  // Nothing measured yet. Saying so is the point: the clinic chose not to
-  // backfill, so 53 figures exist against 2,954 eligible patients, and
-  // rendering nothing left them asking twice where the feature had gone.
+  // Nothing measured yet. Saying so is the point: rendering nothing left the
+  // clinic asking twice where the feature had gone.
   if (rows.length === 0) {
     const visits = photoDayCount(photos);
     if (visits === 0) return null;
@@ -122,8 +121,15 @@ export function SkinProgressStrip({
           {visits >= 2 ? (
             <>
               <p className="text-sm font-medium">Not measured yet</p>
+              {/* "Overnight" is only true for a patient photographed TODAY -
+                  the nightly job is scoped to the day's visits. Saying it to
+                  everybody had the clinic expecting a figure next morning
+                  for a patient last seen in March. */}
               <p className="mt-0.5 text-xs text-muted-foreground">
-                This patient has photographs from {visits} visits. They are measured overnight.
+                This patient has photographs from {visits} visits.{" "}
+                {dueOvernight(photos)
+                  ? "A figure is calculated tonight."
+                  : "A figure is calculated the night after this patient's next visit."}
               </p>
             </>
           ) : (

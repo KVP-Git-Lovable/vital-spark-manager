@@ -150,11 +150,23 @@ export function SkinProgressStrip({
     );
   }
 
+  // Refusals are separated BEFORE grouping. A refusal carries area_key
+  // 'other', so grouping it with the figures filed it under a heading
+  // reading "Other areas" - which looks like an anatomical region with its
+  // number missing, rather than "these two visits could not be compared".
+  // That is what the clinic was looking at when they asked why some patients
+  // show nothing.
+  const measureRank = (m: string) => (m === "since_last" ? 1 : 0);
+  const byMeasure = (a: SkinProgressRow, b: SkinProgressRow) =>
+    measureRank(a.measure) - measureRank(b.measure);
+
+  const scored = rows.filter((r) => r.comparable);
+  const unmeasured = rows.filter((r) => !r.comparable).sort(byMeasure);
+
   // One block per area, each holding its measures. Overall before since-last,
   // which is the order a clinician reads them.
-  const measureRank = (m: string) => (m === "since_last" ? 1 : 0);
   const groups = new Map<string, SkinProgressRow[]>();
-  for (const row of rows) {
+  for (const row of scored) {
     const key = String(row.area_key ?? "other").trim().toLowerCase() || "other";
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
@@ -164,7 +176,7 @@ export function SkinProgressStrip({
       key,
       // The model's own words, where it gave any for this area.
       detail: list.find((r) => r.matched_area)?.matched_area ?? null,
-      rows: [...list].sort((a, b) => measureRank(a.measure) - measureRank(b.measure)),
+      rows: [...list].sort(byMeasure),
     }));
 
   const computed = rows.find((r) => r.computed_at)?.computed_at;
@@ -187,6 +199,20 @@ export function SkinProgressStrip({
             </div>
           </div>
         ))}
+
+        {unmeasured.length > 0 && (
+          <div className="px-4 py-2.5">
+            {/* Not an area. What the AI looked at and would not score, with
+                the reason it gave - which tells a clinician something true,
+                where a 0% would be a lie about the same photographs. */}
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Could not compare
+            </p>
+            <div className="mt-0.5 divide-y divide-dashed">
+              {unmeasured.map((row) => <Figure key={`refused-${row.measure}`} row={row} />)}
+            </div>
+          </div>
+        )}
       </div>
     </Shell>
   );

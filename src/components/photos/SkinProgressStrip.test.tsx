@@ -268,3 +268,56 @@ describe("once a figure exists", () => {
     expect(screen.queryByText("Nothing to compare yet")).toBeNull();
   });
 });
+
+describe("a refusal is not a body area", () => {
+  // A refusal carries area_key 'other', so grouping it with the figures
+  // filed it under a heading reading "Other areas" - an anatomical region
+  // with its number missing, rather than "these could not be compared".
+  // That is what the clinic was looking at when they asked why some
+  // patients show nothing at all.
+  const refusal = row({
+    measure: "overall", improvement: null, comparable: false, area_key: "other",
+    matched_area: null, before_day: "2022-10-05", after_day: "2026-11-30",
+    not_comparable_reason: "The earlier photographs show the facial cheeks and forehead, while the later photograph shows the anterior neck.",
+  });
+
+  it("heads a refusal-only card with what it is, never with an area", async () => {
+    rows.mockReturnValue([refusal]);
+    show([at("2026-10-28T06:00:00Z"), at("2026-11-30T06:00:00Z")]);
+
+    await screen.findByText("Could not compare");
+    expect(screen.getByText(/facial cheeks and forehead/i)).toBeTruthy();
+    expect(screen.queryByText(/other areas/i)).toBeNull();
+    expect(document.body.textContent).not.toMatch(/\d+% improvement/);
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
+  it("keeps a refusal out of the area blocks when there are figures too", async () => {
+    rows.mockReturnValue([
+      row({ measure: "overall", improvement: 60, area_key: "scalp", matched_area: "crown of the scalp" }),
+      refusal,
+    ]);
+    show([at("2026-10-28T06:00:00Z"), at("2026-11-30T06:00:00Z")]);
+
+    await screen.findByText("Scalp");
+    expect(screen.getByText("60% improvement")).toBeTruthy();
+    expect(screen.getByText("Could not compare")).toBeTruthy();
+    // The refusal sits in its own block, not inside the scalp one.
+    const scalpBlock = screen.getByText("Scalp").closest("div")!;
+    expect(scalpBlock.textContent).not.toMatch(/facial cheeks and forehead/i);
+  });
+
+  it("still files a SCORED figure under Other areas, which is a real bucket", async () => {
+    // 'other' is where an area outside the fixed list goes. A figure there
+    // is a genuine measurement and must keep its heading.
+    rows.mockReturnValue([
+      row({ measure: "overall", improvement: 30, area_key: "other", matched_area: "left flank" }),
+    ]);
+    show([at("2026-10-28T06:00:00Z"), at("2026-11-30T06:00:00Z")]);
+
+    await screen.findByText("Other areas");
+    expect(screen.getByText("left flank")).toBeTruthy();
+    expect(screen.getByText("30% improvement")).toBeTruthy();
+    expect(screen.queryByText("Could not compare")).toBeNull();
+  });
+});

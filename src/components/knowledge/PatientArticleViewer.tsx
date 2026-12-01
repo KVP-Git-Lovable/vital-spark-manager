@@ -80,17 +80,22 @@ function ClinicMark() {
 
   const name = data?.name?.trim() || "The Skin Clinic";
   return (
-    <span className="flex min-w-0 items-center gap-2.5">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white shadow-sm ring-1 ring-black/5">
+    <span className="flex min-w-0 items-center gap-3">
+      {/* Big enough to read. The clinic's mark is a wordmark - the name is
+          written inside the circle - so a 28px tile rendered it as a grey
+          smudge. The white tile stays, with almost no padding: a logo saved
+          with a transparent background would otherwise disappear against a
+          dark header, and every pixel inside it belongs to the logo. */}
+      <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-0.5 shadow-sm ring-1 ring-black/5 sm:h-14 sm:w-14">
         <img
           src={data?.logo_url || bundledLogo}
           alt=""
           aria-hidden
-          className="h-7 w-7 object-contain"
+          className="h-full w-full object-contain"
           onError={(e) => { (e.currentTarget as HTMLImageElement).src = bundledLogo; }}
         />
       </span>
-      <span className="truncate font-display text-sm font-semibold">{name}</span>
+      <span className="truncate font-display text-base font-semibold sm:text-lg">{name}</span>
     </span>
   );
 }
@@ -751,7 +756,7 @@ export function PatientArticleViewer({
         className="grid h-[100dvh] max-h-none w-screen max-w-none translate-x-0 translate-y-0 grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden rounded-none border-0 p-0 left-0 top-0 [&>button]:hidden"
         data-testid="patient-article-viewer"
       >
-        <header className="flex flex-wrap items-start justify-between gap-3 border-b px-4 py-3.5 sm:px-6">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             {/* The hero below carries the title at full size. Repeating it here
                 an inch above itself read as a mistake, so the bar keeps only

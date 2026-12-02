@@ -9,7 +9,7 @@ import { useLiveAppointments } from "@/hooks/useLiveAppointments";
 import { GOOGLE_REVIEW_MESSAGE, isReviewRequestMessage, reviewContactNotice, reviewRequestState } from "@/lib/googleReview";
 import { openAppointmentNotice, type AppointmentChange } from "@/lib/liveAppointments";
 import { edgeFunctionErrorMessage } from "@/lib/edgeFunctionError";
-import { rescheduleVerdict, rescheduleWarning } from "@/lib/appointmentReschedule";
+import { rescheduleVerdict, rescheduleWarning, RESCHEDULE_UNKNOWN_MESSAGE } from "@/lib/appointmentReschedule";
 import { format, isWithinInterval, parseISO, addMonths, addWeeks, addDays } from "date-fns";
 import { X, Save, Trash2, Plus, Camera, Eye, FileText, Pill, IndianRupee, Image as ImageIcon, ScanEye, Phone, ExternalLink, AlertTriangle, CalendarClock, Check, Star, MessageSquare, CalendarIcon, ClipboardCheck, StickyNote } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -736,7 +736,7 @@ export function AppointmentDetailSheet({ appointmentId, onClose, variant = "shee
   });
 
   // All procedures for this patient
-  const { data: previousProcedures = [] } = useQuery({
+  const { data: previousProcedures = [], isPending: proceduresPending } = useQuery({
     queryKey: ["patient-previous-procedures", appointment?.patient_id],
     enabled: !!appointment?.patient_id,
     queryFn: async () => {
@@ -760,7 +760,7 @@ export function AppointmentDetailSheet({ appointmentId, onClose, variant = "shee
   // as a bare "none", which looks like the records were lost.
   const unlinkedProcedureCount = previousProcedures.filter((p) => !p.appointment_id).length;
 
-  const { data: invoices = [] } = useQuery({
+  const { data: invoices = [], isPending: invoicesPending } = useQuery({
     queryKey: ["appointment-invoices", appointment?.patient_id],
     queryFn: async () => {
       if (!appointment?.patient_id) return [];
@@ -1172,12 +1172,30 @@ export function AppointmentDetailSheet({ appointmentId, onClose, variant = "shee
   const [moveVisitOpen, setMoveVisitOpen] = useState(false);
 
   /**
+   * Whether the two evidence queries have actually answered.
+   *
+   * Without this, an empty `visitEvidence` reads as "nothing has happened at
+   * this visit" while the queries are still in flight - which is how Sabitha
+   * Kadri's billed 31 October visit was moved to 19 December without a word.
+   * isPending rather than isFetching: a background refetch still has the last
+   * answer in hand, and blocking on that would stall every ordinary save.
+   */
+  const evidenceLoaded = !invoicesPending && !proceduresPending;
+
+  /**
    * Save, unless saving would move a visit that already happened onto another
    * day. Tahniya's 25 September visit was overwritten that way, and her bill
    * went with it - see appointmentReschedule.ts.
    */
   const saveChanges = () => {
-    if (rescheduleVerdict(appointment, editStartTime, visitEvidence) === "confirm") {
+    const verdict = rescheduleVerdict(appointment, editStartTime, visitEvidence, evidenceLoaded);
+    if (verdict === "unknown") {
+      // Only ever reached while moving to another DAY with the evidence still
+      // in flight. Saying so beats guessing in either direction.
+      toast.error(RESCHEDULE_UNKNOWN_MESSAGE);
+      return;
+    }
+    if (verdict === "confirm") {
       setMoveVisitOpen(true);
       return;
     }

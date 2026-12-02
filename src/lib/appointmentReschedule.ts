@@ -46,7 +46,7 @@ export interface VisitEvidence {
   hasProcedure?: boolean;
 }
 
-export type RescheduleVerdict = "allow" | "confirm";
+export type RescheduleVerdict = "allow" | "confirm" | "unknown";
 
 /** Same calendar day in the browser's timezone, as every other screen groups dates. */
 const sameLocalDay = (a: Date, b: Date): boolean =>
@@ -58,26 +58,54 @@ const sameLocalDay = (a: Date, b: Date): boolean =>
  * Everything else is "allow", so the ordinary work of the day - dragging a
  * booking nothing has happened at, correcting a time, moving a slot nobody
  * turned up to - is untouched and silent.
+ *
+ * ── Why "unknown" exists ──
+ *
+ * Sabitha Kadri was seen and billed ₹4,200 on 31 October. A month later her
+ * next session was booked by editing that same appointment, and it moved to 19
+ * December taking the visit with it. The bill stayed on 31 October, so her
+ * record showed a treatment billed on a day she had no appointment.
+ *
+ * The guard was already in place and still said "allow", because the screen
+ * asks two queries for the evidence and reads them before they land. An empty
+ * `evidence` meant "nothing has happened here" when it actually meant "nobody
+ * has looked yet" - and those must never be the same answer in a function
+ * whose entire job is to notice that something happened.
+ *
+ * So a caller that is still fetching says so, and gets "unknown" rather than a
+ * cheerful "allow". Callers that have their evidence in hand pass nothing and
+ * behave exactly as before.
  */
 export function rescheduleVerdict(
   appointment: ReschedulableAppointment | null | undefined,
   newStart: string | Date | null | undefined,
   evidence: VisitEvidence = {},
+  evidenceLoaded = true,
 ): RescheduleVerdict {
   const current = appointment?.start_time ? new Date(appointment.start_time) : null;
   if (!current || Number.isNaN(current.getTime())) return "allow";
+
+  const next = newStart ? new Date(newStart) : null;
+  if (!next || Number.isNaN(next.getTime())) return "allow";
+  // Correcting the time of a visit that happened is still that visit, so the
+  // same day is allowed whether or not the evidence has arrived.
+  if (sameLocalDay(current, next)) return "allow";
+
+  // Checked AFTER the day comparison, so a screen still loading can carry on
+  // moving a slot within its own day - which is most of what the front desk
+  // does - and only waits when the day is actually changing.
+  if (!evidenceLoaded) return "unknown";
 
   // The evidence decides, not the clock. A slot with nothing recorded against
   // it moves freely whenever it is - that is the ordinary work of the day.
   if (!evidence.hasInvoice && !evidence.hasProcedure) return "allow";
 
-  const next = newStart ? new Date(newStart) : null;
-  if (!next || Number.isNaN(next.getTime())) return "allow";
-  // Correcting the time of a visit that happened is still that visit.
-  if (sameLocalDay(current, next)) return "allow";
-
   return "confirm";
 }
+
+/** What to say when the screen cannot yet vouch for the visit. */
+export const RESCHEDULE_UNKNOWN_MESSAGE =
+  "Still checking whether this visit has a bill or notes against it. Try again in a moment.";
 
 /** What the dialog says, built from the evidence so it names the real cost. */
 export function rescheduleWarning(evidence: VisitEvidence): string {

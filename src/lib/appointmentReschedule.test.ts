@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { rescheduleVerdict, rescheduleWarning } from "./appointmentReschedule";
+import { rescheduleVerdict, rescheduleWarning, RESCHEDULE_UNKNOWN_MESSAGE } from "./appointmentReschedule";
 
 const SEP_25 = new Date(2026, 8, 25, 12, 45).toISOString();
 const OCT_2 = new Date(2026, 9, 2, 12, 45).toISOString();
@@ -55,5 +55,56 @@ describe("rescheduleWarning", () => {
     expect(rescheduleWarning({ hasInvoice: true })).toContain("bill");
     expect(rescheduleWarning({ hasProcedure: true })).toContain("clinical notes");
     expect(rescheduleWarning({ hasInvoice: true, hasProcedure: true })).toContain("bill and clinical notes");
+  });
+});
+
+/**
+ * Sabitha Kadri, the third time this bug has been reported.
+ *
+ * She was seen and billed 4,200 on 31 October. A month later her next session
+ * was booked by editing that same appointment; it moved to 19 December and
+ * took the visit with it, leaving a bill on a day she had no appointment.
+ *
+ * The guard was already written, already tested, and still said "allow" -
+ * because the screen reads its two evidence queries before they land, and an
+ * empty answer looked exactly like "nothing happened at this visit".
+ */
+describe("evidence that has not arrived yet", () => {
+  const BILLED_VISIT = { start_time: "2026-10-31T05:30:00Z" };
+  const ANOTHER_DAY = "2026-12-19T05:30:00Z";
+
+  it("refuses to vouch while the evidence is still loading", () => {
+    // The exact shape of the bug: evidence empty because nobody has looked.
+    expect(rescheduleVerdict(BILLED_VISIT, ANOTHER_DAY, {}, false)).toBe("unknown");
+  });
+
+  it("still says confirm once the bill has landed", () => {
+    expect(rescheduleVerdict(BILLED_VISIT, ANOTHER_DAY, { hasInvoice: true }, true)).toBe("confirm");
+  });
+
+  it("says allow once the evidence has landed and there is none", () => {
+    expect(rescheduleVerdict(BILLED_VISIT, ANOTHER_DAY, {}, true)).toBe("allow");
+  });
+
+  it("assumes the caller has looked when it does not say", () => {
+    // Every existing caller passes three arguments and must behave as before.
+    expect(rescheduleVerdict(BILLED_VISIT, ANOTHER_DAY, {})).toBe("allow");
+    expect(rescheduleVerdict(BILLED_VISIT, ANOTHER_DAY, { hasProcedure: true })).toBe("confirm");
+  });
+
+  it("does not make the front desk wait to move a slot within its own day", () => {
+    // Most of what reception does is nudge a time by fifteen minutes. Blocking
+    // that on a query would be a worse bug than the one being fixed.
+    expect(rescheduleVerdict(BILLED_VISIT, "2026-10-31T09:00:00Z", {}, false)).toBe("allow");
+  });
+
+  it("does not block a row it cannot read a date from", () => {
+    expect(rescheduleVerdict(null, ANOTHER_DAY, {}, false)).toBe("allow");
+    expect(rescheduleVerdict({ start_time: "nonsense" }, ANOTHER_DAY, {}, false)).toBe("allow");
+    expect(rescheduleVerdict(BILLED_VISIT, null, {}, false)).toBe("allow");
+  });
+
+  it("has something to say when it cannot vouch", () => {
+    expect(RESCHEDULE_UNKNOWN_MESSAGE).toMatch(/bill|notes/i);
   });
 });

@@ -52,6 +52,7 @@ import { edgeFunctionErrorMessage } from "@/lib/edgeFunctionError";
 import {
   rescheduleVerdict,
   rescheduleWarning,
+  RESCHEDULE_UNKNOWN_MESSAGE,
   type BookableAppointment,
   type VisitEvidence,
 } from "@/lib/appointmentReschedule";
@@ -1896,13 +1897,22 @@ const Appointments = () => {
     // booked for - "still in the future" was exactly why nothing asked.
     const hasInvoice = billInvoiceByAppointmentId.has(id);
     let hasProcedure = false;
+    // Whether the question was actually answered. A failed or filtered read is
+    // not "nothing happened here" - see RescheduleVerdict's "unknown".
+    let looked = true;
     if (!hasInvoice) {
       // One row, and only when a bill has not already settled the question.
-      const { data } = await supabase.from("procedures").select("id").eq("appointment_id", id).limit(1);
+      const { data, error } = await supabase.from("procedures").select("id").eq("appointment_id", id).limit(1);
+      if (error) looked = false;
       hasProcedure = (data?.length ?? 0) > 0;
     }
     const evidence = { hasInvoice, hasProcedure };
-    if (rescheduleVerdict(apt, newStart, evidence) !== "confirm") {
+    const verdict = rescheduleVerdict(apt, newStart, evidence, looked);
+    if (verdict === "unknown") {
+      toast.error(RESCHEDULE_UNKNOWN_MESSAGE);
+      return;
+    }
+    if (verdict !== "confirm") {
       proceed();
       return;
     }

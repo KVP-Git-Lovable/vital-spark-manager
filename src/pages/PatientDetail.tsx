@@ -8,11 +8,12 @@ import { applyMedicineDefaults } from "@/lib/medicineDefaults";
 import { usePharmaLookup } from "@/hooks/usePharmaLookup";
 import { useParams, useNavigate } from "react-router-dom";
 import { cn, shortPatientId } from "@/lib/utils";
-import { ArrowLeft, Camera, Calendar, ClipboardList, Pill, Receipt, User, Loader2, Share2, Copy, Check, ScanEye, FileText, Users, Plus, Save, Edit2, Info, Paperclip, Upload, X, ClipboardCheck, Trash2, ChevronDown, Eye, KeyRound, Megaphone, Search, Sparkles, ImageOff, Lock, Crown, MessageSquareHeart } from "lucide-react";
+import { ArrowLeft, Camera, Calendar, ClipboardList, Pill, Receipt, User, Loader2, Share2, Copy, Check, ScanEye, FileText, Users, Plus, Save, Edit2, Info, Paperclip, Upload, X, ClipboardCheck, Trash2, ChevronDown, Eye, KeyRound, Megaphone, Search, Sparkles, ImageOff, Lock, Crown, MessageSquareHeart, Quote } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { format } from "date-fns";
 import { EngagementScoreCard } from "@/components/patients/EngagementScoreCard";
 import { PatientFeedbackSummary, PatientFeedbackList } from "@/components/patients/PatientFeedback";
+import { PatientTestimonialTab } from "@/components/patients/PatientTestimonialTab";
 import { usePatientFeedback } from "@/hooks/usePatientFeedback";
 import { PatientEngagementRollups } from "@/components/patients/PatientEngagementRollups";
 import { SystemRecordSection } from "@/components/shared/SystemRecordSection";
@@ -880,6 +881,7 @@ const PatientDetail = () => {
             <TabsTrigger value="family" title="Family" aria-label="Family" className="gap-1 text-xs md:text-sm"><Users className="h-3.5 w-3.5" /> Family</TabsTrigger>
             <TabsTrigger value="surveys" title="Surveys" aria-label="Surveys" className="gap-1 text-xs md:text-sm"><ClipboardCheck className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Surveys</span> ({surveyResponses.length + surveyAssignments.length})</TabsTrigger>
             <TabsTrigger value="feedback" title="Feedback" aria-label="Feedback" className="gap-1 text-xs md:text-sm"><MessageSquareHeart className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Feedback</span> ({feedbackCount})</TabsTrigger>
+            <TabsTrigger value="testimonials" title="Testimonials" aria-label="Testimonials" className="gap-1 text-xs md:text-sm"><Quote className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Testimonials</span></TabsTrigger>
             <TabsTrigger value="attachments" title="Attachments" aria-label="Attachments" className="gap-1 text-xs md:text-sm"><Paperclip className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Attachments</span> ({attachments.length})</TabsTrigger>
             <TabsTrigger value="campaigns" title="Campaigns" aria-label="Campaigns" className="gap-1 text-xs md:text-sm"><Megaphone className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Campaigns</span> ({patientCampaigns.length})</TabsTrigger>
             <TabsTrigger value="ai-repo" title="AI Repository" aria-label="AI Repository" className="gap-1 text-xs md:text-sm"><Sparkles className="h-3.5 w-3.5" /> <span className="hidden sm:inline">AI Repository</span></TabsTrigger>
@@ -1879,6 +1881,12 @@ const PatientDetail = () => {
         <TabsContent value="feedback">
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-4">
             <PatientFeedbackList patientId={id!} />
+          </motion.div>
+        </TabsContent>
+
+        <TabsContent value="testimonials">
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-4">
+            <PatientTestimonialTab patientId={id!} />
           </motion.div>
         </TabsContent>
 

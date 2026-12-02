@@ -2495,6 +2495,8 @@ export type Database = {
         Row: {
           nps_at_or_below: number
           rating_at_or_below: number
+          recommend_min_rating: number
+          recommend_min_responses: number
           singleton: boolean
           updated_at: string
           updated_by: string | null
@@ -2503,6 +2505,8 @@ export type Database = {
         Insert: {
           nps_at_or_below?: number
           rating_at_or_below?: number
+          recommend_min_rating?: number
+          recommend_min_responses?: number
           singleton?: boolean
           updated_at?: string
           updated_by?: string | null
@@ -2510,6 +2514,8 @@ export type Database = {
         Update: {
           nps_at_or_below?: number
           rating_at_or_below?: number
+          recommend_min_rating?: number
+          recommend_min_responses?: number
           singleton?: boolean
           updated_at?: string
           updated_by?: string | null
@@ -4918,6 +4924,67 @@ export type Database = {
           sf_clinical_synced_at?: string | null
         }
         Relationships: []
+      }
+      patient_testimonials: {
+        Row: {
+          created_at: string
+          id: string
+          is_published: boolean
+          patient_id: string
+          photo_url: string | null
+          recorded_by: string | null
+          recorded_by_name: string | null
+          service_id: string | null
+          sort_order: number
+          statement: string
+          updated_at: string
+          video_url: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          is_published?: boolean
+          patient_id: string
+          photo_url?: string | null
+          recorded_by?: string | null
+          recorded_by_name?: string | null
+          service_id?: string | null
+          sort_order?: number
+          statement: string
+          updated_at?: string
+          video_url?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_published?: boolean
+          patient_id?: string
+          photo_url?: string | null
+          recorded_by?: string | null
+          recorded_by_name?: string | null
+          service_id?: string | null
+          sort_order?: number
+          statement?: string
+          updated_at?: string
+          video_url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "patient_testimonials_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "patients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "patient_testimonials_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: false
+            referencedRelation: "services"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       patients: {
         Row: {

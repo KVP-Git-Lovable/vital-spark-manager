@@ -11,6 +11,8 @@ import {
   type FeedbackThresholds,
 } from "@/lib/feedbackThresholds";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { NumberField } from "@/components/shared/NumberField";
 import { SettingRow } from "@/components/attendance/SettingRow";
@@ -128,6 +130,7 @@ export default function FeedbackSettings() {
           <TabsTrigger value="questions">Questions</TabsTrigger>
           <TabsTrigger value="rules">When a case opens</TabsTrigger>
           <TabsTrigger value="causes">Case causes</TabsTrigger>
+          <TabsTrigger value="recommendation">Patient Recommendation</TabsTrigger>
         </TabsList>
 
         <TabsContent value="questions" className="pt-4">
@@ -213,7 +216,130 @@ export default function FeedbackSettings() {
         <TabsContent value="causes" className="pt-4">
           <RcaCausesEditor canEdit={!!isAdmin} />
         </TabsContent>
+
+        <TabsContent value="recommendation" className="pt-4">
+          <RecommendationThresholds canEdit={!!isAdmin} />
+        </TabsContent>
       </Tabs>
     </div>
+  );
+}
+
+/**
+ * What the Patient Recommendation panel may show.
+ *
+ * Separate from the low-score rule above because it answers the opposite
+ * question - that one decides which visits a doctor must look at, this one
+ * decides which averages are solid enough to quote at a prospective patient.
+ *
+ * Why it exists at all: only a fifth of the clinic's feedback can be tied to a
+ * service, which leaves 56 services with any rating and 13 with ten or more.
+ * An average over two responses is noise, and noise printed in a large
+ * typeface beside the words "average feedback" is how a clinic ends up quoting
+ * a number it cannot stand behind.
+ */
+function RecommendationThresholds({ canEdit }: { canEdit: boolean }) {
+  const qc = useQueryClient();
+  const [minResponses, setMinResponses] = useState<number | null>(null);
+  const [minRating, setMinRating] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const { data: row } = useQuery({
+    queryKey: ["feedback-settings", "recommendation-admin"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("feedback_settings")
+        .select("recommend_min_responses,recommend_min_rating")
+        .limit(1).maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+  });
+
+  const savedResponses = row?.recommend_min_responses ?? 5;
+  const savedRating = Number(row?.recommend_min_rating ?? 0);
+  const responses = minResponses ?? savedResponses;
+  const rating = minRating ?? savedRating;
+  const dirty = responses !== savedResponses || rating !== savedRating;
+
+  const complaint =
+    responses < 1 ? "At least one response is needed before anything can be averaged."
+    : responses > 500 ? "That is more responses than any service has."
+    : rating < 0 || rating > 5 ? "A rating is between 0 and 5."
+    : null;
+
+  const save = async () => {
+    if (complaint) { toast.error(complaint); return; }
+    setSaving(true);
+    try {
+      const { data, error } = await supabase
+        .from("feedback_settings")
+        .update({
+          recommend_min_responses: responses,
+          recommend_min_rating: rating,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("singleton", true)
+        .select("singleton");
+      if (error) throw error;
+      // A row-level refusal on UPDATE matches no rows rather than erroring, so
+      // without this a non-admin is told "Saved" and nothing happened.
+      if (!data?.length) throw new Error("Nothing was saved. Changing this needs an Admin role.");
+      await qc.invalidateQueries({ queryKey: ["feedback-settings"] });
+      toast.success("Recommendation rule saved");
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">When a service may show its average feedback</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="min-responses">Fewest ratings before an average is shown</Label>
+            <Input id="min-responses" type="number" min={1} max={500} value={responses} disabled={!canEdit}
+              onChange={(e) => setMinResponses(Number(e.target.value))} />
+            <p className="text-[11px] text-muted-foreground">
+              Below this the panel says how many ratings there are instead of averaging them.
+            </p>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="min-rating">Only show it at or above</Label>
+            <Input id="min-rating" type="number" min={0} max={5} step={0.1} value={rating} disabled={!canEdit}
+              onChange={(e) => setMinRating(Number(e.target.value))} />
+            <p className="text-[11px] text-muted-foreground">
+              0 shows every average that clears the count. The clinic average today is 4.8.
+            </p>
+          </div>
+        </div>
+
+        {complaint && (
+          <p className="flex items-start gap-2 text-sm text-warning">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{complaint}
+          </p>
+        )}
+        {!canEdit && (
+          <p className="flex items-start gap-2 text-sm text-warning">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            Only an admin can change this. You can see the rule in force.
+          </p>
+        )}
+
+        <div className="flex flex-wrap items-center gap-3 border-t pt-4">
+          <Button onClick={save} disabled={!dirty || !!complaint || saving || !canEdit}>
+            <Save className="mr-2 h-4 w-4" />{saving ? "Saving…" : "Save"}
+          </Button>
+          {dirty && (
+            <Button variant="ghost" onClick={() => { setMinResponses(null); setMinRating(null); }}>Undo</Button>
+          )}
+        </div>
+      </CardContent>
+    </Card>
   );
 }

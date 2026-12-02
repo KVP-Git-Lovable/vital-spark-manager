@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ServicePatientsTab, ServiceReportsTab } from "./ServiceUsagePanel";
+import { ServiceRecommendationTab } from "./ServiceRecommendationTab";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -296,6 +297,7 @@ export function ServiceDetailSheet({ serviceId, onClose }: ServiceDetailSheetPro
               <TabsTrigger value="details">Details</TabsTrigger>
               <TabsTrigger value="patients">Patients</TabsTrigger>
               <TabsTrigger value="reports">Reports</TabsTrigger>
+            <TabsTrigger value="recommendation">Patient Recommendation</TabsTrigger>
             </TabsList>
             <TabsContent value="details" className="space-y-4 pt-4">
             <div className="flex flex-wrap gap-2 border-b pb-4">
@@ -474,7 +476,11 @@ export function ServiceDetailSheet({ serviceId, onClose }: ServiceDetailSheetPro
               <ServicePatientsTab serviceId={service.id} serviceName={service.name} />
             </TabsContent>
 
-            <TabsContent value="reports">
+            <TabsContent value="recommendation">
+            <ServiceRecommendationTab serviceId={service.id} serviceName={service.name} />
+          </TabsContent>
+
+          <TabsContent value="reports">
               <ServiceReportsTab serviceId={service.id} serviceName={service.name} />
             </TabsContent>
           </Tabs>

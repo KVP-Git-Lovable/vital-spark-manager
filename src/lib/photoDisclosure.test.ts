@@ -60,6 +60,13 @@ describe("which address is rendered", () => {
     expect(disclosedPhotoUrl("face", ORIGINAL, "   ")).toBeNull();
   });
 
+  it("shows a face once its mask has been burned", () => {
+    // The whole reason the masking exists: this is what turns a withheld face
+    // into a shown one, and nothing else does.
+    expect(disclosedPhotoUrl("face", ORIGINAL, MASKED)).toBe(MASKED);
+    expect(disclosedPhotoUrl("face", null, MASKED)).toBe(MASKED);
+  });
+
   it("gives nothing for a withheld area even when a mask exists", () => {
     // Masking an abdomen does not make it something to show a visitor.
     expect(disclosedPhotoUrl("abdomen", ORIGINAL, MASKED)).toBeNull();

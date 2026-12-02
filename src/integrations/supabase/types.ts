@@ -4675,6 +4675,45 @@ export type Database = {
           },
         ]
       }
+      patient_photo_masks: {
+        Row: {
+          confidence: number | null
+          created_at: string
+          masked_url: string | null
+          model: string | null
+          outcome: string
+          photo_id: string
+          reason: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          confidence?: number | null
+          created_at?: string
+          masked_url?: string | null
+          model?: string | null
+          outcome: string
+          photo_id: string
+          reason?: string | null
+        }
+        Update: {
+          confidence?: number | null
+          created_at?: string
+          masked_url?: string | null
+          model?: string | null
+          outcome?: string
+          photo_id?: string
+          reason?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "patient_photo_masks_photo_id_fkey"
+            columns: ["photo_id"]
+            isOneToOne: true
+            referencedRelation: "patient_photos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       patient_photos: {
         Row: {
           appointment_id: string | null

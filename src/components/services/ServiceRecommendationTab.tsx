@@ -16,7 +16,8 @@ import {
   publishedTestimonials, statementPreview, TESTIMONIAL_PREVIEW, type Testimonial,
 } from "@/lib/testimonials";
 import { maskedName } from "@/lib/maskedName";
-import { disclosedPhotoUrl } from "@/lib/photoDisclosure";
+import { disclosedPhotoUrl, photoDisclosure } from "@/lib/photoDisclosure";
+import { useFaceMasks } from "@/hooks/useFaceMasks";
 
 /**
  * What a service can show a prospective patient.
@@ -106,8 +107,9 @@ function PatientMark({ patient, photoUrl, tint, blur, label }: {
   );
 }
 
-function PatientCard({ patient, photoUrl, rank, patientFacing }: {
-  patient: TopPatient; photoUrl: string | null; rank: number; patientFacing: boolean;
+function PatientCard({ patient, photoUrl, maskedUrl, rank, patientFacing }: {
+  patient: TopPatient; photoUrl: string | null; maskedUrl: string | null;
+  rank: number; patientFacing: boolean;
 }) {
   const reduced = useReducedMotion();
   const rise = reduced ? {} : { initial: { opacity: 0, y: 10 }, animate: { opacity: 1, y: 0 } };
@@ -119,7 +121,7 @@ function PatientCard({ patient, photoUrl, rank, patientFacing }: {
   // exists this resolves to null and the card shows initials - it fails closed
   // rather than falling back to the original.
   const shown = patientFacing
-    ? disclosedPhotoUrl(patient.areaKey, photoUrl, null)
+    ? disclosedPhotoUrl(patient.areaKey, photoUrl, maskedUrl)
     : photoUrl;
   const name = patientFacing ? maskedName(patient.patientName) : patient.patientName;
 
@@ -347,6 +349,24 @@ export function ServiceRecommendationTab({ serviceId, serviceName }: { serviceId
     },
   });
 
+  /**
+   * The face photographs that need a mask before anybody is shown them.
+   *
+   * Only faces: everything else is either cleared to show as it is or withheld
+   * outright, and neither needs a derivative. Drawn here, in the staff panel,
+   * because that is where a clinician looks before turning the screen round.
+   */
+  const facedPhotoIds = useMemo(
+    () => [...new Set(
+      patientSummary.topPatients
+        .filter((p) => photoDisclosure(p.areaKey) === "mask")
+        .map((p) => p.afterPhotoId)
+        .filter((id): id is string => !!id),
+    )],
+    [patientSummary.topPatients]);
+
+  const maskFor = useFaceMasks(facedPhotoIds);
+
   const photoFor = useMemo(() => {
     const map = new Map<string, string>();
     for (const p of photos) if (p.id && p.photo_url) map.set(p.id, p.photo_url);
@@ -379,7 +399,8 @@ export function ServiceRecommendationTab({ serviceId, serviceName }: { serviceId
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {view.topPatients.map((p, i) => (
                 <PatientCard key={p.patientId} patient={p} rank={i} patientFacing={patientFacing}
-                  photoUrl={p.afterPhotoId ? photoFor.get(p.afterPhotoId) ?? null : null} />
+                  photoUrl={p.afterPhotoId ? photoFor.get(p.afterPhotoId) ?? null : null}
+                  maskedUrl={p.afterPhotoId ? maskFor.get(p.afterPhotoId) ?? null : null} />
               ))}
             </div>
             <p className="text-[11px] text-muted-foreground">

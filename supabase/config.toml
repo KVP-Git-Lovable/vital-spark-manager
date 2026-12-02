@@ -115,3 +115,12 @@ verify_jwt = true
 # tonight's batch run early.
 [functions.skin-progress-run]
 verify_jwt = true
+
+# Locates the eyes and mouth in one patient photograph so the browser can draw
+# bars over them before the picture is shown to another patient. Written down
+# rather than inherited: it spends AI credits and reads a patient photograph,
+# so an absence here must never later read as "no JWT needed". The JWT is not
+# the whole gate - the function also checks the caller is active staff, because
+# the publishable anon key is a valid JWT and ships inside the app.
+[functions.photo-face-boxes]
+verify_jwt = true

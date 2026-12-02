@@ -253,7 +253,12 @@ export function ServiceRecommendationTab({ serviceId, serviceName }: { serviceId
     queryFn: async () => {
       const { data, error } = await supabase
         .from("skin_progress")
-        .select("patient_id,improvement,comparable,area_key,matched_area")
+        // before_photo_id and after_photo_id are load-bearing: bestAreaByPatient
+        // reads them, and without them every card resolves to no photograph at
+        // all. Asserted in serviceRecommendation.test.ts against this file,
+        // because unit tests hand the mapping these fields directly and a
+        // stubbed query supplies them too - so nothing else notices the select.
+        .select("patient_id,improvement,comparable,area_key,matched_area,before_photo_id,after_photo_id")
         .in("patient_id", patientIds.slice(0, 500));
       if (error) throw error;
       return data ?? [];

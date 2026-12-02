@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import {
   bestAreaByPatient, gateRating, summariseRecommendation, visitSpan, TOP_PATIENT_COUNT,
 } from "./serviceRecommendation";
@@ -322,5 +323,36 @@ describe("keeping the masked list and the named testimonials apart", () => {
       { ...SETTINGS, excludePatientIds: ["quoted"] });
     expect(out.avgImprovement).toBe(70);
     expect(out.measuredPatients).toBe(2);
+  });
+});
+
+describe("the query that feeds all of this", () => {
+  /**
+   * Read as source text, which is the only thing that would have caught the
+   * bug it exists for.
+   *
+   * bestAreaByPatient was extended to carry each figure's two photographs and
+   * its classified area, and every unit test passed - because they hand it
+   * those fields directly. The visual harness passed too, because its stub
+   * supplied them. The actual skin_progress select did not ask for them, so in
+   * the real app every card resolved to no photograph and fell back to
+   * initials. Nothing in a mocked suite can see a missing column.
+   */
+  const panel = () =>
+    readFileSync("src/components/services/ServiceRecommendationTab.tsx", "utf8")
+      .replace(/^\s*\/\/.*$/gm, "");
+
+  it("asks for the columns the mapping reads", () => {
+    const select = /\.select\("([^"]*patient_id[^"]*improvement[^"]*)"\)/.exec(panel())?.[1] ?? "";
+    for (const column of ["area_key", "matched_area", "before_photo_id", "after_photo_id"]) {
+      expect(select).toContain(column);
+    }
+  });
+
+  it("asks for the photo rows by id, not for each patient's latest", () => {
+    // The earlier version fetched every photo for every patient and took the
+    // most recent, which paired a hand's percentage with a photo of a face.
+    const src = panel();
+    expect(src).toMatch(/from\("patient_photos"\)\s*\.select\("id,photo_url"\)\.in\("id", afterPhotoIds\)/);
   });
 });

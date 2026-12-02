@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, BookOpen, Copy, Printer, Users } from "lucide-react";
+import { AlertTriangle, BookOpen, ChevronDown, Copy, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { ageInYears, matchesDemographics, targetLabel, type KnowledgeArticle } from "@/lib/knowledge";
@@ -53,34 +53,66 @@ export function ClinicalGuidelines({ patientId, serviceIds = [], serviceNames = 
       <div className="grid gap-4">
         {matches.map((a) => {
           const addCare = ids.includes(a.service_id) ? onCopyCare : undefined;
-          return <details key={a.id} className="min-w-0 rounded-lg border bg-card p-4 text-card-foreground" onToggle={(e) => { const open = e.currentTarget.open; setOpened((previous) => { const next = new Set(previous); if (open) next.add(a.id); else next.delete(a.id); return next; }); }}>
-            <summary className="cursor-pointer font-medium text-sm break-words">{a.title}{a.is_critical && <Badge variant="destructive" className="ml-2">Critical</Badge>}</summary>
+          const open = opened.has(a.id);
+          /* Re-asked per article rather than assumed from this panel's query,
+             which already filters to published and active. A future change to
+             that query must not quietly open the patient view. */
+          const hasPatientView = patientSummaryIsPublic(a);
+          const toggleClinical = () => setOpened((previous) => {
+            const next = new Set(previous);
+            if (next.has(a.id)) next.delete(a.id); else next.add(a.id);
+            return next;
+          });
+
+          return <div key={a.id} className="min-w-0 rounded-lg border bg-card p-4 text-card-foreground">
+            <div className="flex min-w-0 items-start justify-between gap-3">
+              {/* The title IS the patient view.
+                  It used to be a <summary>: one click expanded the clinical
+                  protocol, and a second, on a button inside it, finally turned
+                  the screen round. Two clicks and a wall of clinical text in
+                  between, with a patient waiting. The clinical detail is still
+                  here, behind its own control - a doctor reads that before the
+                  consult, not during it. */}
+              <button
+                type="button"
+                data-testid="patient-view-toggle"
+                className="min-w-0 flex-1 break-words text-left text-sm font-medium transition-colors hover:text-primary motion-reduce:transition-none"
+                onClick={() => (hasPatientView ? setShowing(a) : toggleClinical())}
+              >
+                {a.title}
+                {a.is_critical && <Badge variant="destructive" className="ml-2">Critical</Badge>}
+              </button>
+              <Button
+                size="sm" variant="ghost" aria-expanded={open}
+                className="h-auto shrink-0 gap-1.5 px-2 py-1 text-xs text-muted-foreground"
+                onClick={toggleClinical}
+              >
+                <ChevronDown className={`h-4 w-4 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} aria-hidden />
+                {/* The panel is narrow inside the prescription dialog, and a
+                    long article title needs the room more than this label
+                    does. Below sm the chevron speaks for itself; the
+                    accessible name stays either way. */}
+                <span className="hidden sm:inline">Clinical detail</span>
+                <span className="sr-only sm:hidden">Clinical detail</span>
+              </Button>
+            </div>
             <p className="mt-2 text-xs text-muted-foreground">{categories.find((c) => c.id === a.category_id)?.name} · {targetLabel(a)}</p>
             {a.summary && <p className="mt-2 text-sm break-words">{a.summary}</p>}
             <div className="mt-2"><EngagementMeter stats={stats.find((s) => s.article_id === a.id)} /></div>
-            {opened.has(a.id) && <div className="space-y-4 mt-3">
+            {open && <div className="space-y-4 mt-3">
               <Button asChild size="sm" variant="link" className="p-0 h-auto"><Link to={`/knowledge/${a.id}`}>Open in Knowledge Master</Link></Button>
-              {/* The patient's own words, for turning the screen round mid-consult.
-                  Only offered where there is one: every article here is already
-                  published and active, which patientSummaryIsPublic re-checks
-                  rather than assuming from this panel's query. */}
-              {patientSummaryIsPublic(a) && <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="outline" data-testid="patient-view-toggle" onClick={() => setShowing(a)}>
-                  <Users className="h-3.5 w-3.5 mr-2" />Show patient view
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => {
-                  // reserveTab FIRST, in the click itself - see src/lib/newTab.ts.
-                  const tab = reserveTab();
-                  void printPatientHandout(a, { serviceName: a.title }, tab).catch((e) => toast.error((e as Error).message));
-                }}><Printer className="h-3.5 w-3.5 mr-2" />Print handout</Button>
-              </div>}
+              {hasPatientView && <Button size="sm" variant="outline" onClick={() => {
+                // reserveTab FIRST, in the click itself - see src/lib/newTab.ts.
+                const tab = reserveTab();
+                void printPatientHandout(a, { serviceName: a.title }, tab).catch((e) => toast.error((e as Error).message));
+              }}><Printer className="h-3.5 w-3.5 mr-2" />Print handout</Button>}
               <ArticleContent article={a} />
               {a.pre_post_care && <Button size="sm" variant="outline" onClick={async () => {
                 try { if (addCare) { addCare(a.pre_post_care, a.service_id); toast.success("Care added to prescription notes. Review before saving."); } else { await navigator.clipboard.writeText(a.pre_post_care); toast.success("Care instructions copied"); } } catch { toast.error("Could not copy care instructions"); }
               }}><Copy className="h-3.5 w-3.5 mr-2" />{addCare ? "Add care to prescription notes" : "Copy care instructions"}</Button>}
               <ArticleEngagement articleId={a.id} />
             </div>}
-          </details>;
+          </div>;
         })}
       </div>
     </>}

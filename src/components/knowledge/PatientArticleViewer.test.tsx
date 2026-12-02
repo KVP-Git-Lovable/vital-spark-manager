@@ -17,6 +17,8 @@ import { PATIENT_SUMMARY_DISCLAIMER } from "@/lib/patientSummary";
 const library = vi.fn();
 const clinic = vi.fn((): { name: string; logo_url: string | null } =>
   ({ name: "The Skin Clinic", logo_url: null }));
+/** The videos the scheduled search found for this article's service. */
+const found = vi.fn((): unknown[] => []);
 
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
@@ -26,7 +28,12 @@ vi.mock("@/integrations/supabase/client", () => ({
       for (const m of ["select", "is", "eq", "order", "limit"]) chain[m] = () => chain;
       chain.maybeSingle = async () => ({ data: clinic(), error: null });
       (chain as { then: unknown }).then = (resolve: (v: unknown) => void) =>
-        resolve({ data: table === "clinic_settings" ? clinic() : library(), error: null });
+        resolve({
+          data: table === "clinic_settings" ? clinic()
+            : table === "service_videos" ? found()
+            : library(),
+          error: null,
+        });
       return chain;
     },
   },
@@ -81,6 +88,7 @@ const render_ = (props: Partial<React.ComponentProps<typeof PatientArticleViewer
 beforeEach(() => {
   vi.clearAllMocks();
   library.mockReturnValue([ARTICLE]);
+  found.mockReturnValue([]);
 });
 
 describe("what the patient sees", () => {
@@ -678,5 +686,114 @@ describe("the clinic's own mark", () => {
     clinic.mockReturnValue({ name: "The Skin Clinic Mangalore", logo_url: null });
     render_();
     expect(await screen.findByText("The Skin Clinic Mangalore")).toBeTruthy();
+  });
+});
+
+/**
+ * The videos a scheduled search found for this service.
+ *
+ * Nobody approves these before a patient sees them, which is what the clinic
+ * asked for. So what matters here is that they are told apart from the videos
+ * a doctor chose, and that they cannot conjure a tab out of nothing.
+ */
+describe("videos found for the service", () => {
+  const WITH_SERVICE = { ...ARTICLE, service_id: "svc-1" };
+  const FOUND = [
+    { id: "f1", video_id: "aaaaaaaaaaa", title: "What to expect", channel: "Mayo Clinic", rank: 0, hidden_at: null },
+    { id: "f2", video_id: "bbbbbbbbbbb", title: "Aftercare", channel: "AAD", rank: 1, hidden_at: null },
+  ];
+
+  const players = () =>
+    [...(document.querySelector("article")?.querySelectorAll("iframe") ?? [])];
+
+  it("offers a Videos tab for an article with no video of its own", async () => {
+    // The article here has only a picture and an AAD web page - nothing that
+    // plays. Before the search ran, this article had no Videos tab at all.
+    found.mockReturnValue(FOUND);
+    render_({
+      article: {
+        ...WITH_SERVICE,
+        resources: [{ id: "r1", kind: "image", title: "d.png", path: "x/y/z.png" }],
+      } as never,
+    });
+    await screen.findByRole("tab", { name: "Videos" });
+  });
+
+  it("plays what the search found", async () => {
+    found.mockReturnValue(FOUND);
+    render_({ article: WITH_SERVICE as never });
+    await waitFor(() =>
+      expect(players().some((f) => f.getAttribute("src")?.includes("aaaaaaaaaaa"))).toBe(true));
+  });
+
+  it("puts the clinic's own video above the found ones", async () => {
+    // A doctor chose the first one on purpose. It should not be buried under
+    // whatever a search turned up.
+    found.mockReturnValue(FOUND);
+    render_({ article: WITH_SERVICE as never });
+    await waitFor(() => expect(players().length).toBeGreaterThan(2));
+    const srcs = players().map((f) => f.getAttribute("src") ?? "");
+    expect(srcs[0]).toContain("dQw4w9WgXcQ");
+    expect(srcs[1]).toContain("aaaaaaaaaaa");
+  });
+
+  it("says which videos came off YouTube by itself", async () => {
+    found.mockReturnValue(FOUND);
+    render_({ article: WITH_SERVICE as never });
+    await screen.findByText("More from YouTube");
+  });
+
+  it("names the channel under a found video, so a doctor can see its source", async () => {
+    found.mockReturnValue(FOUND);
+    render_({ article: WITH_SERVICE as never });
+    await screen.findByText("What to expect · Mayo Clinic");
+  });
+
+  it("does not head them when the clinic added none of its own", async () => {
+    // With nothing to contrast against, the heading labels the only thing on
+    // the page and says nothing.
+    found.mockReturnValue(FOUND);
+    render_({
+      article: {
+        ...WITH_SERVICE,
+        resources: [{ id: "r1", kind: "image", title: "d.png", path: "x/y/z.png" }],
+      } as never,
+    });
+    await screen.findByRole("tab", { name: "Videos" });
+    expect(screen.queryByText("More from YouTube")).toBeNull();
+  });
+
+  it("offers no Videos tab when the search found nothing", async () => {
+    found.mockReturnValue([]);
+    render_({
+      article: {
+        ...WITH_SERVICE,
+        resources: [{ id: "r1", kind: "image", title: "d.png", path: "x/y/z.png" }],
+      } as never,
+    });
+    await screen.findByRole("tab", { name: "Photos" });
+    expect(screen.queryByRole("tab", { name: "Videos" })).toBeNull();
+  });
+
+  it("never plays one a doctor removed", async () => {
+    // The row is kept in the table so a later search cannot restore it, which
+    // is exactly why it has to be filtered on the way out.
+    found.mockReturnValue([{ ...FOUND[0], hidden_at: "2026-12-01T00:00:00Z" }]);
+    render_({
+      article: {
+        ...WITH_SERVICE,
+        resources: [{ id: "r1", kind: "image", title: "d.png", path: "x/y/z.png" }],
+      } as never,
+    });
+    await screen.findByRole("tab", { name: "Photos" });
+    expect(screen.queryByRole("tab", { name: "Videos" })).toBeNull();
+  });
+
+  it("asks for nothing when the article has no service", async () => {
+    // Every article has one in the database, but the viewer's type makes it
+    // optional - and a query with an undefined key would fetch every row.
+    render_({ article: ARTICLE as never });
+    await screen.findByRole("tab", { name: "Photos" });
+    expect(found).not.toHaveBeenCalled();
   });
 });

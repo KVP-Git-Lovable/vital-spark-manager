@@ -6762,6 +6762,112 @@ export type Database = {
           },
         ]
       }
+      service_video_searches: {
+        Row: {
+          found: number
+          searched_at: string
+          service_id: string
+          skipped: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          found?: number
+          searched_at?: string
+          service_id: string
+          skipped?: boolean
+        }
+        Update: {
+          found?: number
+          searched_at?: string
+          service_id?: string
+          skipped?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "service_video_searches_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: true
+            referencedRelation: "services"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      service_videos: {
+        Row: {
+          channel: string
+          duration_seconds: number | null
+          fetched_at: string
+          hidden_at: string | null
+          hidden_by: string | null
+          id: string
+          language: string
+          rank: number
+          service_id: string
+          thumbnail_url: string | null
+          title: string
+          video_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          channel: string
+          duration_seconds?: number | null
+          fetched_at?: string
+          hidden_at?: string | null
+          hidden_by?: string | null
+          id?: string
+          language?: string
+          rank?: number
+          service_id: string
+          thumbnail_url?: string | null
+          title: string
+          video_id: string
+        }
+        Update: {
+          channel?: string
+          duration_seconds?: number | null
+          fetched_at?: string
+          hidden_at?: string | null
+          hidden_by?: string | null
+          id?: string
+          language?: string
+          rank?: number
+          service_id?: string
+          thumbnail_url?: string | null
+          title?: string
+          video_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "service_videos_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: false
+            referencedRelation: "services"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      service_videos_state: {
+        Row: {
+          id: string
+          reason: string
+          status_code: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          reason: string
+          status_code: number
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          reason?: string
+          status_code?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       services: {
         Row: {
           category: string

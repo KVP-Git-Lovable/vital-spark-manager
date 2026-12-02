@@ -18,6 +18,7 @@ import {
 } from "@/lib/patientSummary";
 import { embeddableVideo, VIDEO_PROVIDER_LABEL } from "@/lib/videoEmbed";
 import { splitPatientMedia } from "@/lib/patientMedia";
+import { serviceVideoResources, FOUND_VIDEO_HEADING } from "@/lib/serviceVideos";
 import bundledLogo from "@/assets/skin-clinic-logo.png";
 import { printPatientHandout } from "@/lib/patientHandout";
 import { reserveTab } from "@/lib/newTab";
@@ -100,13 +101,46 @@ function ClinicMark() {
   );
 }
 
+/**
+ * The videos a search found for this article's service.
+ *
+ * These are not the article's resources and deliberately do not go through
+ * them: an article's resources are doctor-reviewed content, snapshotted
+ * immutably on every write, and a scheduled refresh writing there would fill
+ * the review history with edits no doctor made. They live in service_videos
+ * and arrive here instead, mapped into the same shape the player already
+ * takes so embeddableVideo stays the only thing deciding what may be framed.
+ *
+ * Staff-only at the database. A failure is silent on purpose - a patient is
+ * sitting in front of this screen, and a red box where the videos should be
+ * tells them nothing they can use.
+ */
+function useServiceVideos(serviceId: string | null | undefined) {
+  const { data } = useQuery({
+    queryKey: ["service-videos", serviceId],
+    enabled: !!serviceId,
+    staleTime: 10 * 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("service_videos")
+        .select("id,video_id,title,channel,rank,hidden_at")
+        .eq("service_id", serviceId as string)
+        .is("hidden_at", null)
+        .order("rank");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  return useMemo(() => serviceVideoResources(data), [data]);
+}
+
 /** Which slice of the article the doctor is showing. */
 type PatientTab = "all" | "overview" | "photos" | "videos";
 
 type ViewerArticle = Pick<
   KnowledgeArticle,
   "id" | "title" | "summary" | "status" | "is_active" | "patient_summary" | "patient_facts" | "resources"
-> & Partial<Pick<KnowledgeArticle, "cover_image_path">>;
+> & Partial<Pick<KnowledgeArticle, "cover_image_path" | "service_id">>;
 
 /**
  * A section that arrives as you reach it.
@@ -253,15 +287,38 @@ function EmbeddedVideo({ resource }: { resource: KnowledgeResource }) {
 }
 
 /** Pictures and video, in the order the clinician attached them. */
-/** The playable videos, headed so a patient knows to look up. */
-function Videos({ videos }: { videos: KnowledgeResource[] }) {
-  if (!videos.length) return null;
+function Player({ resource }: { resource: KnowledgeResource }) {
+  return resource.path ? <UploadedVideo resource={resource} /> : <EmbeddedVideo resource={resource} />;
+}
+
+/**
+ * The playable videos, headed so a patient knows to look up.
+ *
+ * The clinic's own videos come first and unlabelled, because a doctor put
+ * them there on purpose. The found ones follow under their own heading: a
+ * patient should be able to see which videos the clinic chose and which came
+ * off YouTube by itself, and a doctor should be able to tell at a glance
+ * which of the two they are about to play.
+ */
+function Videos({ videos, found }: { videos: KnowledgeResource[]; found: KnowledgeResource[] }) {
+  if (!videos.length && !found.length) return null;
   return (
     <div className="space-y-3">
       <h2 className="flex items-center gap-2 text-base font-semibold">
         <PlayCircle className="h-5 w-5 text-primary" aria-hidden /> Watch
       </h2>
-      {videos.map((r) => (r.path ? <UploadedVideo key={r.id} resource={r} /> : <EmbeddedVideo key={r.id} resource={r} />))}
+      {videos.map((r) => <Player key={r.id} resource={r} />)}
+
+      {found.length > 0 && (
+        <div className="space-y-3 pt-1">
+          {/* Only worth saying when the clinic also added its own; otherwise
+              it labels the only thing on the page. */}
+          {videos.length > 0 && (
+            <h3 className="text-sm font-semibold text-muted-foreground">{FOUND_VIDEO_HEADING}</h3>
+          )}
+          {found.map((r) => <Player key={r.id} resource={r} />)}
+        </div>
+      )}
     </div>
   );
 }
@@ -356,18 +413,24 @@ export function PatientArticleBody({
   // One decision about what the resources are, shared with the tab bar, so a
   // Videos tab can never open on nothing.
   const { pictures, videos, links } = splitPatientMedia(article.resources);
+  // Found for this service by the scheduled search, and counted towards the
+  // Videos tab exactly as the clinic's own are: to a patient being shown one,
+  // where it came from changes nothing about whether the tab should exist.
+  const found = useServiceVideos(article.service_id);
   const [tab, setTab] = useState<PatientTab>("all");
+
+  const anyVideo = videos.length > 0 || found.length > 0;
 
   // A tab is offered only when it has something in it. With neither pictures
   // nor videos there is nothing to filter and the bar does not appear at
   // all, which leaves an article without media exactly as it was.
-  const hasMedia = pictures.length > 0 || videos.length > 0;
+  const hasMedia = pictures.length > 0 || anyVideo;
   const showTabs = hasMedia;
   const active: PatientTab = showTabs ? tab : "all";
 
   const showWords = active === "all" || active === "overview";
   const showPictures = (active === "all" || active === "photos") && pictures.length > 0;
-  const showVideos = (active === "all" || active === "videos") && videos.length > 0;
+  const showVideos = (active === "all" || active === "videos") && anyVideo;
   // Further reading is neither a photo nor a video, so it belongs with the
   // words - and that is where the clinic's AAD pages end up.
   const showLinks = showWords && links.length > 0;
@@ -391,7 +454,7 @@ export function PatientArticleBody({
               <TabsTrigger value="all">All</TabsTrigger>
               <TabsTrigger value="overview">Overview</TabsTrigger>
               {pictures.length > 0 && <TabsTrigger value="photos">Photos</TabsTrigger>}
-              {videos.length > 0 && <TabsTrigger value="videos">Videos</TabsTrigger>}
+              {anyVideo && <TabsTrigger value="videos">Videos</TabsTrigger>}
             </TabsList>
           </Tabs>
         </div>
@@ -443,7 +506,7 @@ export function PatientArticleBody({
         {(showVideos || showPictures || showLinks) && (
           <Reveal className="lg:col-span-2">
             <MediaBlock>
-              {showVideos && <Videos videos={videos} />}
+              {showVideos && <Videos videos={videos} found={found} />}
               {showPictures && <Pictures pictures={pictures} />}
               {showLinks && <ReadMore links={links} />}
             </MediaBlock>
@@ -627,7 +690,7 @@ function OtherArticles({
     queryFn: async () => {
       const { data, error } = await supabase
         .from("knowledge_articles")
-        .select("id,title,summary,status,is_active,patient_summary,patient_facts,resources,cover_image_path,gender,age_rule,min_age,max_age")
+        .select("id,title,summary,status,is_active,patient_summary,patient_facts,resources,cover_image_path,service_id,gender,age_rule,min_age,max_age")
         .is("deleted_at", null)
         .eq("status", "published")
         .eq("is_active", true)

@@ -2,12 +2,12 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { motion, useReducedMotion } from "framer-motion";
 import { format, parseISO } from "date-fns";
-import { Quote, Sparkles, Star, TrendingUp, Users } from "lucide-react";
+import { Presentation, Quote, Sparkles, Star, TrendingUp, Users, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useServiceUsage } from "@/hooks/useServiceUsage";
 import {
   summariseRecommendation, visitSpan, type ServiceRecommendation, type TopPatient,
@@ -15,6 +15,8 @@ import {
 import {
   publishedTestimonials, statementPreview, TESTIMONIAL_PREVIEW, type Testimonial,
 } from "@/lib/testimonials";
+import { maskedName } from "@/lib/maskedName";
+import { disclosedPhotoUrl } from "@/lib/photoDisclosure";
 
 /**
  * What a service can show a prospective patient.
@@ -77,42 +79,57 @@ function Figure({
 }
 
 /** The blurred photograph, or initials when there is none. */
-function PatientMark({ patient, photoUrl, tint }: { patient: TopPatient; photoUrl: string | null; tint: string }) {
+function PatientMark({ patient, photoUrl, tint, blur, label }: {
+  patient: TopPatient; photoUrl: string | null; tint: string; blur: boolean; label: string;
+}) {
   const [failed, setFailed] = useState(false);
   if (photoUrl && !failed) {
     return (
       <span className="relative block h-14 w-14 shrink-0 overflow-hidden rounded-xl ring-1 ring-border">
-        {/* A courtesy, not anonymisation - see the note at the top of this
-            file. The scale stops the blur showing the card's background
-            through the softened edges of the photograph. */}
+        {/* Blurred on the STAFF panel only, as a courtesy over a photograph
+            staff are entitled to see anyway. On the patient-facing view there
+            is no blur, because nothing reaches that screen unless the area was
+            cleared or the mask is already burned into the pixels - see
+            photoDisclosure.ts. A CSS blur was never anonymisation. */}
         <img
           src={photoUrl} alt="" aria-hidden onError={() => setFailed(true)}
-          className="h-full w-full scale-110 object-cover blur-[6px]"
+          className={`h-full w-full object-cover ${blur ? "scale-110 blur-[6px]" : ""}`}
         />
-        <span className="absolute inset-0 bg-foreground/5" />
+        {blur && <span className="absolute inset-0 bg-foreground/5" />}
       </span>
     );
   }
   return (
     <span className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-xl font-display text-lg font-semibold ring-1 ring-border ${tint}`}>
-      {initials(patient.patientName)}
+      {initials(label || patient.patientName)}
     </span>
   );
 }
 
-function PatientCard({ patient, photoUrl, rank }: { patient: TopPatient; photoUrl: string | null; rank: number }) {
+function PatientCard({ patient, photoUrl, rank, patientFacing }: {
+  patient: TopPatient; photoUrl: string | null; rank: number; patientFacing: boolean;
+}) {
   const reduced = useReducedMotion();
   const rise = reduced ? {} : { initial: { opacity: 0, y: 10 }, animate: { opacity: 1, y: 0 } };
   const span = visitSpan(patient.firstVisit, patient.lastVisit);
   const tint = AVATAR_TINTS[rank % AVATAR_TINTS.length];
 
+  // On the patient-facing view the photograph is gated by the area the figure
+  // was measured on, and a face appears only as a burned mask. Until one
+  // exists this resolves to null and the card shows initials - it fails closed
+  // rather than falling back to the original.
+  const shown = patientFacing
+    ? disclosedPhotoUrl(patient.areaKey, photoUrl, null)
+    : photoUrl;
+  const name = patientFacing ? maskedName(patient.patientName) : patient.patientName;
+
   return (
     <motion.div {...rise} transition={{ duration: 0.3, ease: "easeOut", delay: reduced ? 0 : rank * 0.05 }}
       className="stat-card min-w-0 p-4">
       <div className="flex min-w-0 items-start gap-3">
-        <PatientMark patient={patient} photoUrl={photoUrl} tint={tint} />
+        <PatientMark patient={patient} photoUrl={shown} tint={tint} blur={!patientFacing} label={name} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold">{patient.patientName}</p>
+          <p className="truncate text-sm font-semibold">{name}</p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
             {patient.visits} visit{patient.visits === 1 ? "" : "s"}
             {span ? ` · ${span}` : ""}
@@ -205,6 +222,7 @@ function RatingFigure({ summary, delay }: { summary: ServiceRecommendation; dela
 export function ServiceRecommendationTab({ serviceId, serviceName }: { serviceId: string; serviceName: string }) {
   const [reading, setReading] = useState<Testimonial | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const [showcaseOpen, setShowcaseOpen] = useState(false);
 
   const { data: rows = [], isLoading } = useServiceUsage(serviceId, serviceName, true);
 
@@ -274,24 +292,56 @@ export function ServiceRecommendationTab({ serviceId, serviceName }: { serviceId
     },
   });
 
+  const thresholds = useMemo(() => ({
+    minResponses: settings?.recommend_min_responses ?? 5,
+    minRating: Number(settings?.recommend_min_rating ?? 0),
+  }), [settings]);
+
   const summary = useMemo(
+    () => summariseRecommendation(rows, progress, thresholds),
+    [rows, progress, thresholds]);
+
+  const testimonials = useMemo(() => publishedTestimonials(testimonialRows), [testimonialRows]);
+  const shown = showAll ? testimonials : testimonials.slice(0, TESTIMONIAL_PREVIEW);
+
+  /**
+   * The patient-facing list, which leaves out anyone whose testimonial is on
+   * the same screen. Their full name sits beside their own words - the one
+   * thing they agreed to - and a masked card for the same person above it
+   * hands the reader the key: "Ha****, left cheek, 92%" over "Harshitha
+   * Shetty" is not anonymised at all.
+   */
+  const patientSummary = useMemo(
     () => summariseRecommendation(rows, progress, {
-      minResponses: settings?.recommend_min_responses ?? 5,
-      minRating: Number(settings?.recommend_min_rating ?? 0),
+      ...thresholds,
+      excludePatientIds: testimonials.map((t) => t.patientId).filter((id): id is string => !!id),
     }),
-    [rows, progress, settings]);
+    [rows, progress, thresholds, testimonials]);
 
-  const topIds = summary.topPatients.map((p) => p.patientId);
+  /**
+   * The photographs the figures were actually measured FROM.
+   *
+   * This used to fetch each patient's most recent photo of anything, which is
+   * how a card showing 85% for "palmar right hand" ended up beside a
+   * photograph of a face. Every comparable figure carries its own
+   * after_photo_id - all 5,905 of them - so the right picture is simply a
+   * lookup, and it is also the one the percentage is about.
+   */
+  const afterPhotoIds = useMemo(
+    () => [...new Set(
+      [...summary.topPatients, ...patientSummary.topPatients]
+        .map((p) => p.afterPhotoId)
+        .filter((id): id is string => !!id),
+    )],
+    [summary.topPatients, patientSummary.topPatients]);
 
-  // One recent photograph each, for the five on screen only.
   const { data: photos = [] } = useQuery({
-    queryKey: ["service-recommendation-photos", serviceId, topIds.join(",")],
-    enabled: topIds.length > 0,
+    queryKey: ["service-recommendation-photos", afterPhotoIds.join(",")],
+    enabled: afterPhotoIds.length > 0,
     staleTime: 5 * 60 * 1000,
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("patient_photos").select("patient_id,photo_url,taken_at")
-        .in("patient_id", topIds).order("taken_at", { ascending: false });
+        .from("patient_photos").select("id,photo_url").in("id", afterPhotoIds);
       if (error) throw error;
       return data ?? [];
     },
@@ -299,43 +349,43 @@ export function ServiceRecommendationTab({ serviceId, serviceName }: { serviceId
 
   const photoFor = useMemo(() => {
     const map = new Map<string, string>();
-    for (const p of photos) {
-      if (p.patient_id && p.photo_url && !map.has(p.patient_id)) map.set(p.patient_id, p.photo_url);
-    }
+    for (const p of photos) if (p.id && p.photo_url) map.set(p.id, p.photo_url);
     return map;
   }, [photos]);
 
-  const testimonials = useMemo(() => publishedTestimonials(testimonialRows), [testimonialRows]);
-  const shown = showAll ? testimonials : testimonials.slice(0, TESTIMONIAL_PREVIEW);
-
   if (isLoading) return <p className="py-6 text-sm text-muted-foreground">Looking up this service's patients…</p>;
 
-  return (
-    <div className="min-w-0 space-y-6 pt-4">
+  const content = (patientFacing: boolean) => {
+    const view = patientFacing ? patientSummary : summary;
+    return (
+    <div className="min-w-0 space-y-6">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <Figure icon={Users} label="Patients treated" value={summary.patients.toLocaleString("en-IN")} delay={0}
-          caption={`across ${summary.visits.toLocaleString("en-IN")} visit${summary.visits === 1 ? "" : "s"}`} />
+        <Figure icon={Users} label="Patients treated" value={view.patients.toLocaleString("en-IN")} delay={0}
+          caption={`across ${view.visits.toLocaleString("en-IN")} visit${view.visits === 1 ? "" : "s"}`} />
         <Figure icon={TrendingUp} tint="bg-success/10 text-success" label="Average improvement" delay={0.05}
-          value={summary.avgImprovement === null ? "—" : `${Math.round(summary.avgImprovement)}%`}
-          caption={summary.measuredPatients
+          value={view.avgImprovement === null ? "—" : `${Math.round(view.avgImprovement)}%`}
+          caption={view.measuredPatients
             /* Who the figure covers, never what caused it. */
-            ? `patients who have had this · measured for ${summary.measuredPatients} of ${summary.patients}`
+            ? `patients who have had this · measured for ${view.measuredPatients} of ${view.patients}`
             : "No patient of this service has a skin measurement yet"} />
-        <RatingFigure summary={summary} delay={0.1} />
+        <RatingFigure summary={view} delay={0.1} />
       </div>
 
-      <Section title="Top patients" count={summary.topPatients.length}>
-        {summary.topPatients.length === 0 ? (
+      <Section title="Top patients" count={view.topPatients.length}>
+        {view.topPatients.length === 0 ? (
           <p className="text-sm text-muted-foreground">No patient of this service can be identified yet.</p>
         ) : (
           <>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {summary.topPatients.map((p, i) => (
-                <PatientCard key={p.patientId} patient={p} photoUrl={photoFor.get(p.patientId) ?? null} rank={i} />
+              {view.topPatients.map((p, i) => (
+                <PatientCard key={p.patientId} patient={p} rank={i} patientFacing={patientFacing}
+                  photoUrl={p.afterPhotoId ? photoFor.get(p.afterPhotoId) ?? null : null} />
               ))}
             </div>
             <p className="text-[11px] text-muted-foreground">
-              Ranked by measured improvement, then their own rating. Photographs are blurred on this screen only.
+              {patientFacing
+                ? "Real results from this clinic. Names are shortened and a face is never shown unmasked."
+                : "Ranked by measured improvement, then their own rating. Photographs are blurred on this screen; the patient view applies its own rules."}
             </p>
           </>
         )}
@@ -362,11 +412,33 @@ export function ServiceRecommendationTab({ serviceId, serviceName }: { serviceId
         )}
       </Section>
 
+    </div>
+    );
+  };
+
+  return (
+    <div className="min-w-0 space-y-4 pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">
+          What this service can show a patient who is deciding.
+        </p>
+        <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setShowcaseOpen(true)}>
+          <Presentation className="h-4 w-4" aria-hidden /> Show to patient
+        </Button>
+      </div>
+
+      {content(false)}
+
+      {/* Rendered ONCE, outside content(), because content() is called twice -
+          for the panel and again inside the showcase. Two DialogContents bound
+          to the same state both mount and overlap. */}
       <Dialog open={!!reading} onOpenChange={(next) => { if (!next) setReading(null); }}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base">
               <Sparkles className="h-4 w-4 text-primary" aria-hidden />
+              {/* A testimonial is the one thing a patient agreed to put their
+                  name to, so it keeps it even here. */}
               {reading?.patientName}
             </DialogTitle>
           </DialogHeader>
@@ -385,6 +457,33 @@ export function ServiceRecommendationTab({ serviceId, serviceName }: { serviceId
               <blockquote className="text-sm leading-relaxed [overflow-wrap:anywhere]">{reading.statement}</blockquote>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Full screen, no edit chrome, nothing clinical-internal: the screen is
+          turned round and a patient looks at it. Shaped after the knowledge
+          article's patient view, which the clinic already uses this way. */}
+      <Dialog open={showcaseOpen} onOpenChange={setShowcaseOpen}>
+        <DialogContent
+          className="grid h-[100dvh] max-h-none w-screen max-w-none translate-x-0 translate-y-0 grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden rounded-none border-0 p-0 left-0 top-0 [&>button]:hidden"
+          data-testid="service-patient-showcase"
+        >
+          <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-6">
+            <div className="min-w-0">
+              <DialogTitle className="truncate font-display text-base font-semibold sm:text-lg">
+                {serviceName}
+              </DialogTitle>
+              <DialogDescription className="text-xs text-muted-foreground">
+                Results from patients of this clinic
+              </DialogDescription>
+            </div>
+            <Button variant="ghost" size="sm" className="shrink-0 gap-1.5" onClick={() => setShowcaseOpen(false)}>
+              <X className="h-4 w-4" aria-hidden /> Close
+            </Button>
+          </header>
+          <div className="overflow-y-auto px-4 py-6 sm:px-8">
+            <div className="mx-auto w-full max-w-5xl">{content(true)}</div>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

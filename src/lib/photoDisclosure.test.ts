@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+import { photoDisclosure, disclosedPhotoUrl } from "./photoDisclosure";
+import { maskedName } from "./maskedName";
+
+/**
+ * What another patient may be shown.
+ *
+ * Every assertion here is a refusal, because this module is the only thing
+ * standing between a prospective patient and somebody else's clinical
+ * photograph. The one that matters most is the last: a face with no mask
+ * yields NOTHING, not the original.
+ */
+
+const ORIGINAL = "https://cdn.test/original.jpg";
+const MASKED = "https://cdn.test/masked.jpg";
+
+describe("which areas may be shown", () => {
+  it("masks a face", () => {
+    expect(photoDisclosure("face")).toBe("mask");
+  });
+
+  it("shows the body parts the clinic cleared", () => {
+    for (const area of ["hand", "arm", "leg", "foot", "scalp", "neck"]) {
+      expect(photoDisclosure(area)).toBe("show");
+    }
+  });
+
+  it("withholds the ones the clinic did not mean", () => {
+    // "Any other body part is fine" was pictured as a hand or a cheek. A
+    // stranger being shown somebody's abdomen is a different proposition.
+    for (const area of ["chest", "abdomen", "back", "underarm"]) {
+      expect(photoDisclosure(area)).toBe("withhold");
+    }
+  });
+
+  it("withholds an area nobody has classified", () => {
+    // 'other' is a real area_key in this database, and a later model may
+    // invent more. Unclassified is not cleared.
+    for (const area of ["other", "", "   ", "eyebrow", null, undefined, 7, {}]) {
+      expect(photoDisclosure(area)).toBe("withhold");
+    }
+  });
+
+  it("does not care how the area was capitalised", () => {
+    expect(photoDisclosure(" FACE ")).toBe("mask");
+    expect(photoDisclosure("Hand")).toBe("show");
+  });
+});
+
+describe("which address is rendered", () => {
+  it("gives the original for a cleared body part", () => {
+    expect(disclosedPhotoUrl("hand", ORIGINAL, null)).toBe(ORIGINAL);
+  });
+
+  it("gives ONLY the mask for a face, never the original", () => {
+    // The entire point of this function. A face resolves to the derivative or
+    // to nothing - the original is not a fallback.
+    expect(disclosedPhotoUrl("face", ORIGINAL, MASKED)).toBe(MASKED);
+    expect(disclosedPhotoUrl("face", ORIGINAL, null)).toBeNull();
+    expect(disclosedPhotoUrl("face", ORIGINAL, "   ")).toBeNull();
+  });
+
+  it("gives nothing for a withheld area even when a mask exists", () => {
+    // Masking an abdomen does not make it something to show a visitor.
+    expect(disclosedPhotoUrl("abdomen", ORIGINAL, MASKED)).toBeNull();
+    expect(disclosedPhotoUrl("other", ORIGINAL, MASKED)).toBeNull();
+  });
+
+  it("gives nothing when there is no photograph at all", () => {
+    expect(disclosedPhotoUrl("hand", null, null)).toBeNull();
+    expect(disclosedPhotoUrl("hand", "  ", null)).toBeNull();
+  });
+});
+
+describe("shortening the name", () => {
+  it("keeps two letters and fixed stars", () => {
+    expect(maskedName("Harshitha Shetty")).toBe("Ha****");
+    expect(maskedName("Advaith Narayan")).toBe("Ad****");
+  });
+
+  it("drops the surname rather than initialling it", () => {
+    // In Mangalore a surname maps to a small community - Shetty, Kamath, Pai -
+    // so "Ha**** S." would give away more than it hides.
+    expect(maskedName("Harshitha Shetty")).not.toMatch(/S/);
+  });
+
+  it("does not leak the real length", () => {
+    // A padded mask would hand a reader the name's length for free, and "Ka"
+    // plus twelve characters is a much smaller set of people than "Ka".
+    expect(maskedName("Kavitha")).toBe(maskedName("Ka"));
+    // A long FIRST name - the surname is already gone, so it has to be the
+    // first word that is long for this to prove anything.
+    expect(maskedName("Harshithaaaaaaaaaa Shetty")).toHaveLength(6);
+    expect(maskedName("Harshithaaaaaaaaaa Shetty")).toBe(maskedName("Ha"));
+  });
+
+  it("copes with a one-letter name", () => {
+    expect(maskedName("A")).toBe("A****");
+  });
+
+  it("does not let a short first name drag the surname in", () => {
+    // With only two letters kept, a long first name hides the surname by
+    // accident. A one-letter first name is the case that actually proves the
+    // surname is dropped rather than simply running out of room.
+    expect(maskedName("A Shetty")).toBe("A****");
+    expect(maskedName("K P Kamath")).toBe("K****");
+  });
+
+  it("does not cut a letter in half", () => {
+    expect(maskedName("ಕವಿತಾ")).toBe("ಕವ****");
+    expect(maskedName("अनीता शर्मा")).toBe("अन****");
+
+    // The two above do NOT prove it: Kannada and Devanagari letters are single
+    // UTF-16 units, so slicing the string gives the same answer. Only a
+    // surrogate pair tells the two apart - and names do arrive pasted from
+    // WhatsApp. Slicing this would emit half a character.
+    expect(maskedName("🌸Priya")).toBe("🌸P****");
+  });
+
+  it("gives stars rather than a crash when there is no name", () => {
+    for (const bad of ["", "   ", null, undefined, 42, {}]) {
+      expect(maskedName(bad)).toBe("****");
+    }
+  });
+});

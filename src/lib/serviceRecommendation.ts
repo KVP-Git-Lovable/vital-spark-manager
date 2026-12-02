@@ -36,6 +36,9 @@ export interface PatientProgressRow {
   comparable?: boolean | null;
   area_key?: string | null;
   matched_area?: string | null;
+  /** The two photographs this figure was actually measured from. */
+  before_photo_id?: string | null;
+  after_photo_id?: string | null;
 }
 
 /** A patient worth showing, with the little that can be said about them. */
@@ -52,6 +55,19 @@ export interface TopPatient {
   improvement: number | null;
   /** Which area that figure is about. Never a service - see the note above. */
   area: string | null;
+  /**
+   * The area as the Skin Tracker classified it ('face', 'hand', ...), which is
+   * what decides whether a photograph may be shown - see photoDisclosure.ts.
+   * Distinct from `area`, which is the model's prose for a clinician to read.
+   */
+  areaKey: string | null;
+  /**
+   * The photographs the figure was measured FROM, not the patient's latest of
+   * anything. The panel used to show whichever photo was most recent, which is
+   * how a face card ended up beside a percentage for a hand.
+   */
+  beforePhotoId: string | null;
+  afterPhotoId: string | null;
 }
 
 export type RatingWithheld = "too_few" | "below_threshold";
@@ -75,6 +91,17 @@ export interface RecommendationSettings {
   minResponses: number;
   /** Only show the average at or above this. 0 shows everything. */
   minRating: number;
+  /**
+   * Patients to leave out of the top-five list.
+   *
+   * Used for the patients who have a published testimonial on the same screen.
+   * Their name appears in full beside their own words - which is the one thing
+   * they consented to - and an anonymised card for the same person directly
+   * above it hands a reader the key: "Ha****, left cheek, 92%" sitting over
+   * "Harshitha Shetty" is not anonymised at all. So the testimonial speaks for
+   * them and the masked card is dropped.
+   */
+  excludePatientIds?: Iterable<string>;
 }
 
 /** How many patients the panel shows. */
@@ -97,8 +124,16 @@ const numberOrNull = (value: unknown): number | null => {
  * A refusal - comparable false - is not a zero. It is dropped, because the
  * model declining to compare two photographs says nothing about the patient.
  */
-export function bestAreaByPatient(rows: unknown): Map<string, { improvement: number; area: string | null }> {
-  const best = new Map<string, { improvement: number; area: string | null }>();
+export interface BestArea {
+  improvement: number;
+  area: string | null;
+  areaKey: string | null;
+  beforePhotoId: string | null;
+  afterPhotoId: string | null;
+}
+
+export function bestAreaByPatient(rows: unknown): Map<string, BestArea> {
+  const best = new Map<string, BestArea>();
   if (!Array.isArray(rows)) return best;
 
   for (const row of rows as PatientProgressRow[]) {
@@ -110,7 +145,14 @@ export function bestAreaByPatient(rows: unknown): Map<string, { improvement: num
 
     const area = row.matched_area?.trim() || row.area_key?.trim() || null;
     const current = best.get(id);
-    if (!current || improvement > current.improvement) best.set(id, { improvement, area });
+    if (!current || improvement > current.improvement) {
+      best.set(id, {
+        improvement, area,
+        areaKey: row.area_key?.trim().toLowerCase() || null,
+        beforePhotoId: row.before_photo_id ?? null,
+        afterPhotoId: row.after_photo_id ?? null,
+      });
+    }
   }
 
   return best;
@@ -185,6 +227,9 @@ export function summariseRecommendation(
       rating: mean(p.ratings),
       improvement: measured?.improvement ?? null,
       area: measured?.area ?? null,
+      areaKey: measured?.areaKey ?? null,
+      beforePhotoId: measured?.beforePhotoId ?? null,
+      afterPhotoId: measured?.afterPhotoId ?? null,
     };
   });
 
@@ -192,7 +237,10 @@ export function summariseRecommendation(
   // patient always outranks an unmeasured one. Then their own rating, then how
   // many times they came back, then the name so the order never wobbles
   // between two renders of the same data.
-  const ranked = [...candidates].sort((a, b) =>
+  const excluded = new Set(settings.excludePatientIds ?? []);
+  const ranked = [...candidates]
+    .filter((c) => !excluded.has(c.patientId))
+    .sort((a, b) =>
     (b.improvement ?? -1) - (a.improvement ?? -1)
     || (b.rating ?? -1) - (a.rating ?? -1)
     || b.visits - a.visits

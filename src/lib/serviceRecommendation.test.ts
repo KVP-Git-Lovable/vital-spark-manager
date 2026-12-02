@@ -122,7 +122,34 @@ describe("each patient's best measured area", () => {
       { patient_id: "p1", improvement: 20, area_key: "scalp", comparable: true },
       { patient_id: "p1", improvement: 65, area_key: "face", comparable: true },
     ]);
-    expect(best.get("p1")).toEqual({ improvement: 65, area: "face" });
+    expect(best.get("p1")).toMatchObject({ improvement: 65, area: "face" });
+  });
+
+  it("carries the photographs the figure was measured from", () => {
+    // The panel used to show whichever photo was most recent, which is how a
+    // face card ended up beside a percentage measured on a hand.
+    const best = bestAreaByPatient([
+      { patient_id: "p1", improvement: 40, area_key: "Face", comparable: true,
+        before_photo_id: "b1", after_photo_id: "a1" },
+    ]);
+    expect(best.get("p1")).toMatchObject({
+      beforePhotoId: "b1", afterPhotoId: "a1", areaKey: "face",
+    });
+  });
+
+  it("takes the photographs from the WINNING area, not a losing one", () => {
+    const best = bestAreaByPatient([
+      { patient_id: "p1", improvement: 20, area_key: "hand", comparable: true,
+        before_photo_id: "lose-b", after_photo_id: "lose-a" },
+      { patient_id: "p1", improvement: 80, area_key: "face", comparable: true,
+        before_photo_id: "win-b", after_photo_id: "win-a" },
+    ]);
+    expect(best.get("p1")).toMatchObject({ afterPhotoId: "win-a", areaKey: "face" });
+  });
+
+  it("reports no photograph rather than a wrong one when the figure has none", () => {
+    const best = bestAreaByPatient([{ patient_id: "p1", improvement: 40, comparable: true }]);
+    expect(best.get("p1")).toMatchObject({ beforePhotoId: null, afterPhotoId: null });
   });
 
   it("prefers the model's own words for the area", () => {
@@ -259,5 +286,41 @@ describe("how long they have been coming", () => {
     expect(visitSpan(null, "2026-01-01T00:00:00Z")).toBeNull();
     expect(visitSpan("2026-01-01T00:00:00Z", null)).toBeNull();
     expect(visitSpan("not a date", "2026-01-01T00:00:00Z")).toBeNull();
+  });
+});
+
+describe("keeping the masked list and the named testimonials apart", () => {
+  const visits = [
+    visit({ appointmentId: "a1", patientId: "quoted", patientName: "Harshitha Shetty" }),
+    visit({ appointmentId: "a2", patientId: "anon", patientName: "Kavitha Rao" }),
+  ];
+
+  it("leaves out a patient whose testimonial is on the same screen", () => {
+    // "Ha****, left cheek, 92%" sitting above "Harshitha Shetty" in her own
+    // testimonial is not anonymised - it hands the reader the key.
+    const out = summariseRecommendation(visits, [], { ...SETTINGS, excludePatientIds: ["quoted"] });
+    expect(out.topPatients.map((p) => p.patientId)).toEqual(["anon"]);
+  });
+
+  it("still counts them in the totals", () => {
+    // They did have the treatment. Only the card goes, not the patient.
+    const out = summariseRecommendation(visits, [], { ...SETTINGS, excludePatientIds: ["quoted"] });
+    expect(out.patients).toBe(2);
+    expect(out.visits).toBe(2);
+  });
+
+  it("keeps everybody when nothing is excluded", () => {
+    expect(summariseRecommendation(visits, [], SETTINGS).topPatients).toHaveLength(2);
+    expect(summariseRecommendation(visits, [], { ...SETTINGS, excludePatientIds: [] }).topPatients).toHaveLength(2);
+  });
+
+  it("still counts an excluded patient's improvement", () => {
+    // The figure covers the patients who had the service, and they did.
+    const out = summariseRecommendation(visits,
+      [{ patient_id: "quoted", improvement: 90, comparable: true },
+       { patient_id: "anon", improvement: 50, comparable: true }],
+      { ...SETTINGS, excludePatientIds: ["quoted"] });
+    expect(out.avgImprovement).toBe(70);
+    expect(out.measuredPatients).toBe(2);
   });
 });

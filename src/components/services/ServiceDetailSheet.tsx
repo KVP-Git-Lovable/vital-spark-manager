@@ -11,7 +11,6 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ServicePatientsTab, ServiceReportsTab } from "./ServiceUsagePanel";
 import { ServiceRecommendationTab } from "./ServiceRecommendationTab";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
@@ -472,16 +471,8 @@ export function ServiceDetailSheet({ serviceId, onClose }: ServiceDetailSheetPro
             <FieldHistorySection objectType="services" recordId={serviceId} className="mt-4" />
             </TabsContent>
 
-            <TabsContent value="patients">
-              <ServicePatientsTab serviceId={service.id} serviceName={service.name} />
-            </TabsContent>
-
             <TabsContent value="recommendation">
-            <ServiceRecommendationTab serviceId={service.id} serviceName={service.name} />
-          </TabsContent>
-
-          <TabsContent value="reports">
-              <ServiceReportsTab serviceId={service.id} serviceName={service.name} />
+              <ServiceRecommendationTab serviceId={service.id} serviceName={service.name} />
             </TabsContent>
           </Tabs>
         )}

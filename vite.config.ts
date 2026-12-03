@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
 import { VitePWA } from "vite-plugin-pwa";
+import { PATIENT_ARTICLE_NAVIGATION } from "./src/lib/patientArticlePath";
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
@@ -34,7 +35,18 @@ export default defineConfig(({ mode }) => ({
       includeAssets: ["favicon.png", "skin-clinic-logo.png", "apple-touch-icon.png"],
       workbox: {
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
-        navigateFallbackDenylist: [/^\/~oauth/],
+        // Navigations are answered from the precached index.html of whichever
+        // build the installed worker belongs to - vite-plugin-pwa defaults
+        // navigateFallback to "index.html", and the NavigationRoute that
+        // creates is registered before the NetworkFirst rule below, which
+        // workbox's first-match router therefore never reaches. A path named
+        // here makes that route stand down, so the request falls through to
+        // NetworkFirst and the browser fetches the CURRENT app.
+        //
+        // The patient-version page is on this list because a new tab opened on
+        // it was being served an app too old to have its route, and showed the
+        // clinic sidebar with a 404 instead of the article.
+        navigateFallbackDenylist: [/^\/~oauth/, PATIENT_ARTICLE_NAVIGATION],
         // The new worker activates on its own. Without this, a phone running an
         // old page bundle (whose old registration code never applies a waiting
         // worker) stays stuck on that build for ever - even reinstalling the
@@ -52,7 +64,15 @@ export default defineConfig(({ mode }) => ({
           {
             urlPattern: ({ request }) => request.mode === "navigate",
             handler: "NetworkFirst",
-            options: { cacheName: "skin-clinic-pages" },
+            options: {
+              cacheName: "skin-clinic-pages",
+              // Only the paths on navigateFallbackDenylist above ever reach
+              // this rule; everything else is handled by the NavigationRoute
+              // before it. precacheFallback keeps those paths working offline:
+              // no network and no cached copy of that page falls back to the
+              // precached shell, rather than the browser's offline error.
+              precacheFallback: { fallbackURL: "index.html" },
+            },
           },
           {
             urlPattern: ({ request }) =>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   patientHandoutHtml, UNPUBLISHED_HANDOUT_ERROR, printableImages, handoutImages,
-  HANDOUT_IMAGE_LIMIT, ILLUSTRATION_CAPTION,
+  HANDOUT_IMAGE_LIMIT, ILLUSTRATION_CAPTION, handoutHeading,
 } from "./patientHandout";
 
 /**
@@ -78,6 +78,90 @@ describe("what gets printed", () => {
     expect(html).not.toContain("Please do");
     expect(html).not.toContain("What happens, and when");
     expect(html).toContain("6 sessions");
+  });
+});
+
+describe("what the screen shows, the paper shows", () => {
+  /**
+   * The viewer's own header says the two "cannot drift apart". They had: the
+   * clinic's logo was an option no caller passed, and the cover picture, the
+   * videos and the further-reading links were simply absent from the sheet.
+   */
+  it("carries the clinic's mark, not just its name in capitals", () => {
+    const html = patientHandoutHtml(article(), { logo: "data:image/png;base64,AAA" });
+    expect(html).toContain('<img src="data:image/png;base64,AAA"');
+  });
+
+  it("leaves the mark out rather than printing a broken image", () => {
+    const html = patientHandoutHtml(article(), { logo: null });
+    expect(html).not.toContain("<img src=\"\"");
+    expect(html).toContain("The Skin Clinic");
+  });
+
+  it("prints the cover picture", () => {
+    const html = patientHandoutHtml(article(), { cover: "data:image/png;base64,COVER" });
+    expect(html).toContain("COVER");
+  });
+
+  it("lists the videos with their addresses, because paper cannot play one", () => {
+    const html = patientHandoutHtml(article(), {
+      videos: [{ title: "How laser hair reduction works", url: "https://www.youtube.com/watch?v=abc" }],
+    });
+    expect(html).toContain("Videos to watch");
+    expect(html).toContain("How laser hair reduction works");
+    expect(html).toContain("https://www.youtube.com/watch?v=abc");
+  });
+
+  it("lists the further reading", () => {
+    const html = patientHandoutHtml(article(), {
+      links: [{ title: "AAD on laser hair removal", url: "https://www.aad.org/x" }],
+    });
+    expect(html).toContain("Read more");
+    expect(html).toContain("https://www.aad.org/x");
+  });
+
+  it("shows neither heading when the article has none", () => {
+    const html = patientHandoutHtml(article(), { videos: [], links: [] });
+    expect(html).not.toContain("Videos to watch");
+    expect(html).not.toContain("Read more");
+  });
+
+  it("escapes a link, which is a URL a person typed into a form", () => {
+    const html = patientHandoutHtml(article(), {
+      links: [{ title: '"><script>alert(1)</script>', url: 'https://x/"><script>' }],
+    });
+    expect(html).not.toContain("<script>");
+  });
+});
+
+describe("the title belongs to the article underneath it", () => {
+  /**
+   * The bug this exists for: the viewer is opened on one article and carries
+   * the booked service's name, then the doctor browses to a different article
+   * without closing. The service name stayed pinned, so the sheet printed
+   * titled article A with article B's words on it.
+   */
+  const opened = { id: "a1", title: "Face hair reduction" };
+  const other = { id: "a2", title: "Chemical peel" };
+
+  it("uses the service name while the article is the one it was opened on", () => {
+    expect(handoutHeading(opened, opened, "Laser Toning Treatment")).toBe("Laser Toning Treatment");
+  });
+
+  it("drops it the moment the doctor browses to another article", () => {
+    expect(handoutHeading(other, opened, "Laser Toning Treatment")).toBe("Chemical peel");
+  });
+
+  it("falls back to the article's own title when no service was named", () => {
+    expect(handoutHeading(opened, opened, undefined)).toBe("Face hair reduction");
+    expect(handoutHeading(opened, opened, "   ")).toBe("Face hair reduction");
+  });
+
+  it("does not treat two articles with no id as the same one", () => {
+    // Defensive, and the reason the check is !!a && !!b && a === b rather than
+    // a === b: two undefined ids are equal to each other, which would let the
+    // pinned service name through onto an article it does not belong to.
+    expect(handoutHeading({ title: "B" }, {}, "Pinned")).toBe("B");
   });
 });
 
@@ -181,10 +265,37 @@ describe("the pictures", () => {
     it("never asks for more than the limit", async () => {
       const asked: string[] = [];
       await handoutImages(
-        Array.from({ length: 5 }, (_, i) => picture({ id: String(i), title: `P${i}` })),
+        // Deliberately more than the limit, whatever the limit currently is.
+        Array.from({ length: HANDOUT_IMAGE_LIMIT + 3 }, (_, i) => picture({ id: String(i), title: `P${i}` })),
         async (r) => { asked.push(r.title); return "data:x"; },
       );
       expect(asked).toHaveLength(HANDOUT_IMAGE_LIMIT);
+    });
+
+    it("stops at the total byte budget, keeping the article's own order", async () => {
+      // Each picture is embedded in the document, so six large diagrams make a
+      // page the browser cannot print. The first ones are the ones the doctor
+      // put first, so the cut comes off the end.
+      // 405 bytes each against a 1000-byte budget: two fit, the third would
+      // take it to 1215, so the cut comes before it rather than after.
+      const big = "data:" + "x".repeat(400);
+      const images = await handoutImages(
+        Array.from({ length: 5 }, (_, i) => picture({ id: String(i), title: `P${i}` })),
+        async () => big,
+        5,
+        1000,
+      );
+      expect(images).toHaveLength(2);
+    });
+
+    it("still returns one picture even when the first blows the budget", async () => {
+      const images = await handoutImages(
+        [picture({ id: "1", title: "huge" })],
+        async () => "data:" + "x".repeat(5000),
+        5,
+        10,
+      );
+      expect(images).toHaveLength(1);
     });
   });
 });

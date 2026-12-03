@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, BookOpen, ChevronDown, Copy, Printer } from "lucide-react";
+import { AlertTriangle, BookOpen, ChevronDown, Copy, ExternalLink, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { ageInYears, matchesDemographics, targetLabel, type KnowledgeArticle } from "@/lib/knowledge";
@@ -9,21 +9,31 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ArticleContent } from "./ArticleContent";
 import { ArticleEngagement, EngagementMeter } from "./ArticleEngagement";
-import { PatientArticleViewer } from "./PatientArticleViewer";
 import { patientSummaryIsPublic } from "@/lib/patientSummary";
 import { printPatientHandout } from "@/lib/patientHandout";
 import { reserveTab } from "@/lib/newTab";
 import { Link } from "react-router-dom";
 
+/**
+ * Where the patient version lives.
+ *
+ * A real page in a real tab, not a dialog over this one. The doctor can leave
+ * it open beside the consult, put it on the second screen, or reopen it from
+ * history - none of which a modal allowed.
+ *
+ * window.open with the URL in hand, NOT reserveTab: the address is known
+ * synchronously here, and newTab.ts:37-40 says plainly that a reserved tab is
+ * only for a URL that is not known until after an await - its navigate()
+ * disowns the window first and can fail silently.
+ */
+function openPatientVersion(article: { id: string; title: string }) {
+  const url = `/knowledge/${article.id}/patient?service=${encodeURIComponent(article.title)}`;
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+
 interface Props { patientId: string; serviceIds?: (string | null)[]; serviceNames?: string[]; onCopyCare?: (text: string, serviceId: string) => void; }
 export function ClinicalGuidelines({ patientId, serviceIds = [], serviceNames = [], onCopyCare }: Props) {
   const [opened, setOpened] = useState<Set<string>>(new Set());
-  /** The article currently being shown to the patient, full screen. One at a
-   *  time, because there is one screen and one patient. It used to be a set
-   *  of inline toggles; the patient summary rendered inside this panel, a few
-   *  hundred pixels tall, with the doctors' own comments about the article
-   *  directly underneath it. */
-  const [showing, setShowing] = useState<KnowledgeArticle | null>(null);
   const ids = [...new Set(serviceIds.filter((id): id is string => !!id))].sort();
   const names = [...new Set(serviceNames.filter(Boolean).map((s) => s.trim()))].sort();
   const { data: categories = [] } = useKnowledgeCategories();
@@ -77,11 +87,26 @@ export function ClinicalGuidelines({ patientId, serviceIds = [], serviceNames = 
                 type="button"
                 data-testid="patient-view-toggle"
                 className="min-w-0 flex-1 break-words text-left text-sm font-medium transition-colors hover:text-primary motion-reduce:transition-none"
-                onClick={() => (hasPatientView ? setShowing(a) : toggleClinical())}
+                onClick={() => (hasPatientView ? openPatientVersion(a) : toggleClinical())}
               >
                 {a.title}
                 {a.is_critical && <Badge variant="destructive" className="ml-2">Critical</Badge>}
               </button>
+              {/* The same destination, said out loud. The title alone works for
+                  somebody who already knows it does; a named button is what
+                  tells everybody else the patient version exists at all. */}
+              {hasPatientView && (
+                <Button
+                  size="sm" variant="outline"
+                  data-testid="show-patient-version"
+                  className="h-auto shrink-0 gap-1.5 px-2 py-1 text-xs"
+                  onClick={() => openPatientVersion(a)}
+                >
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+                  <span className="hidden sm:inline">Show patient version</span>
+                  <span className="sr-only sm:hidden">Show patient version</span>
+                </Button>
+              )}
               <Button
                 size="sm" variant="ghost" aria-expanded={open}
                 className="h-auto shrink-0 gap-1.5 px-2 py-1 text-xs text-muted-foreground"
@@ -116,16 +141,5 @@ export function ClinicalGuidelines({ patientId, serviceIds = [], serviceNames = 
         })}
       </div>
     </>}
-    {/* One viewer for the panel, not one per article: the patient is shown a
-        single thing at a time, full screen, with none of the clinical text or
-        doctor feedback that surrounds it here. */}
-    <PatientArticleViewer
-      article={showing}
-      open={!!showing}
-      onOpenChange={(next) => { if (!next) setShowing(null); }}
-      serviceName={showing?.title}
-      age={data?.age ?? null}
-      gender={data?.gender}
-    />
   </section>;
 }

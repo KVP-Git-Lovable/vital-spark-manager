@@ -7,9 +7,11 @@ import { ClinicalGuidelines } from "./ClinicalGuidelines";
  * The knowledge panel on a prescription, which is where a doctor is standing
  * when they decide to turn the monitor round.
  *
- * The behaviour under test is how many clicks that takes. It used to be two -
- * expand the article, then find "Show patient view" inside the clinical
- * protocol - with a patient sitting there waiting. The title now does it.
+ * Two things are under test. How many clicks that takes - it used to be two,
+ * expand the article and then find "Show patient view" inside the clinical
+ * protocol, with a patient sitting there waiting. And WHERE it opens: a real
+ * tab, not a dialog over this one. The dialog could not be left beside the
+ * consult, moved to the second screen, or reopened from history.
  */
 
 const CLINICAL_TEXT = "Protocol: 308nm, twice weekly";
@@ -34,12 +36,6 @@ vi.mock("@/hooks/useKnowledge", () => ({
   useKnowledgeStats: () => ({ data: [] }),
 }));
 
-// Stood in for, so a click on the title is observable without dragging the
-// whole viewer and its own queries into this test.
-vi.mock("./PatientArticleViewer", () => ({
-  PatientArticleViewer: ({ open, article }: { open: boolean; article: { title: string } | null }) =>
-    open ? <div data-testid="patient-view">Patient view: {article?.title}</div> : null,
-}));
 vi.mock("./ArticleContent", () => ({ ArticleContent: () => <div>{CLINICAL_TEXT}</div> }));
 vi.mock("./ArticleEngagement", () => ({
   ArticleEngagement: () => <div>feedback</div>,
@@ -75,16 +71,39 @@ const render_ = () =>
     </QueryClientProvider>,
   );
 
+const opened = vi.fn();
+
 beforeEach(() => {
   vi.clearAllMocks();
   articles.mockReturnValue([ARTICLE]);
+  vi.stubGlobal("open", opened);
 });
 
 describe("turning the screen round", () => {
-  it("opens the patient view from the title, in one click", async () => {
+  it("opens the patient version from the title, in one click", async () => {
     render_();
     fireEvent.click(await screen.findByTestId("patient-view-toggle"));
-    expect(await screen.findByTestId("patient-view")).toHaveTextContent("EXCIMER");
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(opened.mock.calls[0][0]).toBe(
+      "/knowledge/a1/patient?service=EXCIMER%20-%20All%20ages%20-%20All%20genders",
+    );
+  });
+
+  it("opens it in a tab of its own, not over this screen", async () => {
+    // The whole point of the change: a dialog could not be left open beside
+    // the consult or moved to the second monitor.
+    render_();
+    fireEvent.click(await screen.findByTestId("patient-view-toggle"));
+    expect(opened.mock.calls[0][1]).toBe("_blank");
+    expect(opened.mock.calls[0][2]).toContain("noopener");
+  });
+
+  it("offers a named button for it as well as the title", async () => {
+    // The title alone works for somebody who already knows it does. The
+    // button is what tells everybody else the patient version exists.
+    render_();
+    fireEvent.click(await screen.findByTestId("show-patient-version"));
+    expect(opened.mock.calls[0][0]).toContain("/knowledge/a1/patient");
   });
 
   it("does not make the doctor read the protocol on the way there", async () => {
@@ -92,7 +111,6 @@ describe("turning the screen round", () => {
     // inside it. The patient is in the room; this has to be direct.
     render_();
     fireEvent.click(await screen.findByTestId("patient-view-toggle"));
-    await screen.findByTestId("patient-view");
     expect(screen.queryByText(CLINICAL_TEXT)).toBeNull();
   });
 
@@ -109,8 +127,8 @@ describe("the clinical detail, still reachable", () => {
     render_();
     fireEvent.click(await screen.findByRole("button", { name: /Clinical detail/ }));
     expect(await screen.findByText(CLINICAL_TEXT)).toBeInTheDocument();
-    // ...and that is not the patient view.
-    expect(screen.queryByTestId("patient-view")).toBeNull();
+    // ...and that is not the patient version.
+    expect(opened).not.toHaveBeenCalled();
   });
 
   it("closes again", async () => {
@@ -139,7 +157,14 @@ describe("an article with nothing written for the patient", () => {
     render_();
     fireEvent.click(await screen.findByTestId("patient-view-toggle"));
     expect(await screen.findByText(CLINICAL_TEXT)).toBeInTheDocument();
-    expect(screen.queryByTestId("patient-view")).toBeNull();
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  it("does not offer the patient-version button at all", async () => {
+    articles.mockReturnValue([{ ...ARTICLE, patient_summary: "", patient_facts: {} }]);
+    render_();
+    await screen.findByTestId("patient-view-toggle");
+    expect(screen.queryByTestId("show-patient-version")).toBeNull();
   });
 
   it("offers no handout either", async () => {

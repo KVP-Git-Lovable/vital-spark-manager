@@ -105,6 +105,7 @@ const KnowledgeArticles = lazyWithReload(() => import("./pages/KnowledgeArticles
 const FeedbackRca = lazyWithReload(() => import("./pages/FeedbackRca"));
 const FeedbackRcaDetail = lazyWithReload(() => import("./pages/FeedbackRcaDetail"));
 const KnowledgeArticleDetail = lazyWithReload(() => import("./pages/KnowledgeArticleDetail"));
+const PatientArticlePage = lazyWithReload(() => import("./pages/PatientArticlePage"));
 const Attendance = lazyWithReload(() => import("./pages/Attendance"));
 const AttendanceAdmin = lazyWithReload(() => import("./pages/admin/AttendanceAdmin"));
 const CurrencyBilling = lazyWithReload(() => import("./pages/admin/CurrencyBilling"));
@@ -277,6 +278,14 @@ const App = () => (
               <Route path="checkout" element={<ShopCheckout />} />
               <Route path="orders" element={<ShopOrders />} />
             </Route>
+
+            {/* The patient version of a knowledge article, outside the clinic
+                layout: the doctor turns the screen round, and a sidebar full of
+                Billing and Expenses is not what should face a patient. Still
+                ProtectedRoute - this reads clinic data, which is staff-only at
+                the database, and ProtectedRoute shows AppLoadingScreen rather
+                than a white page while sign-in resolves. */}
+            <Route path="/knowledge/:id/patient" element={<ProtectedRoute moduleKey="services"><PatientArticlePage /></ProtectedRoute>} />
 
             {/* Patient Portal — outside clinic layout */}
             <Route path="/portal" element={<PortalLanding />} />

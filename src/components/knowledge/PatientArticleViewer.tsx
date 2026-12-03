@@ -20,7 +20,7 @@ import { embeddableVideo, VIDEO_PROVIDER_LABEL } from "@/lib/videoEmbed";
 import { splitPatientMedia } from "@/lib/patientMedia";
 import { serviceVideoResources, FOUND_VIDEO_HEADING } from "@/lib/serviceVideos";
 import bundledLogo from "@/assets/skin-clinic-logo.png";
-import { printPatientHandout } from "@/lib/patientHandout";
+import { handoutHeading, printPatientHandout } from "@/lib/patientHandout";
 import { reserveTab } from "@/lib/newTab";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -67,7 +67,7 @@ const CARD_ICONS: Record<FactCardKey, typeof Clock> = {
  * Shares react-query's ["clinic-settings"] key with the Settings page rather
  * than opening a second query for the same row.
  */
-function ClinicMark() {
+export function ClinicMark() {
   const { data } = useQuery({
     queryKey: ["clinic-settings"],
     staleTime: 10 * 60 * 1000,
@@ -798,8 +798,14 @@ export function PatientArticleViewer({
   const print = () => {
     if (!current) return;
     const tab = reserveTab();
-    void printPatientHandout(current as KnowledgeArticle, { serviceName: serviceName || current.title }, tab)
-      .catch((e) => toast.error(e instanceof Error ? e.message : "The handout could not be prepared"));
+    // handoutHeading, not `serviceName || current.title`: the service name
+    // belongs to the article this viewer was opened on, and the doctor may have
+    // browsed past it. See src/lib/patientHandout.ts.
+    void printPatientHandout(
+      current as KnowledgeArticle,
+      { serviceName: handoutHeading(current, article, serviceName) },
+      tab,
+    ).catch((e) => toast.error(e instanceof Error ? e.message : "The handout could not be prepared"));
   };
 
   const close = (next: boolean) => {

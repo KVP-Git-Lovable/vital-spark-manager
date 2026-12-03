@@ -5,6 +5,9 @@ import {
   factCards, patientFacts, patientSummaryIsPublic, PATIENT_SUMMARY_DISCLAIMER,
 } from "@/lib/patientSummary";
 import { CLINIC_ADDRESS_LINES, CLINIC_PHONES } from "@/lib/clinicContact";
+import { splitPatientMedia } from "@/lib/patientMedia";
+import { serviceVideoResources } from "@/lib/serviceVideos";
+import bundledLogo from "@/assets/skin-clinic-logo.png";
 
 /**
  * The patient summary, on paper.
@@ -46,6 +49,32 @@ export const UNPUBLISHED_HANDOUT_ERROR =
   "This article is not published yet, so it cannot be printed for a patient.";
 
 /**
+ * Whose name goes at the top of the sheet.
+ *
+ * The viewer is opened on one article and carries the booked service's name
+ * alongside it, because "Laser Toning Treatment" is what the patient recognises
+ * and the article may be filed under something drier. But the viewer also lets
+ * the doctor browse to a DIFFERENT article without closing - and the service
+ * name stayed pinned to the one it was opened on. The handout then printed
+ * titled article A with article B underneath it, which is worse than a dull
+ * title: it is the wrong document.
+ *
+ * So the service name applies only while the article on screen is still the
+ * article the viewer was opened on. Once the doctor has moved, the article
+ * speaks for itself.
+ */
+export function handoutHeading(
+  current: { id?: string | null; title?: string | null } | null | undefined,
+  openedOn: { id?: string | null } | null | undefined,
+  serviceName?: string,
+): string {
+  const title = String(current?.title ?? "").trim();
+  if (!serviceName?.trim()) return title;
+  const same = !!current?.id && !!openedOn?.id && current.id === openedOn.id;
+  return same ? serviceName : title;
+}
+
+/**
  * How many pictures a handout carries, and how big one may be.
  *
  * Two, because this is a page a patient reads standing at a reception desk, not
@@ -64,8 +93,25 @@ export const UNPUBLISHED_HANDOUT_ERROR =
 export const ILLUSTRATION_CAPTION =
   "Drawing used to explain the treatment — not a photograph of a patient, and not a picture of your own result.";
 
-export const HANDOUT_IMAGE_LIMIT = 2;
+/**
+ * Six, not two.
+ *
+ * Two was chosen for "a page a patient reads standing at a reception desk",
+ * but the screen shows every picture an article has and the paper showed the
+ * first two, so a patient who looked at the monitor and then at the sheet was
+ * handed a different document. The total byte budget below is what actually
+ * protects the print, and it does that whatever the count is.
+ */
+export const HANDOUT_IMAGE_LIMIT = 6;
 export const HANDOUT_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
+/**
+ * And a ceiling across all of them together.
+ *
+ * Each picture is embedded as base64 in the document itself, which is roughly
+ * a third bigger than the file. Six four-megabyte diagrams would be a 32 MB
+ * page, and a browser asked to print that either takes minutes or gives up.
+ */
+export const HANDOUT_TOTAL_IMAGE_BYTES = 10 * 1024 * 1024;
 
 /** The pictures worth printing, in the order the article lists them. */
 export function printableImages(resources: unknown, limit = HANDOUT_IMAGE_LIMIT): KnowledgeResource[] {
@@ -87,6 +133,7 @@ export async function handoutImages(
   resources: unknown,
   resolve: (resource: KnowledgeResource) => Promise<string | null>,
   limit = HANDOUT_IMAGE_LIMIT,
+  budget = HANDOUT_TOTAL_IMAGE_BYTES,
 ): Promise<string[]> {
   const chosen = printableImages(resources, limit);
   const settled = await Promise.all(
@@ -94,7 +141,17 @@ export async function handoutImages(
       try { return await resolve(resource); } catch { return null; }
     }),
   );
-  return settled.filter((src): src is string => !!src);
+  // Kept in the article's own order and cut off at the budget, rather than
+  // dropped at random: the first pictures are the ones the doctor put first.
+  const kept: string[] = [];
+  let spent = 0;
+  for (const src of settled) {
+    if (!src) continue;
+    spent += src.length;
+    if (spent > budget && kept.length) break;
+    kept.push(src);
+  }
+  return kept;
 }
 
 /**
@@ -135,9 +192,27 @@ export async function signedImageSource(resource: KnowledgeResource): Promise<st
  * the escaping and the published-only rule are the two things here worth
  * proving, and neither needs a window.
  */
+export interface HandoutLink {
+  /** What to call it. A bare URL on paper is unreadable and unmemorable. */
+  title: string;
+  url: string;
+}
+
 export function patientHandoutHtml(
   article: Pick<KnowledgeArticle, "title" | "status" | "is_active" | "patient_summary" | "patient_facts">,
-  opts: { serviceName?: string; clinicName?: string; images?: string[] } = {},
+  opts: {
+    serviceName?: string;
+    clinicName?: string;
+    images?: string[];
+    /** The clinic's mark, already fetched as a data URI. See printPatientHandout. */
+    logo?: string | null;
+    /** The article's cover picture, same treatment as the diagrams. */
+    cover?: string | null;
+    /** Videos the patient can look up later; paper cannot play one. */
+    videos?: HandoutLink[];
+    /** "Read more" — the article's further-reading links. */
+    links?: HandoutLink[];
+  } = {},
 ): string {
   // The same gate as the screen, repeated here rather than trusted from the
   // caller: this function's output is the thing that ends up in a patient's
@@ -157,6 +232,20 @@ export function patientHandoutHtml(
           .join("")}</ul></section>`
       : "";
 
+  /**
+   * A list of places to look something up.
+   *
+   * The URL is printed in full under the name. A patient holding paper cannot
+   * click, and "watch our video on YouTube" with no address is a dead end -
+   * so the address is the point, even though it is ugly.
+   */
+  const refs = (items: HandoutLink[] | undefined, title: string) =>
+    items?.length
+      ? `<section class="list refs"><h2>${esc(title)}</h2><ul>${items
+          .map((i) => `<li><span class="ref-title">${esc(i.title)}</span><br><span class="ref-url">${esc(i.url)}</span></li>`)
+          .join("")}</ul></section>`
+      : "";
+
   return `<!doctype html><html><head><meta charset="utf-8">
 <title>${esc(heading)}</title>
 <style>
@@ -164,7 +253,18 @@ export function patientHandoutHtml(
   * { box-sizing: border-box; }
   body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1a1a1a; margin: 0; line-height: 1.5; font-size: 12pt; }
   header { border-bottom: 2px solid #1a1a1a; padding-bottom: 8px; margin-bottom: 16px; }
+  /* The mark and the name on one line, the way the screen shows them. The
+     logo is a wordmark, so it needs real height to be legible at all. */
+  .mast { display: flex; align-items: center; gap: 9px; }
+  /* 17mm, not 13: the mark is a wordmark with the clinic's name set inside
+     it, and at a badge size it prints as a smudge. The clinic has already
+     asked once for it to be bigger on screen; paper is no different. */
+  .mast img { height: 17mm; width: auto; max-width: 56mm; object-fit: contain; }
   .clinic { font-size: 10pt; letter-spacing: .06em; text-transform: uppercase; }
+  /* The cover picture, as the screen's hero band. Capped hard: it is
+     decoration, and the words under it are the reason the sheet exists. */
+  .cover { margin: 0 0 14px; break-inside: avoid; }
+  .cover img { width: 100%; max-height: 52mm; object-fit: cover; }
   h1 { font-size: 19pt; margin: 6px 0 2px; }
   .kicker { font-size: 10pt; color: #555; }
   p { margin: 0 0 9px; }
@@ -186,6 +286,11 @@ export function patientHandoutHtml(
   .mark { font-weight: 700; }
   ul { margin: 0; padding-left: 20px; }
   li { margin-bottom: 3px; }
+  .refs .ref-title { font-weight: 600; }
+  /* Small, and allowed to break mid-word: a YouTube address is longer than
+     the column and must not push the page sideways. */
+  .refs .ref-url { font-size: 8.5pt; color: #555; word-break: break-all; }
+  .refs li { margin-bottom: 6px; }
   .timeline { margin: 12px 0; break-inside: avoid; }
   .step { display: flex; gap: 10px; padding: 5px 0; border-top: 1px solid #ddd; }
   .step .when { min-width: 110px; font-weight: 600; }
@@ -193,10 +298,14 @@ export function patientHandoutHtml(
   .note { font-style: italic; margin-bottom: 5px; }
 </style></head><body>
 <header>
-  <div class="clinic">${esc(clinic)}</div>
+  <div class="mast">
+    ${opts.logo ? `<img src="${esc(opts.logo)}" alt="">` : ""}
+    <div class="clinic">${esc(clinic)}</div>
+  </div>
   <h1>${esc(heading)}</h1>
   <div class="kicker">What this treatment involves</div>
 </header>
+${opts.cover ? `<section class="cover"><img src="${esc(opts.cover)}" alt=""></section>` : ""}
 ${paragraphs(article.patient_summary)}
 ${cards.length ? `<div class="cards">${cards
     .map((c) => `<div class="card"><div class="label">${esc(c.label)}</div><div class="value">${esc(c.value)}</div></div>`)
@@ -209,11 +318,94 @@ ${list(facts.donts, "✗", "Please don't")}
 ${facts.timeline?.length ? `<section class="timeline"><h2>What happens, and when</h2>${facts.timeline
     .map((s) => `<div class="step"><div class="when">${esc(s.when)}</div><div>${esc(s.what)}</div></div>`)
     .join("")}</section>` : ""}
+${refs(opts.videos, "Videos to watch")}
+${refs(opts.links, "Read more")}
 <footer>
   <p class="note">${esc(PATIENT_SUMMARY_DISCLAIMER)}</p>
   <p>${esc(clinic)} · ${CLINIC_ADDRESS_LINES.map(esc).join(", ")} · ${CLINIC_PHONES.map((p) => esc(p.label)).join(" · ")}</p>
 </footer>
 </body></html>`;
+}
+
+/**
+ * Anything on the page that is not words, fetched.
+ *
+ * Collected in one place and handed to the pure builder above, so the builder
+ * stays readable in a test without a browser and every caller of
+ * printPatientHandout gets the same sheet. That last part is the fix: the
+ * clinic's logo was an option nobody ever passed, so every handout ever
+ * printed said "The Skin Clinic" in plain text and showed no mark at all.
+ *
+ * Every piece is optional and every failure is swallowed. A patient leaving
+ * with a handout that is missing its cover picture is fine; a patient leaving
+ * with nothing because a logo would not load is not.
+ */
+export async function handoutExtras(
+  article: { resources?: unknown; cover_image_path?: string | null; service_id?: string | null },
+  images?: string[],
+): Promise<{ logo: string | null; cover: string | null; videos: HandoutLink[]; links: HandoutLink[]; images: string[] }> {
+  const media = splitPatientMedia(article.resources);
+
+  const [logo, cover, resolved, found] = await Promise.all([
+    clinicMarkDataUri(),
+    article.cover_image_path
+      ? signedImageSource({ id: "cover", kind: "image", title: "", path: article.cover_image_path } as KnowledgeResource)
+      : Promise.resolve(null),
+    images ? Promise.resolve(images) : handoutImages(article.resources, signedImageSource),
+    serviceVideoLinks(article.service_id),
+  ]);
+
+  const asLink = (r: KnowledgeResource): HandoutLink | null =>
+    r.url ? { title: String(r.title || r.url), url: r.url } : null;
+
+  return {
+    logo,
+    cover,
+    images: resolved,
+    // The clinic's own videos first, then the ones the search found, which is
+    // the order the screen puts them in.
+    videos: [...media.videos.map(asLink).filter((l): l is HandoutLink => !!l), ...found],
+    links: media.links.map(asLink).filter((l): l is HandoutLink => !!l),
+  };
+}
+
+/** The clinic's mark as bytes, so it survives the print and a later reprint. */
+async function clinicMarkDataUri(): Promise<string | null> {
+  try {
+    const { data } = await supabase.from("clinic_settings").select("logo_url").limit(1).maybeSingle();
+    const url = data?.logo_url || bundledLogo;
+    const response = await fetch(url);
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    if (blob.size > HANDOUT_IMAGE_MAX_BYTES) return null;
+    return await new Promise<string | null>((done) => {
+      const reader = new FileReader();
+      reader.onload = () => done(typeof reader.result === "string" ? reader.result : null);
+      reader.onerror = () => done(null);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** The automatically-found videos for this article's service, as plain links. */
+async function serviceVideoLinks(serviceId: string | null | undefined): Promise<HandoutLink[]> {
+  if (!serviceId) return [];
+  try {
+    const { data, error } = await supabase
+      .from("service_videos")
+      .select("id,video_id,title,channel,rank,hidden_at")
+      .eq("service_id", serviceId)
+      .is("hidden_at", null)
+      .order("rank");
+    if (error) return [];
+    return serviceVideoResources(data)
+      .map((r) => (r.url ? { title: String(r.title || r.url), url: r.url } : null))
+      .filter((l): l is HandoutLink => !!l);
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -224,7 +416,9 @@ ${facts.timeline?.length ? `<section class="timeline"><h2>What happens, and when
  * is blocked as a pop-up. See src/lib/newTab.ts.
  */
 export async function printPatientHandout(
-  article: Parameters<typeof patientHandoutHtml>[0] & { resources?: unknown },
+  article: Parameters<typeof patientHandoutHtml>[0] & {
+    resources?: unknown; cover_image_path?: string | null; service_id?: string | null;
+  },
   opts: Parameters<typeof patientHandoutHtml>[1] = {},
   tab: PendingTab = reserveTab(),
 ): Promise<void> {
@@ -233,8 +427,9 @@ export async function printPatientHandout(
   // its attachments pulled down for a patient's page.
   if (!patientSummaryIsPublic(article)) { tab.fail(UNPUBLISHED_HANDOUT_ERROR); throw new Error(UNPUBLISHED_HANDOUT_ERROR); }
   try {
-    const images = opts.images ?? await handoutImages(article.resources, signedImageSource);
-    tab.write(patientHandoutHtml(article, { ...opts, images }));
+    const extras = await handoutExtras(article, opts.images);
+    const images = extras.images;
+    tab.write(patientHandoutHtml(article, { ...extras, ...opts, images }));
     // Longer when pictures are embedded: the bytes are local, but the browser
     // still has to decode and lay them out, and printing before that prints a
     // blank frame where the diagram should be.

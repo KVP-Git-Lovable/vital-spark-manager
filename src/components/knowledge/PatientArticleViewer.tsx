@@ -679,8 +679,13 @@ function TileGroup({
   );
 }
 
-/** The library, for "what else could you show me". */
-function OtherArticles({
+/**
+ * The library, for "what else could you show me".
+ *
+ * Exported because the patient page needs the same grid: it replaced this
+ * dialog, and browsing is the one thing it lost in the move.
+ */
+export function OtherArticles({
   currentId, age, gender, onPick, onBack,
 }: {
   currentId: string;

@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, BookOpen, ChevronDown, Copy, ExternalLink, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { ageInYears, matchesDemographics, targetLabel, type KnowledgeArticle } from "@/lib/knowledge";
+import { ageInYears, matchesDemographics, patientVersionUrl, targetLabel, type KnowledgeArticle } from "@/lib/knowledge";
 import { useKnowledgeCategories, useKnowledgeStats } from "@/hooks/useKnowledge";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -12,31 +12,16 @@ import { ArticleEngagement, EngagementMeter } from "./ArticleEngagement";
 import { patientSummaryIsPublic } from "@/lib/patientSummary";
 import { printPatientHandout } from "@/lib/patientHandout";
 import { reserveTab } from "@/lib/newTab";
+import { isEmbedded } from "@/lib/embeddedPreview";
+import { PatientArticleViewer } from "./PatientArticleViewer";
 import { Link } from "react-router-dom";
-
-/**
- * Where the patient version lives.
- *
- * A real page in a real tab, not a dialog over this one. The doctor can leave
- * it open beside the consult, put it on the second screen, or reopen it from
- * history - none of which a modal allowed.
- *
- * window.open with the URL in hand, NOT reserveTab: the address is known
- * synchronously here, and newTab.ts:37-40 says plainly that a reserved tab is
- * only for a URL that is not known until after an await - its navigate()
- * disowns the window first and can fail silently.
- */
-function openPatientVersion(article: { id: string; title: string }, patientId?: string) {
-  const params = new URLSearchParams({ service: article.title });
-  // Carried so the page can offer "Send on WhatsApp". The page reads the
-  // patient through its own queries; this is only which patient is in the room.
-  if (patientId) params.set("patient", patientId);
-  window.open(`/knowledge/${article.id}/patient?${params}`, "_blank", "noopener,noreferrer");
-}
 
 interface Props { patientId: string; serviceIds?: (string | null)[]; serviceNames?: string[]; onCopyCare?: (text: string, serviceId: string) => void; }
 export function ClinicalGuidelines({ patientId, serviceIds = [], serviceNames = [], onCopyCare }: Props) {
   const [opened, setOpened] = useState<Set<string>>(new Set());
+  /** The article being shown to the patient here, rather than in a tab. Only
+   *  ever set inside the Lovable editor's preview panel - see below. */
+  const [showingHere, setShowingHere] = useState<KnowledgeArticle | null>(null);
   const ids = [...new Set(serviceIds.filter((id): id is string => !!id))].sort();
   const names = [...new Set(serviceNames.filter(Boolean).map((s) => s.trim()))].sort();
   const { data: categories = [] } = useKnowledgeCategories();
@@ -57,6 +42,32 @@ export function ClinicalGuidelines({ patientId, serviceIds = [], serviceNames = 
   }});
   const matches = data?.articles.filter((a) => categories.some((c) => c.id === a.category_id && c.is_active)) || [];
   const { data: stats = [] } = useKnowledgeStats(matches.map((a) => a.id));
+
+  /**
+   * Open the patient version - in a tab where a tab can carry the session, and
+   * in place where it cannot.
+   *
+   * In the clinic's own browser (and in the preview opened top-level in its own
+   * tab) `window.open` is right: same origin, same localStorage, so the new tab
+   * is already signed in. The URL is known synchronously here, so it is
+   * window.open and NOT reserveTab - newTab.ts:37-40 says plainly that a
+   * reserved tab is only for a URL that is not known until after an await,
+   * because its navigate() disowns the window first and can fail silently.
+   *
+   * Inside the Lovable editor's preview panel neither of those holds. The
+   * session there is brokered to the iframe and mirrored into the PARTITIONED
+   * third-party storage bucket, which a new top-level tab does not read; and
+   * the popup inherits the iframe's sandbox, so it gets an opaque origin where
+   * localStorage throws outright. The tab therefore opens signed out, every
+   * time, and no storage change fixes it - embeddedPreview.ts documents the
+   * same sandbox inheritance for the WhatsApp button. So in the preview the
+   * patient view opens full screen in place, which is what this panel did
+   * before the page existed. Nothing is lost, and nothing lies.
+   */
+  const openPatientVersion = (article: KnowledgeArticle) => {
+    if (isEmbedded()) { setShowingHere(article); return; }
+    window.open(patientVersionUrl(article, patientId), "_blank", "noopener,noreferrer");
+  };
   return <section className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
     <h2 className="font-semibold flex items-center gap-2"><BookOpen className="h-4 w-4 text-primary" />Clinical Guidelines <Badge variant="secondary">{matches.length}</Badge></h2>
     {isLoading ? <p className="text-sm text-muted-foreground">Loading guidelines…</p> : error ? <div><p className="text-sm text-destructive">{error.message}</p><Button variant="outline" size="sm" onClick={() => refetch()}>Try again</Button></div> : <>
@@ -90,7 +101,7 @@ export function ClinicalGuidelines({ patientId, serviceIds = [], serviceNames = 
                 type="button"
                 data-testid="patient-view-toggle"
                 className="min-w-0 flex-1 break-words text-left text-sm font-medium transition-colors hover:text-primary motion-reduce:transition-none"
-                onClick={() => (hasPatientView ? openPatientVersion(a, patientId) : toggleClinical())}
+                onClick={() => (hasPatientView ? openPatientVersion(a) : toggleClinical())}
               >
                 {a.title}
                 {a.is_critical && <Badge variant="destructive" className="ml-2">Critical</Badge>}
@@ -103,7 +114,7 @@ export function ClinicalGuidelines({ patientId, serviceIds = [], serviceNames = 
                   size="sm" variant="outline"
                   data-testid="show-patient-version"
                   className="h-auto shrink-0 gap-1.5 px-2 py-1 text-xs"
-                  onClick={() => openPatientVersion(a, patientId)}
+                  onClick={() => openPatientVersion(a)}
                 >
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden />
                   <span className="hidden sm:inline">Show patient version</span>
@@ -144,5 +155,16 @@ export function ClinicalGuidelines({ patientId, serviceIds = [], serviceNames = 
         })}
       </div>
     </>}
+    {/* Only ever mounted in the editor's preview panel, where a tab cannot
+        carry the session. Same component the page uses, so what a doctor reads
+        here is what the printed handout and the real tab show. */}
+    <PatientArticleViewer
+      article={showingHere}
+      open={!!showingHere}
+      onOpenChange={(next) => { if (!next) setShowingHere(null); }}
+      serviceName={showingHere?.title}
+      age={data?.age ?? null}
+      gender={data?.gender}
+    />
   </section>;
 }

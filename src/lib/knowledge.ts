@@ -211,3 +211,22 @@ export function revisionChanges(previous: Record<string, unknown>, current: Reco
   const ignored = new Set(["updated_at", "updated_by", "updated_by_name", "revision", "reviewed_at", "reviewed_by"]);
   return Object.fromEntries(Object.entries(current).filter(([k, v]) => !ignored.has(k) && JSON.stringify(previous[k]) !== JSON.stringify(v)).map(([k, v]) => [k, { before: previous[k] ?? null, after: v }]));
 }
+
+/**
+ * The address of an article's patient version.
+ *
+ * Lives here rather than beside either of its callers because both the clinical
+ * panel (which opens it) and the page itself (which navigates within it when a
+ * doctor picks another article) need the same shape, and a second copy would be
+ * the one that forgets a parameter.
+ */
+export function patientVersionUrl(
+  article: { id: string; title: string },
+  patientId?: string,
+): string {
+  const params = new URLSearchParams({ service: article.title });
+  // Carried so the page can offer "Send on WhatsApp". The page reads the
+  // patient through its own queries; this is only which patient is in the room.
+  if (patientId) params.set("patient", patientId);
+  return `/knowledge/${article.id}/patient?${params}`;
+}

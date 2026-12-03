@@ -1,5 +1,6 @@
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppLoadingScreen } from "@/components/shared/AppLoadingScreen";
+import { loginPathFor } from "@/lib/loginRedirect";
 import { AppSidebar } from "./AppSidebar";
 import { Search, User, LogOut, CalendarCheck } from "lucide-react";
 import { NotificationsBell } from "@/components/layout/NotificationsBell";
@@ -74,7 +75,9 @@ export function AppLayout({ children }: AppLayoutProps) {
   }
 
   if (!user) {
-    return <Navigate to="/login" replace />;
+    // Carrying the destination, so a sign-in lands on the page that was asked
+    // for rather than the dashboard. See loginRedirect.ts.
+    return <Navigate to={loginPathFor(location)} replace />;
   }
 
   const initials = staffProfile?.initials || (user?.email?.slice(0, 2).toUpperCase() ?? "U");

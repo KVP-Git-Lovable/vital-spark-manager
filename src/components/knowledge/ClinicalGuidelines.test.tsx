@@ -44,6 +44,14 @@ vi.mock("./ArticleEngagement", () => ({
 vi.mock("react-router-dom", () => ({ Link: ({ children }: { children: React.ReactNode }) => <a href="#x">{children}</a> }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
+/** Whether this render is pretending to be inside the Lovable editor's frame. */
+const embedded = vi.fn(() => false);
+vi.mock("@/lib/embeddedPreview", () => ({
+  isEmbedded: () => embedded(),
+  EMBEDDED_WHATSAPP_NOTICE: "",
+  EMBEDDED_WHATSAPP_DETAIL: "",
+}));
+
 const ARTICLE = {
   id: "a1",
   service_id: "s1",
@@ -76,6 +84,7 @@ const opened = vi.fn();
 beforeEach(() => {
   vi.clearAllMocks();
   articles.mockReturnValue([ARTICLE]);
+  embedded.mockReturnValue(false);
   vi.stubGlobal("open", opened);
 });
 
@@ -187,5 +196,48 @@ describe("an article with nothing written for the patient", () => {
     render_();
     fireEvent.click(await screen.findByRole("button", { name: /Clinical detail/ }));
     expect(await screen.findByRole("button", { name: /Print handout/ })).toBeInTheDocument();
+  });
+});
+
+/**
+ * Inside the Lovable editor's preview panel a new tab CANNOT carry the session:
+ * the brokered session is mirrored into the partitioned third-party storage
+ * bucket, which a top-level tab does not read, and the popup inherits the
+ * iframe's sandbox, where localStorage throws outright. The tab opened signed
+ * out every time and dropped whoever clicked onto the dashboard. So there it
+ * opens in place instead - which is honest, and is what this panel did before
+ * the page existed.
+ */
+describe("in the editor's preview, where a tab cannot carry the session", () => {
+  it("opens the patient version in place rather than in a tab", async () => {
+    embedded.mockReturnValue(true);
+    render_();
+    fireEvent.click(await screen.findByTestId("patient-view-toggle"));
+    expect(await screen.findByText(ARTICLE.patient_summary)).toBeInTheDocument();
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  it("does the same from the named button", async () => {
+    embedded.mockReturnValue(true);
+    render_();
+    fireEvent.click(await screen.findByTestId("show-patient-version"));
+    expect(await screen.findByText(ARTICLE.patient_summary)).toBeInTheDocument();
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  it("shows nothing in place until somebody asks", async () => {
+    embedded.mockReturnValue(true);
+    render_();
+    await screen.findByTestId("patient-view-toggle");
+    expect(screen.queryByText(ARTICLE.patient_summary)).toBeNull();
+  });
+
+  it("leaves the real browser opening a real tab", async () => {
+    // The clinic's own path, and the one that already worked. Nothing in the
+    // fix may quietly turn it into a dialog.
+    render_();
+    fireEvent.click(await screen.findByTestId("patient-view-toggle"));
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(ARTICLE.patient_summary)).toBeNull();
   });
 });

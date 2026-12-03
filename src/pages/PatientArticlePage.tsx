@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useParams, useSearchParams } from "react-router-dom";
-import { Languages, Loader2, MessageCircle, Printer } from "lucide-react";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { BookOpen, Languages, Loader2, MessageCircle, Printer, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { ClinicMark, PatientArticleBody } from "@/components/knowledge/PatientArticleViewer";
+import { ClinicMark, OtherArticles, PatientArticleBody } from "@/components/knowledge/PatientArticleViewer";
 import { patientSummaryIsPublic } from "@/lib/patientSummary";
 import { handoutExtras, handoutHeading, patientHandoutHtml, printPatientHandout } from "@/lib/patientHandout";
 import { handoutPdfFromHtml, handoutStoragePath } from "@/lib/handoutPdf";
@@ -16,7 +16,7 @@ import {
   articleInLanguage, ensureLanguageFont, isArticleLanguage, LANGUAGE_FONT_STACK,
   LANGUAGE_LABELS, offeredLanguages, type ArticleLanguage, type ArticleTranslation,
 } from "@/lib/articleLanguage";
-import type { KnowledgeArticle } from "@/lib/knowledge";
+import { ageInYears, patientVersionUrl, type KnowledgeArticle } from "@/lib/knowledge";
 
 /**
  * The patient version of a knowledge article, on its own page.
@@ -54,6 +54,9 @@ export default function PatientArticlePage() {
   /** Who is in the room, so the sheet can be sent to them. */
   const patientId = params.get("patient")?.trim() || undefined;
   const [sending, setSending] = useState(false);
+  /** Browsing the library instead of reading this article. */
+  const [browsing, setBrowsing] = useState(false);
+  const navigate = useNavigate();
 
   const { data: article, isLoading, error } = useQuery({
     queryKey: ["knowledge", "article", id],
@@ -85,6 +88,27 @@ export default function PatientArticlePage() {
         .eq("article_id", id as string);
       if (error) throw error;
       return (data ?? []) as ArticleTranslation[];
+    },
+  });
+
+  /**
+   * The patient in the room, for the library's "Suited to this patient" split.
+   *
+   * Only their age and gender, and only when the URL carries a patient at all -
+   * with nobody in the room the library drops those headings rather than
+   * guessing. Same two columns the clinical panel reads.
+   */
+  const { data: patient } = useQuery({
+    queryKey: ["knowledge", "patient-demographics", patientId],
+    enabled: !!patientId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("patients")
+        .select("date_of_birth,gender")
+        .eq("id", patientId as string)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
     },
   });
 
@@ -163,9 +187,28 @@ export default function PatientArticlePage() {
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {/* The one thing the dialog had that this page did not. Picking an
+              article navigates rather than swapping state, because a page has
+              an address: the doctor can go back to the first one, and a reload
+              shows what is on screen. */}
+          <Button
+            variant={browsing ? "secondary" : "outline"} size="sm" className="gap-1.5"
+            data-testid="other-articles" aria-pressed={browsing}
+            onClick={() => setBrowsing((was) => !was)}
+          >
+            {browsing
+              ? <X className="h-4 w-4" aria-hidden />
+              : <BookOpen className="h-4 w-4" aria-hidden />}
+            <span className="hidden sm:inline">{browsing ? "Close library" : "See other articles"}</span>
+            <span className="sr-only sm:hidden">{browsing ? "Close library" : "See other articles"}</span>
+          </Button>
+          {/* The three controls below act on the article, so they go away
+              while the library is covering it - a Print handout button over a
+              grid of other articles prints something that is not on the
+              screen. It also keeps the header to one row on a phone. */}
           {/* Offered only when there is more than English to offer. A dropdown
               with one item in it is a control that does nothing. */}
-          {ready && offered.length > 1 && (
+          {!browsing && ready && offered.length > 1 && (
             <Select value={shownLanguage} onValueChange={(v) => isArticleLanguage(v) && setLanguage(v)}>
               <SelectTrigger className="h-9 w-[140px] gap-1.5" aria-label="Language" data-testid="article-language">
                 <Languages className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -183,7 +226,7 @@ export default function PatientArticlePage() {
           {/* Offered only when there is a patient in the room to send it to.
               Reached from the knowledge list rather than a consult, there is
               nobody to send to and the button would only fail. */}
-          {ready && patientId && (
+          {!browsing && ready && patientId && (
             <Button
               variant="outline" size="sm" className="gap-1.5" disabled={sending}
               onClick={() => void share()} aria-label="Send on WhatsApp" data-testid="share-handout"
@@ -194,7 +237,7 @@ export default function PatientArticlePage() {
               <span className="hidden sm:inline">{sending ? "Sending…" : "Send on WhatsApp"}</span>
             </Button>
           )}
-          {ready && (
+          {!browsing && ready && (
             <Button variant="outline" size="sm" className="gap-1.5" onClick={print} aria-label="Print handout">
               <Printer className="h-4 w-4" aria-hidden />
               <span className="hidden sm:inline">Print handout</span>
@@ -212,7 +255,15 @@ export default function PatientArticlePage() {
         style={{ fontFamily: LANGUAGE_FONT_STACK[shownLanguage] || undefined }}
         lang={shownLanguage}
       >
-        {isLoading ? (
+        {browsing ? (
+          <OtherArticles
+            currentId={article?.id ?? ""}
+            age={patient ? ageInYears(patient.date_of_birth) : null}
+            gender={patient?.gender}
+            onBack={() => setBrowsing(false)}
+            onPick={(a) => { setBrowsing(false); navigate(patientVersionUrl(a, patientId)); }}
+          />
+        ) : isLoading ? (
           <AppLoadingScreen />
         ) : error ? (
           <p className="p-8 text-sm text-destructive">{(error as Error).message}</p>

@@ -2,6 +2,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { AppLoadingScreen } from "@/components/shared/AppLoadingScreen";
 import { ALL_FEEDBACKS_KEY } from "@/lib/reportsCatalog";
 import { staffAccess } from "@/lib/staffAccess";
+import { loginPathFor } from "@/lib/loginRedirect";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import {
@@ -10,7 +11,7 @@ import {
   QueryClient,
   QueryClientProvider,
 } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { ThemeProvider } from "@/hooks/useTheme";
 import { ModalProvider } from "@/hooks/useModal";
@@ -218,8 +219,12 @@ function NotStaffNotice() {
 
 function AdminRoute({ children }: { children: ReactNode }) {
   const { isAdmin, staffDeactivated, staffProfile, loading, session } = useAuth();
+  // Where to come back to after signing in. Without this the destination was
+  // simply lost, which is merely annoying when a session expires mid-shift and
+  // is the whole story when a link is opened in a tab that has no session yet.
+  const location = useLocation();
   if (loading) return <AppLoadingScreen />;
-  if (!session) return <Navigate to="/login" replace />;
+  if (!session) return <Navigate to={loginPathFor(location)} replace />;
   if (staffDeactivated) return <DeactivatedNotice />;
   if (!staffProfile) return <NotStaffNotice />;
   return isAdmin ? <>{children}</> : <AccessDenied />;
@@ -227,6 +232,7 @@ function AdminRoute({ children }: { children: ReactNode }) {
 
 function ProtectedRoute({ moduleKey, children }: { moduleKey: string; children: ReactNode }) {
   const { isAdmin, permissions, staffDeactivated, staffProfile, loading, session } = useAuth();
+  const location = useLocation();
   if (loading) return <AppLoadingScreen />;
   const access = staffAccess({
     hasSession: !!session,
@@ -236,7 +242,7 @@ function ProtectedRoute({ moduleKey, children }: { moduleKey: string; children: 
     permissions,
     moduleKey,
   });
-  if (access === "sign_in") return <Navigate to="/login" replace />;
+  if (access === "sign_in") return <Navigate to={loginPathFor(location)} replace />;
   if (access === "deactivated") return <DeactivatedNotice />;
   if (access === "not_staff") return <NotStaffNotice />;
   if (access === "allowed") return <>{children}</>;

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { readFileSync } from "node:fs";
 import PatientArticlePage from "./PatientArticlePage";
@@ -35,7 +35,10 @@ vi.mock("@/integrations/supabase/client", () => ({
     from: (table: string) => {
       const chain: Record<string, unknown> = {};
       for (const m of ["select", "eq", "is", "in", "order"]) chain[m] = () => chain;
-      chain.maybeSingle = async () => ({ data: articleRow(), error: null });
+      chain.maybeSingle = async () => ({
+        data: table === "patients" ? { date_of_birth: "1990-01-01", gender: "female" } : articleRow(),
+        error: null,
+      });
       (chain as { then: unknown }).then = (resolve: (v: unknown) => void) =>
         resolve({ data: table === "knowledge_article_translations" ? translations() : [], error: null });
       return chain;
@@ -45,6 +48,16 @@ vi.mock("@/integrations/supabase/client", () => ({
 
 vi.mock("@/components/knowledge/PatientArticleViewer", () => ({
   ClinicMark: () => <div>clinic</div>,
+  OtherArticles: ({ age, gender, onPick, onBack }: {
+    age: number | null; gender?: string | null;
+    onPick: (a: { id: string; title: string }) => void; onBack: () => void;
+  }) => (
+    <div data-testid="library">
+      library for {String(age)} {String(gender)}
+      <button onClick={() => onPick({ id: "a2", title: "Chemical Peel" })}>pick another</button>
+      <button onClick={onBack}>back</button>
+    </div>
+  ),
   PatientArticleBody: ({ article }: { article: { title: string; patient_summary: string } }) => (
     <div data-testid="body">
       <h1>{article.title}</h1>
@@ -55,9 +68,11 @@ vi.mock("@/components/knowledge/PatientArticleViewer", () => ({
 vi.mock("@/components/shared/AppLoadingScreen", () => ({ AppLoadingScreen: () => <div>loading</div> }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 const search = vi.fn(() => "service=Laser%20Toning%20Treatment&patient=p1");
+const navigated = vi.fn();
 vi.mock("react-router-dom", () => ({
   useParams: () => ({ id: "a1" }),
   useSearchParams: () => [new URLSearchParams(search())],
+  useNavigate: () => navigated,
 }));
 
 const KANNADA = "ಲೇಸರ್ ಚಿಕಿತ್ಸೆ ಕೂದಲನ್ನು ತೆಳುವಾಗಿಸುತ್ತದೆ.";
@@ -181,5 +196,91 @@ describe("what it asks the database for", () => {
 
   it("does not render a trashed article", () => {
     expect(source).toContain('.is("deleted_at", null)');
+  });
+});
+
+/**
+ * "See other articles" was the one thing lost when the dialog became a page.
+ * The clinic asked for the patient tab to carry the article, a share button and
+ * other articles; the first two moved across and this did not.
+ */
+describe("the rest of the library", () => {
+  it("is not in the way until somebody asks for it", async () => {
+    render_();
+    await screen.findByTestId("body");
+    expect(screen.queryByTestId("library")).toBeNull();
+  });
+
+  it("opens from the header, over the article", async () => {
+    render_();
+    fireEvent.click(await screen.findByTestId("other-articles"));
+    expect(await screen.findByTestId("library")).toBeInTheDocument();
+    expect(screen.queryByTestId("body")).toBeNull();
+  });
+
+  it("closes again from the same button", async () => {
+    render_();
+    const toggle = await screen.findByTestId("other-articles");
+    fireEvent.click(toggle);
+    await screen.findByTestId("library");
+    fireEvent.click(toggle);
+    expect(await screen.findByTestId("body")).toBeInTheDocument();
+  });
+
+  it("takes the article's own controls off the header while it is covering it", async () => {
+    // Print handout over a grid of other articles would print something that
+    // is not on the screen.
+    render_();
+    expect(await screen.findByTestId("share-handout")).toBeInTheDocument();
+    fireEvent.click(await screen.findByTestId("other-articles"));
+    await screen.findByTestId("library");
+    expect(screen.queryByTestId("share-handout")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Print handout/ })).toBeNull();
+  });
+
+  it("brings them back when the library closes", async () => {
+    render_();
+    const toggle = await screen.findByTestId("other-articles");
+    fireEvent.click(toggle);
+    await screen.findByTestId("library");
+    fireEvent.click(toggle);
+    expect(await screen.findByTestId("share-handout")).toBeInTheDocument();
+  });
+
+  it("says who is in the room, so it can mark what suits them", async () => {
+    // Age and gender come from ?patient=, the same two columns the clinical
+    // panel reads. Without them the grid drops its "Suited to this patient"
+    // heading rather than guessing.
+    render_();
+    fireEvent.click(await screen.findByTestId("other-articles"));
+    expect(await screen.findByText(/library for 36 female/)).toBeInTheDocument();
+  });
+
+  it("asks for nobody when the URL carries no patient", async () => {
+    search.mockReturnValue("service=Laser%20Toning%20Treatment");
+    render_();
+    fireEvent.click(await screen.findByTestId("other-articles"));
+    expect(await screen.findByText(/library for null undefined/)).toBeInTheDocument();
+  });
+
+  it("navigates to the article that was picked, rather than swapping it in place", async () => {
+    // A page has an address: the doctor can go back to the first article, and
+    // a reload still shows what is on the screen.
+    render_();
+    fireEvent.click(await screen.findByTestId("other-articles"));
+    fireEvent.click(await screen.findByText("pick another"));
+    expect(navigated).toHaveBeenCalledTimes(1);
+    const url = new URL(navigated.mock.calls[0][0] as string, "https://x");
+    expect(url.pathname).toBe("/knowledge/a2/patient");
+    expect(url.searchParams.get("service")).toBe("Chemical Peel");
+    // ...and the patient stays in scope, so the sheet can still be sent.
+    expect(url.searchParams.get("patient")).toBe("p1");
+  });
+
+  it("leaves the library once an article is picked", async () => {
+    render_();
+    fireEvent.click(await screen.findByTestId("other-articles"));
+    fireEvent.click(await screen.findByText("pick another"));
+    expect(await screen.findByTestId("body")).toBeInTheDocument();
   });
 });

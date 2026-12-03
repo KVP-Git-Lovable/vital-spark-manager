@@ -3550,6 +3550,66 @@ export type Database = {
           },
         ]
       }
+      knowledge_article_translations: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          article_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          language: string
+          model: string | null
+          patient_facts: NonNullable<Json>
+          patient_summary: string
+          source_revision: number | null
+          status: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          article_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          language: string
+          model?: string | null
+          patient_facts?: NonNullable<Json>
+          patient_summary?: string
+          source_revision?: number | null
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          article_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          language?: string
+          model?: string | null
+          patient_facts?: NonNullable<Json>
+          patient_summary?: string
+          source_revision?: number | null
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "knowledge_article_translations_article_id_fkey"
+            columns: ["article_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_articles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       knowledge_article_votes: {
         Row: {
           article_id: string

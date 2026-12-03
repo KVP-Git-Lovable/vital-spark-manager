@@ -1,6 +1,7 @@
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useParams, useSearchParams } from "react-router-dom";
-import { Printer } from "lucide-react";
+import { Languages, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { ClinicMark, PatientArticleBody } from "@/components/knowledge/PatientArticleViewer";
@@ -9,6 +10,11 @@ import { handoutHeading, printPatientHandout } from "@/lib/patientHandout";
 import { reserveTab } from "@/lib/newTab";
 import { AppLoadingScreen } from "@/components/shared/AppLoadingScreen";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  articleInLanguage, ensureLanguageFont, isArticleLanguage, LANGUAGE_FONT_STACK,
+  LANGUAGE_LABELS, offeredLanguages, type ArticleLanguage, type ArticleTranslation,
+} from "@/lib/articleLanguage";
 import type { KnowledgeArticle } from "@/lib/knowledge";
 
 /**
@@ -60,15 +66,43 @@ export default function PatientArticlePage() {
     },
   });
 
+  /**
+   * The approved translations. Drafts are not merely filtered out here - the
+   * table's SELECT policy hides them from everyone but the doctors doing the
+   * reviewing, so a nurse opening this page cannot be served one at all.
+   */
+  const { data: translations = [] } = useQuery({
+    queryKey: ["knowledge", "translations", id],
+    enabled: !!id,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("knowledge_article_translations")
+        .select("id,language,title,patient_summary,patient_facts,status,source_revision,approved_at")
+        .eq("article_id", id as string);
+      if (error) throw error;
+      return (data ?? []) as ArticleTranslation[];
+    },
+  });
+
+  const [language, setLanguage] = useState<ArticleLanguage>("en");
+  const offered = offeredLanguages(translations);
+  // A language that was on offer a moment ago can stop being one - a doctor can
+  // withdraw an approval while this tab is open. Fall back rather than render
+  // from a translation that is no longer approved.
+  const shownLanguage: ArticleLanguage = offered.includes(language) ? language : "en";
+
+  useEffect(() => { ensureLanguageFont(shownLanguage); }, [shownLanguage]);
+
   const ready = !!article && patientSummaryIsPublic(article);
+  const shown = article ? articleInLanguage(article, translations, shownLanguage) : null;
 
   const print = () => {
-    if (!article) return;
+    if (!shown) return;
     // reserveTab FIRST, in the click itself - see src/lib/newTab.ts.
     const tab = reserveTab();
     void printPatientHandout(
-      article,
-      { serviceName: handoutHeading(article, article, serviceName) },
+      shown,
+      { serviceName: handoutHeading(shown, shown, shownLanguage === "en" ? serviceName : undefined) },
       tab,
     ).catch((e) => toast.error(e instanceof Error ? e.message : "The handout could not be prepared"));
   };
@@ -82,27 +116,54 @@ export default function PatientArticlePage() {
             {serviceName && serviceName !== article?.title ? `${serviceName} · ` : ""}Written for patients
           </p>
         </div>
-        {ready && (
-          <Button variant="outline" size="sm" className="gap-1.5" onClick={print} aria-label="Print handout">
-            <Printer className="h-4 w-4" aria-hidden />
-            <span className="hidden sm:inline">Print handout</span>
-          </Button>
-        )}
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {/* Offered only when there is more than English to offer. A dropdown
+              with one item in it is a control that does nothing. */}
+          {ready && offered.length > 1 && (
+            <Select value={shownLanguage} onValueChange={(v) => isArticleLanguage(v) && setLanguage(v)}>
+              <SelectTrigger className="h-9 w-[140px] gap-1.5" aria-label="Language" data-testid="article-language">
+                <Languages className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {offered.map((l) => (
+                  <SelectItem key={l} value={l} style={{ fontFamily: LANGUAGE_FONT_STACK[l] || undefined }}>
+                    {LANGUAGE_LABELS[l]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          {ready && (
+            <Button variant="outline" size="sm" className="gap-1.5" onClick={print} aria-label="Print handout">
+              <Printer className="h-4 w-4" aria-hidden />
+              <span className="hidden sm:inline">Print handout</span>
+            </Button>
+          )}
+        </div>
       </header>
 
-      <main className="flex-1" data-testid="patient-article-page">
+      <main
+        className="flex-1"
+        data-testid="patient-article-page"
+        /* The app's own faces carry no Kannada or Malayalam at all, and a
+           browser with no fallback draws tofu boxes. Set on the article, not
+           on the page, so the clinic's own header keeps its typeface. */
+        style={{ fontFamily: LANGUAGE_FONT_STACK[shownLanguage] || undefined }}
+        lang={shownLanguage}
+      >
         {isLoading ? (
           <AppLoadingScreen />
         ) : error ? (
           <p className="p-8 text-sm text-destructive">{(error as Error).message}</p>
-        ) : !ready ? (
+        ) : !ready || !shown ? (
           /* Deliberately plain, and deliberately says nothing clinical: this
              page can be open with a patient looking at it. */
           <p className="p-8 text-sm text-muted-foreground">
             There is no patient version of this article yet.
           </p>
         ) : (
-          <PatientArticleBody article={article} />
+          <PatientArticleBody article={shown} />
         )}
       </main>
     </div>

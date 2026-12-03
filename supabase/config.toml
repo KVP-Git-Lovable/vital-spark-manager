@@ -124,3 +124,12 @@ verify_jwt = true
 # the publishable anon key is a valid JWT and ships inside the app.
 [functions.photo-face-boxes]
 verify_jwt = true
+
+# Translates an article's patient version into Kannada, Malayalam or Hindi.
+# Written down rather than inherited: it spends AI credits, and an absence here
+# must never later read as "no JWT needed". The JWT is not the whole gate - the
+# function also calls can_manage_knowledge(), because the publishable anon key
+# is a valid JWT and ships inside the app, and because an unreviewed clinical
+# translation is the one thing this must not be able to produce casually.
+[functions.knowledge-translate]
+verify_jwt = true

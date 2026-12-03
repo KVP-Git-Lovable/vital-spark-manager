@@ -16,10 +16,12 @@ async function streamKnowledgeAi(
   body: unknown,
   signal: AbortSignal,
   onEvent: (event: { type: string; [k: string]: unknown }) => void = () => {},
+  /** Which function. knowledge-translate streams the same NDJSON frames. */
+  fn = "knowledge-ai",
 ): Promise<string> {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) throw new Error("Please sign in");
-  const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/knowledge-ai`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}`, apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY }, body: JSON.stringify(body), signal });
+  const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/${fn}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}`, apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY }, body: JSON.stringify(body), signal });
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
     throw new Error(error.error || "Knowledge AI is unavailable");
@@ -92,4 +94,48 @@ export async function draftPatientSummary(
 ): Promise<PatientSummaryProposal> {
   const text = await streamKnowledgeAi({ action: "patient_summary", article }, signal);
   return PatientProposal.parse(JSON.parse(unfence(text)));
+}
+/**
+ * The patient version of a saved article, in Kannada, Malayalam or Hindi.
+ *
+ * Sends only the article's id: the function reads the English itself through
+ * the caller's own RLS, so an unsaved edit cannot be translated and nothing a
+ * doctor has not saved can be sent to the model. That is the opposite choice
+ * from draftPatientSummary above, and deliberately - a patient summary is
+ * being written in the editor right now, a translation is made FROM something
+ * already written down and reviewed.
+ *
+ * Nothing is persisted here either. The clinician saves the draft, and a
+ * doctor approves it before any patient is offered the language.
+ */
+const TranslationProposal = z.object({
+  title: z.string().default(""),
+  patient_summary: z.string(),
+  patient_facts: z.unknown().default({}),
+});
+export type ArticleTranslationProposal = z.infer<typeof TranslationProposal> & {
+  source_revision: number | null;
+  model: string | null;
+};
+
+export async function translateArticle(
+  articleId: string,
+  language: "kn" | "ml" | "hi",
+  signal: AbortSignal,
+): Promise<ArticleTranslationProposal> {
+  let sourceRevision: number | null = null;
+  let model: string | null = null;
+  const text = await streamKnowledgeAi(
+    { article_id: articleId, language },
+    signal,
+    (event) => {
+      if (event.type !== "done") return;
+      // Recorded on the save, so the staff screen can say later that the
+      // English has moved on since a doctor approved this.
+      sourceRevision = typeof event.source_revision === "number" ? event.source_revision : null;
+      model = typeof event.model === "string" ? event.model : null;
+    },
+    "knowledge-translate",
+  );
+  return { ...TranslationProposal.parse(JSON.parse(unfence(text))), source_revision: sourceRevision, model };
 }

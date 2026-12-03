@@ -10,6 +10,7 @@ import { ArticleContent } from "@/components/knowledge/ArticleContent";
 import { ArticleEditor } from "@/components/knowledge/ArticleEditor";
 import { ArticleEngagement } from "@/components/knowledge/ArticleEngagement";
 import { ArticleHistory } from "@/components/knowledge/ArticleHistory";
+import { ArticleTranslations } from "@/components/knowledge/ArticleTranslations";
 import { PatientArticleViewer, PatientArticleBody } from "@/components/knowledge/PatientArticleViewer";
 import { hasPatientSummary, patientSummaryIsPublic, WRITE_SUMMARY_CTA } from "@/lib/patientSummary";
 import { printPatientHandout } from "@/lib/patientHandout";
@@ -152,6 +153,12 @@ export default function KnowledgeArticleDetail() {
               <TabsList>
                 <TabsTrigger value="clinical">Clinical</TabsTrigger>
                 <TabsTrigger value="patient" data-testid="patient-tab">For the patient</TabsTrigger>
+                {/* Only the people who may approve a translation are shown the
+                    tab: can_manage_knowledge() is the same gate the function
+                    and the table's write policy use. */}
+                {canEdit && patientSummaryWritten && (
+                  <TabsTrigger value="languages" data-testid="languages-tab">Languages</TabsTrigger>
+                )}
               </TabsList>
               <TabsContent value="clinical" className="pt-4">
                 <ArticleContent article={article} collapsible />
@@ -210,6 +217,11 @@ export default function KnowledgeArticleDetail() {
                   </>
                 )}
               </TabsContent>
+              {canEdit && patientSummaryWritten && (
+                <TabsContent value="languages" className="pt-4">
+                  <ArticleTranslations article={article} />
+                </TabsContent>
+              )}
             </Tabs>
           ) : (
             <ArticleContent article={article} collapsible />

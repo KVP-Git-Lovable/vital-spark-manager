@@ -19,6 +19,7 @@ import {
 import { embeddableVideo, VIDEO_PROVIDER_LABEL } from "@/lib/videoEmbed";
 import { splitPatientMedia } from "@/lib/patientMedia";
 import { serviceVideoResources, FOUND_VIDEO_HEADING } from "@/lib/serviceVideos";
+import { handoutLabels, englishDisclaimer, type ArticleLanguage } from "@/lib/articleLanguage";
 import bundledLogo from "@/assets/skin-clinic-logo.png";
 import { handoutHeading, printPatientHandout } from "@/lib/patientHandout";
 import { reserveTab } from "@/lib/newTab";
@@ -329,11 +330,11 @@ function Pictures({ pictures }: { pictures: KnowledgeResource[] }) {
 }
 
 /** Further reading - which is where the clinic's "video" web pages land. */
-function ReadMore({ links }: { links: KnowledgeResource[] }) {
+function ReadMore({ links, readMoreLabel }: { links: KnowledgeResource[]; readMoreLabel: string }) {
   if (!links.length) return null;
   return (
     <div className="rounded-xl border bg-muted/20 p-4">
-      <h3 className="mb-2 text-sm font-semibold">Read more</h3>
+      <h3 className="mb-2 text-sm font-semibold">{readMoreLabel}</h3>
       <ul className="space-y-1.5">
         {links.map((r) => (
           <li key={r.id}>
@@ -403,10 +404,14 @@ function PointList({ title, points, mark }: { title: string; points?: string[]; 
  * component now, so they cannot.
  */
 export function PatientArticleBody({
-  article, headingLevel = 1,
-}: { article: ViewerArticle; headingLevel?: 1 | 2 }) {
+  article, headingLevel = 1, language = "en",
+}: { article: ViewerArticle; headingLevel?: 1 | 2; language?: ArticleLanguage }) {
+  // The headings and card labels in the same language as the words under
+  // them. The sheet does this too, from the same table, so screen and paper
+  // cannot end up half-translated in different halves.
+  const t = handoutLabels(language);
   const facts = patientFacts(article.patient_facts);
-  const cards = factCards(facts);
+  const cards = factCards(facts).map((c) => ({ ...c, label: t.facts[c.key] ?? c.label }));
   const text = String(article.patient_summary ?? "").trim();
   const [lead, ...rest] = text ? text.split(/\n{2,}/).map((p) => p.trim()) : [];
 
@@ -478,7 +483,7 @@ export function PatientArticleBody({
         {showWords && cards.length > 0 && (
           <Reveal className="lg:col-start-2 lg:row-start-1">
             <section className="lg:sticky lg:top-6">
-              <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">At a glance</h2>
+              <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{t.glance}</h2>
               {/* Five across the page on a narrow screen, a stacked rail
                   beside the text on a wide one. */}
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-1">
@@ -508,7 +513,7 @@ export function PatientArticleBody({
             <MediaBlock>
               {showVideos && <Videos videos={videos} found={found} />}
               {showPictures && <Pictures pictures={pictures} />}
-              {showLinks && <ReadMore links={links} />}
+              {showLinks && <ReadMore links={links} readMoreLabel={t.read_more} />}
             </MediaBlock>
           </Reveal>
         )}
@@ -516,8 +521,8 @@ export function PatientArticleBody({
         {showWords && (facts.dos?.length || facts.donts?.length) ? (
           <Reveal className="lg:col-span-2">
             <div className="grid gap-4 sm:grid-cols-2">
-              <PointList title="Please do" points={facts.dos} mark="do" />
-              <PointList title="Please don't" points={facts.donts} mark="dont" />
+              <PointList title={t.please_do} points={facts.dos} mark="do" />
+              <PointList title={t.please_dont} points={facts.donts} mark="dont" />
             </div>
           </Reveal>
         ) : null}
@@ -525,7 +530,7 @@ export function PatientArticleBody({
         {showWords && facts.timeline?.length ? (
           <Reveal className="lg:col-span-2">
             <section>
-              <h2 className="mb-4 text-lg font-semibold">What happens, and when</h2>
+              <h2 className="mb-4 text-lg font-semibold">{t.timeline}</h2>
               {/* Numbered steps, side by side where there is room. A vertical
                   track down the left of a 1500px page is mostly empty paper;
                   the numbers are what make it read as a sequence either way. */}
@@ -545,7 +550,8 @@ export function PatientArticleBody({
         ) : null}
 
         <p className="rounded-xl bg-muted/60 px-4 py-3 text-xs italic text-muted-foreground lg:col-span-2">
-          {PATIENT_SUMMARY_DISCLAIMER}
+          {t.disclaimer}
+          {language !== "en" && <span className="mt-1 block opacity-80">{englishDisclaimer()}</span>}
         </p>
       </div>
     </article>

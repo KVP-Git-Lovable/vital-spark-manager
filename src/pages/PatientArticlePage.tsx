@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useParams, useSearchParams } from "react-router-dom";
-import { Languages, Printer } from "lucide-react";
+import { Languages, Loader2, MessageCircle, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { ClinicMark, PatientArticleBody } from "@/components/knowledge/PatientArticleViewer";
 import { patientSummaryIsPublic } from "@/lib/patientSummary";
-import { handoutHeading, printPatientHandout } from "@/lib/patientHandout";
+import { handoutExtras, handoutHeading, patientHandoutHtml, printPatientHandout } from "@/lib/patientHandout";
+import { handoutPdfFromHtml, handoutStoragePath } from "@/lib/handoutPdf";
 import { reserveTab } from "@/lib/newTab";
 import { AppLoadingScreen } from "@/components/shared/AppLoadingScreen";
 import { Button } from "@/components/ui/button";
@@ -50,6 +51,9 @@ export default function PatientArticlePage() {
   const [params] = useSearchParams();
   /** The booked service, so the heading is the name the patient recognises. */
   const serviceName = params.get("service")?.trim() || undefined;
+  /** Who is in the room, so the sheet can be sent to them. */
+  const patientId = params.get("patient")?.trim() || undefined;
+  const [sending, setSending] = useState(false);
 
   const { data: article, isLoading, error } = useQuery({
     queryKey: ["knowledge", "article", id],
@@ -96,15 +100,57 @@ export default function PatientArticlePage() {
   const ready = !!article && patientSummaryIsPublic(article);
   const shown = article ? articleInLanguage(article, translations, shownLanguage) : null;
 
+  const heading = shown
+    ? handoutHeading(shown, shown, shownLanguage === "en" ? serviceName : undefined)
+    : "";
+
   const print = () => {
     if (!shown) return;
     // reserveTab FIRST, in the click itself - see src/lib/newTab.ts.
     const tab = reserveTab();
-    void printPatientHandout(
-      shown,
-      { serviceName: handoutHeading(shown, shown, shownLanguage === "en" ? serviceName : undefined) },
-      tab,
-    ).catch((e) => toast.error(e instanceof Error ? e.message : "The handout could not be prepared"));
+    void printPatientHandout(shown, { serviceName: heading, language: shownLanguage }, tab)
+      .catch((e) => toast.error(e instanceof Error ? e.message : "The handout could not be prepared"));
+  };
+
+  /**
+   * Build the sheet, publish it, and send it.
+   *
+   * The PDF is keyed by article and language and upserted, so the second
+   * patient having the same treatment reuses the first one's file. It is built
+   * fresh each time anyway - the article may have been edited since - which
+   * costs a few seconds and keeps the clinic from ever sending a stale sheet.
+   */
+  const share = async () => {
+    if (!shown || !article || !patientId) return;
+    setSending(true);
+    try {
+      const extras = await handoutExtras(article);
+      const html = patientHandoutHtml(shown, {
+        ...extras, serviceName: heading, language: shownLanguage,
+      });
+      const { blob } = await handoutPdfFromHtml(html);
+
+      const path = handoutStoragePath(article.id, shownLanguage);
+      const { error: uploadError } = await supabase.storage
+        .from("handouts")
+        .upload(path, blob, { contentType: "application/pdf", upsert: true });
+      if (uploadError) throw uploadError;
+      const { data: pub } = supabase.storage.from("handouts").getPublicUrl(path);
+
+      const { data, error: sendError } = await supabase.functions.invoke("send-handout-whatsapp", {
+        body: { patient_id: patientId, pdf_url: pub.publicUrl, treatment: heading },
+      });
+      if (sendError) throw sendError;
+      if (!data?.ok) throw new Error(data?.error || "WhatsApp could not accept the handout");
+      // Twilio accepting it and Meta delivering it are different things, and
+      // the poll in the function is what tells them apart.
+      if (data.deliveryError) toast.warning(data.deliveryError);
+      else toast.success("Handout sent on WhatsApp");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "The handout could not be sent");
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -133,6 +179,20 @@ export default function PatientArticlePage() {
                 ))}
               </SelectContent>
             </Select>
+          )}
+          {/* Offered only when there is a patient in the room to send it to.
+              Reached from the knowledge list rather than a consult, there is
+              nobody to send to and the button would only fail. */}
+          {ready && patientId && (
+            <Button
+              variant="outline" size="sm" className="gap-1.5" disabled={sending}
+              onClick={() => void share()} aria-label="Send on WhatsApp" data-testid="share-handout"
+            >
+              {sending
+                ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                : <MessageCircle className="h-4 w-4" aria-hidden />}
+              <span className="hidden sm:inline">{sending ? "Sending…" : "Send on WhatsApp"}</span>
+            </Button>
           )}
           {ready && (
             <Button variant="outline" size="sm" className="gap-1.5" onClick={print} aria-label="Print handout">
@@ -163,7 +223,7 @@ export default function PatientArticlePage() {
             There is no patient version of this article yet.
           </p>
         ) : (
-          <PatientArticleBody article={shown} />
+          <PatientArticleBody article={shown} language={shownLanguage} />
         )}
       </main>
     </div>

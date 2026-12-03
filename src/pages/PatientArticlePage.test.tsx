@@ -54,9 +54,10 @@ vi.mock("@/components/knowledge/PatientArticleViewer", () => ({
 }));
 vi.mock("@/components/shared/AppLoadingScreen", () => ({ AppLoadingScreen: () => <div>loading</div> }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+const search = vi.fn(() => "service=Laser%20Toning%20Treatment&patient=p1");
 vi.mock("react-router-dom", () => ({
   useParams: () => ({ id: "a1" }),
-  useSearchParams: () => [new URLSearchParams("service=Laser%20Toning%20Treatment")],
+  useSearchParams: () => [new URLSearchParams(search())],
 }));
 
 const KANNADA = "ಲೇಸರ್ ಚಿಕಿತ್ಸೆ ಕೂದಲನ್ನು ತೆಳುವಾಗಿಸುತ್ತದೆ.";
@@ -76,6 +77,30 @@ beforeEach(() => {
   vi.clearAllMocks();
   translations.mockReturnValue([]);
   articleRow.mockReturnValue(ARTICLE);
+  search.mockReturnValue("service=Laser%20Toning%20Treatment&patient=p1");
+});
+
+describe("sending it to the patient", () => {
+  it("offers the WhatsApp button when there is a patient in the room", async () => {
+    render_();
+    expect(await screen.findByTestId("share-handout")).toBeInTheDocument();
+  });
+
+  it("hides it when the page was opened without one", async () => {
+    // Reached from the knowledge list rather than a consult: there is nobody
+    // to send to, and a button that can only fail is worse than no button.
+    search.mockReturnValue("service=Laser%20Toning%20Treatment");
+    render_();
+    await screen.findByTestId("body");
+    expect(screen.queryByTestId("share-handout")).toBeNull();
+  });
+
+  it("hides it on an article with no patient version", async () => {
+    articleRow.mockReturnValue({ ...ARTICLE, patient_summary: "", patient_facts: {} });
+    render_();
+    await screen.findByText(/no patient version/i);
+    expect(screen.queryByTestId("share-handout")).toBeNull();
+  });
 });
 
 describe("the language a patient reads it in", () => {

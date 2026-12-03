@@ -84,9 +84,17 @@ describe("turning the screen round", () => {
     render_();
     fireEvent.click(await screen.findByTestId("patient-view-toggle"));
     expect(opened).toHaveBeenCalledTimes(1);
-    expect(opened.mock.calls[0][0]).toBe(
-      "/knowledge/a1/patient?service=EXCIMER%20-%20All%20ages%20-%20All%20genders",
-    );
+    const url = new URL(opened.mock.calls[0][0] as string, "https://x");
+    expect(url.pathname).toBe("/knowledge/a1/patient");
+    expect(url.searchParams.get("service")).toBe("EXCIMER - All ages - All genders");
+  });
+
+  it("carries the patient, so the sheet can be sent to them", async () => {
+    // Without it the page has nobody to send to and hides the WhatsApp button.
+    render_();
+    fireEvent.click(await screen.findByTestId("patient-view-toggle"));
+    const url = new URL(opened.mock.calls[0][0] as string, "https://x");
+    expect(url.searchParams.get("patient")).toBe("p1");
   });
 
   it("opens it in a tab of its own, not over this screen", async () => {

@@ -133,3 +133,12 @@ verify_jwt = true
 # translation is the one thing this must not be able to produce casually.
 [functions.knowledge-translate]
 verify_jwt = true
+
+# Sends one treatment handout PDF to a patient's WhatsApp. Written down rather
+# than inherited: it drives the clinic's own WhatsApp number, so an absence here
+# must never later read as "no JWT needed". The JWT is not the whole gate - the
+# function requires active staff and then reads the patient through the caller's
+# own access policies, so the phone number is the one on file rather than one
+# the caller supplied, and it refuses any PDF link outside the handouts bucket.
+[functions.send-handout-whatsapp]
+verify_jwt = true

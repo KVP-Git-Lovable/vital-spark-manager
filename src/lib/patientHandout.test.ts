@@ -134,6 +134,57 @@ describe("what the screen shows, the paper shows", () => {
   });
 });
 
+describe("a sheet in the patient's language is a sheet all through", () => {
+  const facts = {
+    sessions: "6", dos: ["x"], donts: ["y"], timeline: [{ when: "a", what: "b" }],
+  };
+
+  it("puts the headings and card labels in the same language as the words", () => {
+    // Kannada body text under English headings is a half-translated page.
+    const html = patientHandoutHtml(article({ patient_facts: facts }), {
+      language: "kn",
+      videos: [{ title: "v", url: "https://y/1" }],
+      links: [{ title: "l", url: "https://y/2" }],
+    });
+    expect(html).not.toContain("Please do");
+    expect(html).not.toContain("Please don't");
+    expect(html).not.toContain("What happens, and when");
+    expect(html).not.toContain("Videos to watch");
+    expect(html).not.toContain("Read more");
+    expect(html).not.toContain(">Sessions<");
+    expect(html).toContain("ಮಾಡಿ");
+  });
+
+  it("keeps them in English for an English sheet", () => {
+    const html = patientHandoutHtml(article({ patient_facts: facts }), { language: "en" });
+    expect(html).toContain("Please do");
+    expect(html).toContain("What happens, and when");
+  });
+
+  it("prints the disclaimer in both languages, never only the translation", () => {
+    // The one sentence where a clumsy translation would matter.
+    const html = patientHandoutHtml(article(), { language: "kn" });
+    expect(html).toContain("ನಿಮ್ಮ ವೈದ್ಯರು");
+    expect(html).toContain("not personal medical advice");
+  });
+
+  it("does not print it twice on an English sheet", () => {
+    const html = patientHandoutHtml(article(), { language: "en" });
+    expect(html.match(/not personal medical advice/g)).toHaveLength(1);
+  });
+
+  it("asks for the script's font and declares the language", () => {
+    const html = patientHandoutHtml(article(), { language: "ml" });
+    expect(html).toContain('<html lang="ml"');
+    expect(html).toContain("Noto+Sans+Malayalam");
+    expect(html).toContain("'Noto Sans Malayalam'");
+  });
+
+  it("loads no webfont at all for English", () => {
+    expect(patientHandoutHtml(article(), { language: "en" })).not.toContain("fonts.googleapis.com");
+  });
+});
+
 describe("the title belongs to the article underneath it", () => {
   /**
    * The bug this exists for: the viewer is opened on one article and carries

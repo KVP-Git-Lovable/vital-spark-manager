@@ -6,6 +6,7 @@ import {
 } from "@/lib/patientSummary";
 import { CLINIC_ADDRESS_LINES, CLINIC_PHONES } from "@/lib/clinicContact";
 import { splitPatientMedia } from "@/lib/patientMedia";
+import { englishDisclaimer, handoutLabels, LANGUAGE_FONT_STACK, languageFontHref, type ArticleLanguage } from "@/lib/articleLanguage";
 import { serviceVideoResources } from "@/lib/serviceVideos";
 import bundledLogo from "@/assets/skin-clinic-logo.png";
 
@@ -212,6 +213,14 @@ export function patientHandoutHtml(
     videos?: HandoutLink[];
     /** "Read more" — the article's further-reading links. */
     links?: HandoutLink[];
+    /**
+     * Which language the words are in.
+     *
+     * Only the typeface depends on it. The system stack carries no Kannada or
+     * Malayalam at all, so without this the sheet prints rows of tofu boxes -
+     * and a printer will happily do that without telling anybody.
+     */
+    language?: ArticleLanguage;
   } = {},
 ): string {
   // The same gate as the screen, repeated here rather than trusted from the
@@ -220,8 +229,14 @@ export function patientHandoutHtml(
   if (!patientSummaryIsPublic(article)) throw new Error(UNPUBLISHED_HANDOUT_ERROR);
 
   const facts = patientFacts(article.patient_facts);
-  const cards = factCards(facts);
   const clinic = opts.clinicName || "The Skin Clinic";
+  const language: ArticleLanguage = opts.language ?? "en";
+  const fontHref = languageFontHref(language);
+  const fontStack = LANGUAGE_FONT_STACK[language];
+  // The furniture in the patient's own language too. Kannada body text under
+  // English headings is a half-translated page, which reads as carelessness.
+  const t = handoutLabels(language);
+  const cards = factCards(facts).map((c) => ({ ...c, label: t.facts[c.key] ?? c.label }));
   const heading = opts.serviceName || article.title;
   const images = opts.images ?? [];
 
@@ -246,12 +261,16 @@ export function patientHandoutHtml(
           .join("")}</ul></section>`
       : "";
 
-  return `<!doctype html><html><head><meta charset="utf-8">
+  return `<!doctype html><html lang="${esc(language)}"><head><meta charset="utf-8">
 <title>${esc(heading)}</title>
+${fontHref ? `<link rel="stylesheet" href="${esc(fontHref)}">` : ""}
 <style>
   @page { size: A4; margin: 14mm; }
   * { box-sizing: border-box; }
-  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1a1a1a; margin: 0; line-height: 1.5; font-size: 12pt; }
+  body { font-family: ${fontStack ? `${fontStack}, ` : ""}system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1a1a1a; margin: 0; line-height: 1.5; font-size: 12pt; }
+  /* Kannada and Malayalam sit lower and need more room between lines than
+     Latin does; at 1.5 the vowel signs collide with the line above. */
+  ${fontStack ? "body { line-height: 1.75; }" : ""}
   header { border-bottom: 2px solid #1a1a1a; padding-bottom: 8px; margin-bottom: 16px; }
   /* The mark and the name on one line, the way the screen shows them. The
      logo is a wordmark, so it needs real height to be legible at all. */
@@ -296,6 +315,10 @@ export function patientHandoutHtml(
   .step .when { min-width: 110px; font-weight: 600; }
   footer { margin-top: 20px; padding-top: 8px; border-top: 1px solid #ddd; font-size: 9pt; color: #555; }
   .note { font-style: italic; margin-bottom: 5px; }
+  /* The English disclaimer under its translation. Kept, not replaced: this
+     is the one sentence on the sheet where a clumsy translation would
+     matter, and nothing is lost by printing both. */
+  .note.en { font-size: 8.5pt; opacity: .8; }
 </style></head><body>
 <header>
   <div class="mast">
@@ -303,7 +326,7 @@ export function patientHandoutHtml(
     <div class="clinic">${esc(clinic)}</div>
   </div>
   <h1>${esc(heading)}</h1>
-  <div class="kicker">What this treatment involves</div>
+  <div class="kicker">${esc(t.kicker)}</div>
 </header>
 ${opts.cover ? `<section class="cover"><img src="${esc(opts.cover)}" alt=""></section>` : ""}
 ${paragraphs(article.patient_summary)}
@@ -312,16 +335,17 @@ ${cards.length ? `<div class="cards">${cards
     .join("")}</div>` : ""}
 ${images.length ? `<section class="pictures">${images
     .map((src) => `<img src="${esc(src)}" alt="Illustration of the treatment">`)
-    .join("")}<p class="caption">${esc(ILLUSTRATION_CAPTION)}</p></section>` : ""}
-${list(facts.dos, "✓", "Please do")}
-${list(facts.donts, "✗", "Please don't")}
-${facts.timeline?.length ? `<section class="timeline"><h2>What happens, and when</h2>${facts.timeline
+    .join("")}<p class="caption">${esc(t.illustration)}</p></section>` : ""}
+${list(facts.dos, "✓", t.please_do)}
+${list(facts.donts, "✗", t.please_dont)}
+${facts.timeline?.length ? `<section class="timeline"><h2>${esc(t.timeline)}</h2>${facts.timeline
     .map((s) => `<div class="step"><div class="when">${esc(s.when)}</div><div>${esc(s.what)}</div></div>`)
     .join("")}</section>` : ""}
-${refs(opts.videos, "Videos to watch")}
-${refs(opts.links, "Read more")}
+${refs(opts.videos, t.videos)}
+${refs(opts.links, t.read_more)}
 <footer>
-  <p class="note">${esc(PATIENT_SUMMARY_DISCLAIMER)}</p>
+  <p class="note">${esc(t.disclaimer)}</p>
+  ${language === "en" ? "" : `<p class="note en">${esc(englishDisclaimer())}</p>`}
   <p>${esc(clinic)} · ${CLINIC_ADDRESS_LINES.map(esc).join(", ")} · ${CLINIC_PHONES.map((p) => esc(p.label)).join(" · ")}</p>
 </footer>
 </body></html>`;

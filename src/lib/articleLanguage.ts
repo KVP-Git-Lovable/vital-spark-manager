@@ -137,6 +137,106 @@ export const LANGUAGE_FONT_STACK: Record<ArticleLanguage, string> = {
   hi: "'Noto Sans Devanagari', 'Nirmala UI', 'Mangal', sans-serif",
 };
 
+/**
+ * The fixed words around the article — headings and card labels.
+ *
+ * Not clinical content and not AI output: a short, closed list of structural
+ * labels, written down once. They are deliberately NOT part of the doctor's
+ * approval workflow, because "Please do" is not a clinical claim and putting it
+ * through a review queue would mean a Kannada article kept English headings
+ * until somebody signed off on the word for "sessions".
+ *
+ * The disclaimer is the exception worth naming: it carries meaning, so it is
+ * shown in the patient's language AND in English underneath, rather than
+ * replaced. Nothing is lost if the translation is clumsy.
+ */
+export interface HandoutLabels {
+  kicker: string;
+  glance: string;
+  please_do: string;
+  please_dont: string;
+  timeline: string;
+  videos: string;
+  read_more: string;
+  disclaimer: string;
+  illustration: string;
+  facts: Record<"sessions" | "each_visit" | "downtime" | "comfort" | "results_when", string>;
+}
+
+const EN_LABELS: HandoutLabels = {
+  kicker: "What this treatment involves",
+  glance: "At a glance",
+  please_do: "Please do",
+  please_dont: "Please don't",
+  timeline: "What happens, and when",
+  videos: "Videos to watch",
+  read_more: "Read more",
+  disclaimer: "This explains the treatment in general. It is not personal medical advice — your doctor will tell you what applies to you.",
+  illustration: "Drawing used to explain the treatment — not a photograph of a patient, and not a picture of your own result.",
+  facts: {
+    sessions: "Sessions", each_visit: "Each visit", downtime: "Downtime",
+    comfort: "How it feels", results_when: "Results show",
+  },
+};
+
+export const HANDOUT_LABELS: Record<ArticleLanguage, HandoutLabels> = {
+  en: EN_LABELS,
+  kn: {
+    kicker: "ಈ ಚಿಕಿತ್ಸೆ ಏನು ಒಳಗೊಂಡಿದೆ",
+    glance: "ಒಂದು ನೋಟದಲ್ಲಿ",
+    please_do: "ಮಾಡಿ",
+    please_dont: "ಮಾಡಬೇಡಿ",
+    timeline: "ಏನಾಗುತ್ತದೆ, ಯಾವಾಗ",
+    videos: "ನೋಡಬೇಕಾದ ವಿಡಿಯೋಗಳು",
+    read_more: "ಹೆಚ್ಚು ಓದಿ",
+    disclaimer: "ಇದು ಚಿಕಿತ್ಸೆಯ ಸಾಮಾನ್ಯ ಮಾಹಿತಿ. ಇದು ನಿಮಗಾಗಿ ನೀಡಿದ ವೈಯಕ್ತಿಕ ವೈದ್ಯಕೀಯ ಸಲಹೆ ಅಲ್ಲ — ನಿಮಗೆ ಏನು ಅನ್ವಯಿಸುತ್ತದೆ ಎಂದು ನಿಮ್ಮ ವೈದ್ಯರು ತಿಳಿಸುತ್ತಾರೆ.",
+    illustration: "ಚಿಕಿತ್ಸೆಯನ್ನು ವಿವರಿಸಲು ಬಳಸಿದ ಚಿತ್ರ — ಇದು ಯಾವುದೇ ರೋಗಿಯ ಛಾಯಾಚಿತ್ರವಲ್ಲ, ನಿಮ್ಮ ಫಲಿತಾಂಶದ ಚಿತ್ರವೂ ಅಲ್ಲ.",
+    facts: {
+      sessions: "ಸಿಟ್ಟಿಂಗ್‌ಗಳು", each_visit: "ಪ್ರತಿ ಭೇಟಿ", downtime: "ವಿಶ್ರಾಂತಿ ಅವಧಿ",
+      comfort: "ಹೇಗೆ ಅನಿಸುತ್ತದೆ", results_when: "ಫಲಿತಾಂಶ ಯಾವಾಗ",
+    },
+  },
+  ml: {
+    kicker: "ഈ ചികിത്സയിൽ എന്തൊക്കെയുണ്ട്",
+    glance: "ഒറ്റനോട്ടത്തിൽ",
+    please_do: "ചെയ്യുക",
+    please_dont: "ചെയ്യരുത്",
+    timeline: "എന്ത് സംഭവിക്കും, എപ്പോൾ",
+    videos: "കാണേണ്ട വീഡിയോകൾ",
+    read_more: "കൂടുതൽ വായിക്കുക",
+    disclaimer: "ഇത് ചികിത്സയെക്കുറിച്ചുള്ള പൊതുവായ വിവരമാണ്. ഇത് നിങ്ങൾക്കുള്ള വ്യക്തിഗത വൈദ്യോപദേശമല്ല — നിങ്ങൾക്ക് എന്താണ് ബാധകമെന്ന് ഡോക്ടർ പറയും.",
+    illustration: "ചികിത്സ വിശദീകരിക്കാൻ ഉപയോഗിച്ച ചിത്രം — ഇത് ഒരു രോഗിയുടെ ഫോട്ടോയല്ല, നിങ്ങളുടെ ഫലത്തിന്റെ ചിത്രവുമല്ല.",
+    facts: {
+      sessions: "സിറ്റിങ്ങുകൾ", each_visit: "ഓരോ സന്ദർശനം", downtime: "വിശ്രമ സമയം",
+      comfort: "എങ്ങനെ തോന്നും", results_when: "ഫലം എപ്പോൾ",
+    },
+  },
+  hi: {
+    kicker: "इस इलाज में क्या होता है",
+    glance: "एक नज़र में",
+    please_do: "यह करें",
+    please_dont: "यह न करें",
+    timeline: "क्या होगा, और कब",
+    videos: "देखने के लिए वीडियो",
+    read_more: "और पढ़ें",
+    disclaimer: "यह इलाज की सामान्य जानकारी है। यह आपके लिए दी गई निजी चिकित्सा सलाह नहीं है — आपके लिए क्या सही है, यह आपके डॉक्टर बताएंगे।",
+    illustration: "इलाज समझाने के लिए बनाया गया चित्र — यह किसी मरीज़ की तस्वीर नहीं है, और न ही आपके नतीजे की।",
+    facts: {
+      sessions: "सिटिंग", each_visit: "हर विज़िट", downtime: "आराम का समय",
+      comfort: "कैसा लगता है", results_when: "नतीजे कब",
+    },
+  },
+};
+
+export function handoutLabels(language: ArticleLanguage): HandoutLabels {
+  return HANDOUT_LABELS[language] ?? EN_LABELS;
+}
+
+/** English alongside, for the one line where a clumsy translation would matter. */
+export function englishDisclaimer(): string {
+  return EN_LABELS.disclaimer;
+}
+
 /** The Google Fonts family name for a script, or null for English. */
 export const LANGUAGE_WEBFONT: Record<ArticleLanguage, string | null> = {
   en: null,

@@ -26,9 +26,12 @@ import { Link } from "react-router-dom";
  * only for a URL that is not known until after an await - its navigate()
  * disowns the window first and can fail silently.
  */
-function openPatientVersion(article: { id: string; title: string }) {
-  const url = `/knowledge/${article.id}/patient?service=${encodeURIComponent(article.title)}`;
-  window.open(url, "_blank", "noopener,noreferrer");
+function openPatientVersion(article: { id: string; title: string }, patientId?: string) {
+  const params = new URLSearchParams({ service: article.title });
+  // Carried so the page can offer "Send on WhatsApp". The page reads the
+  // patient through its own queries; this is only which patient is in the room.
+  if (patientId) params.set("patient", patientId);
+  window.open(`/knowledge/${article.id}/patient?${params}`, "_blank", "noopener,noreferrer");
 }
 
 interface Props { patientId: string; serviceIds?: (string | null)[]; serviceNames?: string[]; onCopyCare?: (text: string, serviceId: string) => void; }
@@ -87,7 +90,7 @@ export function ClinicalGuidelines({ patientId, serviceIds = [], serviceNames = 
                 type="button"
                 data-testid="patient-view-toggle"
                 className="min-w-0 flex-1 break-words text-left text-sm font-medium transition-colors hover:text-primary motion-reduce:transition-none"
-                onClick={() => (hasPatientView ? openPatientVersion(a) : toggleClinical())}
+                onClick={() => (hasPatientView ? openPatientVersion(a, patientId) : toggleClinical())}
               >
                 {a.title}
                 {a.is_critical && <Badge variant="destructive" className="ml-2">Critical</Badge>}
@@ -100,7 +103,7 @@ export function ClinicalGuidelines({ patientId, serviceIds = [], serviceNames = 
                   size="sm" variant="outline"
                   data-testid="show-patient-version"
                   className="h-auto shrink-0 gap-1.5 px-2 py-1 text-xs"
-                  onClick={() => openPatientVersion(a)}
+                  onClick={() => openPatientVersion(a, patientId)}
                 >
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden />
                   <span className="hidden sm:inline">Show patient version</span>

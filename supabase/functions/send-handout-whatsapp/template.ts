@@ -22,10 +22,27 @@ export function isWithinServiceWindow(lastInboundAt: string | null | undefined, 
   return age >= 0 && age < SERVICE_WINDOW_MS;
 }
 
+/**
+ * The body of the approved WhatsApp template, written down here.
+ *
+ * The template itself lives at Meta and cannot be read from the code, so this
+ * records what was submitted. It matters because a patient inside the 24-hour
+ * window is sent a free-form message built below, and one outside it is sent
+ * this template - and the two should not greet the same patient differently
+ * depending on when they last wrote. The test holds them to each other.
+ *
+ * It does not start or end with a variable: WhatsApp refuses a template body
+ * that does, which is why "Hello " and "Thank you." are not decoration.
+ */
+export const HANDOUT_TEMPLATE_BODY =
+  "Hello {{1}}, here is the information sheet for your {{2}} at The Skin Clinic. Thank you.";
+
 /** What the patient reads above the attachment, inside the 24-hour window. */
 export function handoutBody(name: string, treatment: string): string {
   const who = name.trim().split(/\s+/)[0] || "there";
-  return `Hello ${who}, here is the information sheet for your ${treatment.trim()} at The Skin Clinic. Please read it before your visit, and reply here if you have any questions.`;
+  return HANDOUT_TEMPLATE_BODY
+    .replace("{{1}}", who)
+    .replace("{{2}}", treatment.trim());
 }
 
 /**

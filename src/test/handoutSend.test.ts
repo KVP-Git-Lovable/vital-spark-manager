@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
-  explainTwilioError, handoutBody, handoutMediaPath, handoutSessionParams,
-  handoutTemplateParams, isWithinServiceWindow,
+  explainTwilioError, handoutBody, HANDOUT_TEMPLATE_BODY, handoutMediaPath,
+  handoutSessionParams, handoutTemplateParams, isWithinServiceWindow,
 } from "../../supabase/functions/send-handout-whatsapp/template";
 
 /**
@@ -97,6 +97,20 @@ describe("the patient's name", () => {
   it("does not greet an empty name with a comma and nothing else", () => {
     expect(handoutBody("", "Peel")).toContain("Hello there,");
     expect(handoutBody("   ", "Peel")).toContain("Hello there,");
+  });
+
+  it("reads the same whether or not the patient wrote recently", () => {
+    // Inside the 24-hour window the clinic sends a free-form message; outside
+    // it, the approved template. Same patient, same sheet - so the same words.
+    // Nothing else compares them: the template lives at Meta.
+    expect(handoutBody("Priya Shetty", "Hydrafacial")).toBe(
+      HANDOUT_TEMPLATE_BODY.replace("{{1}}", "Priya").replace("{{2}}", "Hydrafacial"),
+    );
+  });
+
+  it("neither starts nor ends with a variable, which WhatsApp refuses", () => {
+    expect(HANDOUT_TEMPLATE_BODY.startsWith("{{")).toBe(false);
+    expect(HANDOUT_TEMPLATE_BODY.trimEnd().endsWith("}}")).toBe(false);
   });
 
   it("uses the same first name in the template variables", () => {

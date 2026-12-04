@@ -353,6 +353,42 @@ describe("the query that feeds all of this", () => {
     // The earlier version fetched every photo for every patient and took the
     // most recent, which paired a hand's percentage with a photo of a face.
     const src = panel();
-    expect(src).toMatch(/from\("patient_photos"\)\s*\.select\("id,photo_url"\)\.in\("id", afterPhotoIds\)/);
+    expect(src).toMatch(/from\("patient_photos"\)\s*\.select\("id,photo_url"\)\.in\("id", cardPhotoIds\)/);
+  });
+
+  it("fetches both halves of the comparison, not only the after", () => {
+    // beforePhotoId was carried through every layer and then dropped here, so
+    // the card could only show what somebody looked like afterwards. A single
+    // "after" says a treatment happened; the pair is what shows what it did.
+    const src = panel();
+    // Scoped to the cardPhotoIds block. A lazy match across the whole file
+    // would be satisfied by the facedPhotoIds flatMap further down, and pass
+    // happily while this query had gone back to the after alone.
+    const block = src.slice(src.indexOf("cardPhotoIds"), src.indexOf("facedPhotoIds"));
+    expect(block).toMatch(/flatMap\(\(p\) => \[p\.beforePhotoId, p\.afterPhotoId\]\)/);
+  });
+
+  it("masks both halves of a face comparison", () => {
+    // The pair is all-or-nothing, so masking only the after would leave every
+    // face comparison permanently half-drawn and therefore permanently
+    // withheld - which is indistinguishable, on screen, from being broken.
+    const src = panel();
+    const faced = src.slice(src.indexOf("facedPhotoIds"));
+    expect(faced).toMatch(/flatMap\(\(p\) => \[p\.beforePhotoId, p\.afterPhotoId\]\)/);
+  });
+
+  it("does not show the after photograph twice in one card", () => {
+    // The 56px mark IS the after photo. With the comparison right below it,
+    // the same picture appeared twice and read as a rendering fault.
+    const src = panel();
+    expect(src).toMatch(/photoUrl=\{pair \? null : shown\}/);
+  });
+
+  it("decides the pair through photoDisclosure, never in the card", () => {
+    // photoDisclosure.ts is the one place that rule may live. A card that
+    // reached its own conclusion is how an unmasked face reaches a stranger.
+    const src = panel();
+    expect(src).toContain("disclosedPair(patient.areaKey");
+    expect(src).not.toMatch(/areaKey === "face"/);
   });
 });

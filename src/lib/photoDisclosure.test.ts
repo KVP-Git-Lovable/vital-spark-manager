@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { photoDisclosure, disclosedPhotoUrl } from "./photoDisclosure";
+import { photoDisclosure, disclosedPhotoUrl, disclosedPair } from "./photoDisclosure";
 import { maskedName } from "./maskedName";
 
 /**
@@ -128,5 +128,68 @@ describe("shortening the name", () => {
     for (const bad of ["", "   ", null, undefined, 42, {}]) {
       expect(maskedName(bad)).toBe("****");
     }
+  });
+});
+
+/**
+ * The before/after pair shown to a prospective patient.
+ *
+ * A single "after" says somebody had a treatment. The pair is what shows them
+ * what changed - and it is also twice the chance of putting an unmasked face
+ * on screen, so the rules have to hold for both halves at once.
+ */
+describe("the pair a prospective patient is shown", () => {
+  const B = "https://x/before.jpg";
+  const BM = "https://x/masked/before.jpg";
+  const A = "https://x/after.jpg";
+  const AM = "https://x/masked/after.jpg";
+
+  it("shows a cleared area as it is", () => {
+    expect(disclosedPair("hand", B, null, A, null)).toEqual({ before: B, after: A });
+  });
+
+  it("shows a face only as the two masked copies", () => {
+    expect(disclosedPair("face", B, BM, A, AM)).toEqual({ before: BM, after: AM });
+  });
+
+  it("withholds the pair when only the after has been masked", () => {
+    // Half a comparison under a heading promising a before invites the reader
+    // to imagine the missing half - and the card still has its thumbnail.
+    expect(disclosedPair("face", B, null, A, AM)).toBeNull();
+  });
+
+  it("withholds the pair when only the before has been masked", () => {
+    expect(disclosedPair("face", B, BM, A, null)).toBeNull();
+  });
+
+  it("never falls back to the originals for a face", () => {
+    const pair = disclosedPair("face", B, null, A, null);
+    expect(pair).toBeNull();
+    expect(JSON.stringify(pair)).not.toContain("before.jpg");
+  });
+
+  it("withholds an intimate area even when both photographs exist", () => {
+    for (const area of ["chest", "abdomen", "back", "underarm"]) {
+      expect(disclosedPair(area, B, BM, A, AM), area).toBeNull();
+    }
+  });
+
+  it("withholds an area nobody has classified", () => {
+    for (const area of ["other", "", null, undefined, "elbow"]) {
+      expect(disclosedPair(area, B, null, A, null), String(area)).toBeNull();
+    }
+  });
+
+  it("refuses to caption one photograph as both halves", () => {
+    // skin_progress pointing at the same row twice would otherwise be rendered
+    // as a change the records do not show.
+    expect(disclosedPair("hand", A, null, A, null)).toBeNull();
+    expect(disclosedPair("face", B, AM, A, AM)).toBeNull();
+  });
+
+  it("withholds the pair when a photograph is missing entirely", () => {
+    expect(disclosedPair("hand", null, null, A, null)).toBeNull();
+    expect(disclosedPair("hand", B, null, null, null)).toBeNull();
+    expect(disclosedPair("hand", "   ", null, A, null)).toBeNull();
   });
 });

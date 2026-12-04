@@ -30,8 +30,18 @@ import { maskPhoto } from "@/lib/maskPhoto";
 const BUCKET = "patient-photos";
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 
-/** Masks attempted per visit to the panel, so one screen cannot run away. */
-const PER_PASS = 5;
+/**
+ * Masks attempted per visit to the panel, so one screen cannot run away.
+ *
+ * Twelve, not five. A service shows at most TOP_PATIENT_COUNT (5) patients and
+ * each contributes a before AND an after, so a full set is ten. At five, a
+ * panel could never finish one service in a sitting: the comparison is
+ * all-or-nothing, so every pair whose second half fell outside the pass stayed
+ * withheld, and the screen looked broken rather than busy. The ceiling still
+ * holds - it is bounded by the top patients, and each photograph is masked
+ * once ever - so this is the same guard with the right number in it.
+ */
+const PER_PASS = 12;
 
 interface MaskRow {
   photo_id: string;

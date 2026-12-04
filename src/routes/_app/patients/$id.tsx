@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import PatientDetail from "@/pages/pages/PatientDetail";
+import PatientDetail from "@/pages/PatientDetail";
 import { ProtectedRoute } from "@/components/auth/RouteGuards";
 
 export const Route = createFileRoute("/_app/patients/$id")({

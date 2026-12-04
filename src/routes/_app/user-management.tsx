@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AdminRoute } from "@/components/auth/RouteGuards";
-import UserManagement from "@/pages/pages/UserManagement";
+import UserManagement from "@/pages/UserManagement";
 
 export const Route = createFileRoute("/_app/user-management")({
   component: () => (

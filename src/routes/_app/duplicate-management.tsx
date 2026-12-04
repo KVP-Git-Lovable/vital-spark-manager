@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import DuplicateManagement from "@/pages/pages/DuplicateManagement";
+import DuplicateManagement from "@/pages/DuplicateManagement";
 import { ProtectedRoute } from "@/components/auth/RouteGuards";
 
 export const Route = createFileRoute("/_app/duplicate-management")({

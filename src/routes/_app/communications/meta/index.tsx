@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import MetaHub from "@/pages/pages/communications/meta/MetaHub";
+import MetaHub from "@/pages/communications/meta/MetaHub";
 import { ProtectedRoute } from "@/components/auth/RouteGuards";
 
 export const Route = createFileRoute("/_app/communications/meta/")({

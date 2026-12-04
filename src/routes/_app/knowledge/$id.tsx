@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import KnowledgeArticleDetail from "@/pages/pages/KnowledgeArticleDetail";
+import KnowledgeArticleDetail from "@/pages/KnowledgeArticleDetail";
 import { ProtectedRoute } from "@/components/auth/RouteGuards";
 
 export const Route = createFileRoute("/_app/knowledge/$id")({

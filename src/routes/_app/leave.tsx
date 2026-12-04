@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import LeaveManagement from "@/pages/pages/LeaveManagement";
+import LeaveManagement from "@/pages/LeaveManagement";
 import { ProtectedRoute } from "@/components/auth/RouteGuards";
 
 export const Route = createFileRoute("/_app/leave")({

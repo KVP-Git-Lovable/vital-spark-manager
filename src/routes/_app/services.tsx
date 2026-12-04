@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ProtectedRoute } from "@/components/auth/RouteGuards";
-import Services from "@/pages/pages/Services";
+import Services from "@/pages/Services";
 
 export const Route = createFileRoute("/_app/services")({
   component: () => (

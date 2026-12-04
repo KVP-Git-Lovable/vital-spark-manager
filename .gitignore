@@ -28,3 +28,7 @@ supabase/.temp/
 # Generated review pages. These carry patient names and photo URLs, so they
 # stay out of the repository - they are built on demand and sent to the user.
 reports/
+
+# Build output from vite/nitro (TanStack Start)
+.output
+.wrangler

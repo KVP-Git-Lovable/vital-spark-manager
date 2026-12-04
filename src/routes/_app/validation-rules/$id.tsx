@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ProtectedRoute } from "@/components/auth/RouteGuards";
-import ValidationRuleBuilder from "@/pages/pages/ValidationRuleBuilder";
+import ValidationRuleBuilder from "@/pages/ValidationRuleBuilder";
 
 export const Route = createFileRoute("/_app/validation-rules/$id")({
   component: () => (

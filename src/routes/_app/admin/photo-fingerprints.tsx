@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import PhotoFingerprints from "@/pages/pages/admin/PhotoFingerprints";
+import PhotoFingerprints from "@/pages/admin/PhotoFingerprints";
 import { ProtectedRoute } from "@/components/auth/RouteGuards";
 
 export const Route = createFileRoute("/_app/admin/photo-fingerprints")({

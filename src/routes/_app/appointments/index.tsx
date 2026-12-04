@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import Appointments from "@/pages/pages/Appointments";
+import Appointments from "@/pages/Appointments";
 import { ProtectedRoute } from "@/components/auth/RouteGuards";
 
 export const Route = createFileRoute("/_app/appointments/")({

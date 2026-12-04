@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ProtectedRoute } from "@/components/auth/RouteGuards";
-import SurveyTemplates from "@/pages/pages/SurveyTemplates";
+import SurveyTemplates from "@/pages/SurveyTemplates";
 
 export const Route = createFileRoute("/_app/survey-templates/")({
   component: () => (

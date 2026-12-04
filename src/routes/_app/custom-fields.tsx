@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import CustomFields from "@/pages/pages/CustomFields";
+import CustomFields from "@/pages/CustomFields";
 import { ProtectedRoute } from "@/components/auth/RouteGuards";
 
 export const Route = createFileRoute("/_app/custom-fields")({

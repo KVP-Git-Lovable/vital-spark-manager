@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import FeedbackRcaDetail from "@/pages/pages/FeedbackRcaDetail";
+import FeedbackRcaDetail from "@/pages/FeedbackRcaDetail";
 import { ProtectedRoute } from "@/components/auth/RouteGuards";
 
 export const Route = createFileRoute("/_app/feedback-rca/$id")({

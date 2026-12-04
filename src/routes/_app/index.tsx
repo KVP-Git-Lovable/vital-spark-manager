@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import Index from "@/pages/pages/Index";
+import Index from "@/pages/Index";
 import { ProtectedRoute } from "@/components/auth/RouteGuards";
 
 export const Route = createFileRoute("/_app/")({

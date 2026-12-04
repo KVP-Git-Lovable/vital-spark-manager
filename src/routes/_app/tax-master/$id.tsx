@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ProtectedRoute } from "@/components/auth/RouteGuards";
-import TaxMasterDetail from "@/pages/pages/TaxMasterDetail";
+import TaxMasterDetail from "@/pages/TaxMasterDetail";
 
 export const Route = createFileRoute("/_app/tax-master/$id")({
   component: () => (

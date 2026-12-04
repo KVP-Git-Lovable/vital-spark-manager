@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import ProcedureNew from "@/pages/pages/ProcedureNew";
+import ProcedureNew from "@/pages/ProcedureNew";
 import { ProtectedRoute } from "@/components/auth/RouteGuards";
 
 export const Route = createFileRoute("/_app/procedures/new")({

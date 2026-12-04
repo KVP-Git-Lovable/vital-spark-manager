@@ -1,5 +1,5 @@
 import { useState, useRef } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "@/lib/router-compat";
 import { Save, Building2, Clock, Users, Plus, Trash2, Loader2, Ruler, Calendar } from "lucide-react";
 import UnitMaster from "./UnitMaster";
 import { HolidayCalendar } from "@/components/settings/HolidayCalendar";

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "@/lib/router-compat";
 import { AlertTriangle, Gauge, Search, Star } from "lucide-react";
 import { format, formatDistanceToNowStrict } from "date-fns";
 import { useRcaCases } from "@/hooks/useFeedbackRca";

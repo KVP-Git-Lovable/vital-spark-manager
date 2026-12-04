@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link } from "@/lib/router-compat";
 import { FileText, MessageCircle, MessagesSquare, Settings2 } from "lucide-react";
 import { WalletBalanceCard } from "@/components/communications/WalletBalanceCard";
 import { Card, CardContent } from "@/components/ui/card";

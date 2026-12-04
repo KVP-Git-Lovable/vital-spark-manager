@@ -1,4 +1,4 @@
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "@/lib/router-compat";
 import { PatientVersion } from "@/components/knowledge/PatientVersion";
 import { patientVersionUrl } from "@/lib/knowledge";
 

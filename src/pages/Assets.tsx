@@ -9,7 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { motion } from "framer-motion";
 import { Package, Plus, Search, Building2, AlertTriangle, Pencil } from "lucide-react";
 import { AssetFormDialog } from "@/components/assets/AssetFormDialog";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "@/lib/router-compat";
 import { primaryVendorContact } from "@/lib/vendorContacts";
 import { IssueFormDialog } from "@/components/assets/IssueFormDialog";
 import { AssetDetailSheet } from "@/components/assets/AssetDetailSheet";

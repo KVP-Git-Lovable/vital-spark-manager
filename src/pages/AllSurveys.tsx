@@ -19,7 +19,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ClipboardCheck, ChevronDown, Filter, X, Eye, Package, Stethoscope, Pencil } from "lucide-react";
 import { format, subDays, startOfDay } from "date-fns";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "@/lib/router-compat";
 import { toast } from "sonner";
 import { approveSurveyResponse } from "@/lib/surveyApproval";
 import { useModuleListViews } from "@/hooks/useModuleListViews";

@@ -1,4 +1,4 @@
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams } from "@/lib/router-compat";
 import { MarketingDashboard } from "./MarketingDashboard";
 import { CampaignWizard } from "./CampaignWizard";
 import { CampaignAnalytics } from "./CampaignAnalytics";

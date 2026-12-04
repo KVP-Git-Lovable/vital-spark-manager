@@ -1,5 +1,5 @@
 import { usePatientFeedback } from "@/hooks/usePatientFeedback";
-import { Link } from "react-router-dom";
+import { Link } from "@/lib/router-compat";
 import { MessageSquareHeart, Star, Gauge, AlertTriangle } from "lucide-react";
 import { format } from "date-fns";
 import { StatCard } from "@/components/dashboard/StatCard";

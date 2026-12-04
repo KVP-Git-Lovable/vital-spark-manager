@@ -1,6 +1,6 @@
 import { useState, useRef } from "react";
 import { numVal } from "@/lib/numberInput";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "@/lib/router-compat";
 import { Plus, Search, Edit, Trash2, Loader2, Phone, Mail, Camera, UserCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { TimePicker12h } from "@/components/shared/TimePicker12h";

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { decisionRowClass } from "@/lib/feedbackCaseDecision";
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link } from "@/lib/router-compat";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { ArrowLeft, Download, FileText, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";

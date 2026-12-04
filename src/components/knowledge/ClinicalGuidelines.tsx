@@ -14,7 +14,7 @@ import { printPatientHandout } from "@/lib/patientHandout";
 import { reserveTab } from "@/lib/newTab";
 import { isEmbedded } from "@/lib/embeddedPreview";
 import { PatientVersionDialog, type PatientVersionTarget } from "./PatientVersion";
-import { Link } from "react-router-dom";
+import { Link } from "@/lib/router-compat";
 
 interface Props { patientId: string; serviceIds?: (string | null)[]; serviceNames?: string[]; onCopyCare?: (text: string, serviceId: string) => void; }
 export function ClinicalGuidelines({ patientId, serviceIds = [], serviceNames = [], onCopyCare }: Props) {

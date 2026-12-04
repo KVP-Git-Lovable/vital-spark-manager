@@ -58,7 +58,7 @@ vi.mock("./ArticleEngagement", () => ({
   ArticleEngagement: () => <div>feedback</div>,
   EngagementMeter: () => <div>meter</div>,
 }));
-vi.mock("react-router-dom", () => ({ Link: ({ children }: { children: React.ReactNode }) => <a href="#x">{children}</a> }));
+vi.mock("@/lib/router-compat", () => ({ Link: ({ children }: { children: React.ReactNode }) => <a href="#x">{children}</a> }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 /** Whether this render is pretending to be inside the Lovable editor's frame. */

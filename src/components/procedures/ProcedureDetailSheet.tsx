@@ -23,7 +23,7 @@ import { usePrescriptionPreview } from "@/hooks/usePrescriptionPreview";
 import { withSortOrder } from "@/lib/prescriptionOrder";
 import { MAX_DATETIME, MIN_DATETIME, isPlausibleIso } from "@/lib/dateInput";
 
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "@/lib/router-compat";
 import { format } from "date-fns";
 import { Save, Trash2, Pill, Camera, Plus, Paperclip, X, Sparkles, Loader2, Download, MessageCircle, Repeat, Receipt, HeartPulse, ClipboardList, StickyNote, Eye, FileText, CalendarClock, ExternalLink, Stethoscope } from "lucide-react";
 

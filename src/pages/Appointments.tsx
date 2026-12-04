@@ -21,7 +21,7 @@ import { DateInput } from "@/components/shared/DateInput";
 import { CalendarPopover } from "@/components/shared/CalendarPopover";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { useState, useCallback, useRef, useMemo, useEffect, lazy, Suspense } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "@/lib/router-compat";
 import { useUrlPanel } from "@/hooks/useUrlPanel";
 import { shouldOpenNewAppointment } from "@/lib/openNewAppointment";
 import { useModuleListViews } from "@/hooks/useModuleListViews";

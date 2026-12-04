@@ -6,7 +6,7 @@ import { format } from "date-fns";
 import type { ReportColumn } from "@/lib/reportsCatalog";
 import { cn } from "@/lib/utils";
 import { formatMoneyExact, formatNumber } from "@/lib/currency";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "@/lib/router-compat";
 import { displayDate } from "@/lib/dateInput";
 
 interface Props {

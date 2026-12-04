@@ -40,7 +40,7 @@ import {
   MoreHorizontal,
 } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation } from "@/lib/router-compat";
 import { useEffect } from "react";
 import skinClinicLogo from "@/assets/skin-clinic-logo.png";
 import {

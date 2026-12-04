@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { AppLoadingScreen } from "@/components/shared/AppLoadingScreen";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { Navigate, useSearchParams } from "@/lib/router-compat";
 import { Loader2, ShieldCheck, ShieldX } from "lucide-react";
 import skinClinicLogo from "@/assets/skin-clinic-logo.png";
 import { Button } from "@/components/ui/button";

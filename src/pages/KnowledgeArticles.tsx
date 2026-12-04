@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "@/lib/router-compat";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, Plus, Search, Settings, SlidersHorizontal, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";

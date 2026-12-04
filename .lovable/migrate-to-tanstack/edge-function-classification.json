@@ -1,0 +1,478 @@
+{
+ "functions": [
+  {
+   "name": "bolna-book-appointment",
+   "classification": "unknown",
+   "signal": "no call sites in src/",
+   "outcome": "left"
+  },
+  {
+   "name": "case-analysis",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s); only Deno import is std/http serve (translatable)",
+   "outcome": "left"
+  },
+  {
+   "name": "comms-journey-actions",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "comms-mailchimp-api",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "comms-mailchimp-webhook",
+   "classification": "webhook receiver",
+   "signal": "name or signature check shows an outside caller",
+   "outcome": "left"
+  },
+  {
+   "name": "comms-process-journeys",
+   "classification": "called by other functions",
+   "signal": "called from comms-journey-actions",
+   "outcome": "left"
+  },
+  {
+   "name": "comms-twilio-balance",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "comms-whatsapp-config",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "comms-whatsapp-status-webhook",
+   "classification": "webhook receiver",
+   "signal": "name or signature check shows an outside caller",
+   "outcome": "left"
+  },
+  {
+   "name": "comms-whatsapp-templates",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "create-user-account",
+   "classification": "internal-only",
+   "signal": "called from 2 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "elaborate-survey-answer",
+   "classification": "internal-only",
+   "signal": "called from 3 src/ file(s); only Deno import is std/http serve (translatable)",
+   "outcome": "left"
+  },
+  {
+   "name": "elaborate-text",
+   "classification": "internal-only",
+   "signal": "called from 6 src/ file(s); only Deno import is std/http serve (translatable)",
+   "outcome": "left"
+  },
+  {
+   "name": "fix-photo-content-types",
+   "classification": "unknown",
+   "signal": "no call sites in src/",
+   "outcome": "left"
+  },
+  {
+   "name": "generate-invoice-pdf",
+   "classification": "internal-only",
+   "signal": "called from 2 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "generate-prescription-pdf",
+   "classification": "called by other functions",
+   "signal": "called from send-prescription-whatsapp",
+   "outcome": "left"
+  },
+  {
+   "name": "impersonate",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "knowledge-ai",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s); custom response",
+   "outcome": "left"
+  },
+  {
+   "name": "knowledge-cover-image",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s); custom response",
+   "outcome": "left"
+  },
+  {
+   "name": "knowledge-translate",
+   "classification": "unknown",
+   "signal": "no call sites in src/",
+   "outcome": "left"
+  },
+  {
+   "name": "medical-info-ai-elaborate",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "meta-api",
+   "classification": "internal-only",
+   "signal": "called from 15 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "meta-oauth-callback",
+   "classification": "webhook receiver",
+   "signal": "name or signature check shows an outside caller",
+   "outcome": "left"
+  },
+  {
+   "name": "meta-oauth-start",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "meta-token-refresh",
+   "classification": "unknown",
+   "signal": "no call sites in src/",
+   "outcome": "left"
+  },
+  {
+   "name": "notify-record-owner",
+   "classification": "unknown",
+   "signal": "no call sites in src/",
+   "outcome": "left"
+  },
+  {
+   "name": "parse-expense",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s); only Deno import is std/http serve (translatable)",
+   "outcome": "left"
+  },
+  {
+   "name": "patient-360",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s); only Deno import is std/http serve (translatable)",
+   "outcome": "left"
+  },
+  {
+   "name": "patient-engagement",
+   "classification": "internal-only",
+   "signal": "called from 2 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "photo-face-boxes",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s); only Deno import is std/http serve (translatable)",
+   "outcome": "left"
+  },
+  {
+   "name": "portal-auth",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "portal-bot",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s); only Deno import is std/http serve (translatable)",
+   "outcome": "left"
+  },
+  {
+   "name": "portal-data",
+   "classification": "pinned (outside caller / project rule)",
+   "signal": "AGENTS.md rule: portal flags are enforced in portal-data; patient-facing endpoint",
+   "outcome": "left"
+  },
+  {
+   "name": "portal-otp-send",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "portal-otp-verify",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "procedure-ai-elaborate-all",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "procedure-ai-parse",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "purge-appt-dupes",
+   "classification": "unknown",
+   "signal": "no call sites in src/",
+   "outcome": "left"
+  },
+  {
+   "name": "rca-question-ai",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "salesforce-intake",
+   "classification": "unknown",
+   "signal": "no call sites in src/",
+   "outcome": "left"
+  },
+  {
+   "name": "scan-procedure",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "send-appointment-update-whatsapp",
+   "classification": "internal-only",
+   "signal": "called from 2 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "send-appointment-whatsapp",
+   "classification": "called by other functions",
+   "signal": "called from bolna-book-appointment",
+   "outcome": "left"
+  },
+  {
+   "name": "send-followup-whatsapp",
+   "classification": "unknown",
+   "signal": "no call sites in src/",
+   "outcome": "left"
+  },
+  {
+   "name": "send-google-review-whatsapp",
+   "classification": "pinned (outside caller / project rule)",
+   "signal": "AGENTS.md rule: Google review requests go through this function",
+   "outcome": "left"
+  },
+  {
+   "name": "send-handout-whatsapp",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "send-invoice-whatsapp",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "send-prescription-whatsapp",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "send-recurring-appointment-whatsapp",
+   "classification": "unknown",
+   "signal": "no call sites in src/",
+   "outcome": "left"
+  },
+  {
+   "name": "send-recurring-invoice-whatsapp",
+   "classification": "unknown",
+   "signal": "no call sites in src/",
+   "outcome": "left"
+  },
+  {
+   "name": "send-survey-whatsapp",
+   "classification": "internal-only",
+   "signal": "called from 3 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "service-videos-run",
+   "classification": "unknown",
+   "signal": "no call sites in src/",
+   "outcome": "left"
+  },
+  {
+   "name": "sf-backfill-billing-lines",
+   "classification": "unknown",
+   "signal": "no call sites in src/",
+   "outcome": "left"
+  },
+  {
+   "name": "sf-backfill-registered-at",
+   "classification": "unknown",
+   "signal": "no call sites in src/",
+   "outcome": "left"
+  },
+  {
+   "name": "sf-describe-patient-fields",
+   "classification": "unknown",
+   "signal": "no call sites in src/",
+   "outcome": "left"
+  },
+  {
+   "name": "sf-import-all-patients",
+   "classification": "unknown",
+   "signal": "no call sites in src/",
+   "outcome": "left"
+  },
+  {
+   "name": "sf-import-attachments",
+   "classification": "unknown",
+   "signal": "no call sites in src/",
+   "outcome": "left"
+  },
+  {
+   "name": "sf-import-clinical",
+   "classification": "unknown",
+   "signal": "no call sites in src/",
+   "outcome": "left"
+  },
+  {
+   "name": "sf-import-demographics",
+   "classification": "unknown",
+   "signal": "no call sites in src/",
+   "outcome": "left"
+  },
+  {
+   "name": "sf-import-orphan-files",
+   "classification": "unknown",
+   "signal": "no call sites in src/",
+   "outcome": "left"
+  },
+  {
+   "name": "sf-import-pictures",
+   "classification": "unknown",
+   "signal": "no call sites in src/",
+   "outcome": "left"
+  },
+  {
+   "name": "sf-import-therapy-notes",
+   "classification": "unknown",
+   "signal": "no call sites in src/",
+   "outcome": "left"
+  },
+  {
+   "name": "sf-link-missing-patients",
+   "classification": "unknown",
+   "signal": "no call sites in src/",
+   "outcome": "left"
+  },
+  {
+   "name": "sf-match-phones",
+   "classification": "unknown",
+   "signal": "no call sites in src/",
+   "outcome": "left"
+  },
+  {
+   "name": "sf-refresh-patient-names",
+   "classification": "unknown",
+   "signal": "no call sites in src/",
+   "outcome": "left"
+  },
+  {
+   "name": "skin-analysis",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s); only Deno import is std/http serve (translatable)",
+   "outcome": "left"
+  },
+  {
+   "name": "skin-progress-run",
+   "classification": "pinned (outside caller / project rule)",
+   "signal": "nightly scheduled job (skin-progress-nightly) calls it",
+   "outcome": "left"
+  },
+  {
+   "name": "survey-question-image",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s); custom response",
+   "outcome": "left"
+  },
+  {
+   "name": "survey-question-suggest",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "survey-recommend",
+   "classification": "internal-only",
+   "signal": "called from 3 src/ file(s); only Deno import is std/http serve (translatable)",
+   "outcome": "left"
+  },
+  {
+   "name": "survey-template-elaborate",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s); only Deno import is std/http serve (translatable)",
+   "outcome": "left"
+  },
+  {
+   "name": "sync-salesforce-products",
+   "classification": "unknown",
+   "signal": "no call sites in src/",
+   "outcome": "left"
+  },
+  {
+   "name": "sync-salesforce-services",
+   "classification": "unknown",
+   "signal": "no call sites in src/",
+   "outcome": "left"
+  },
+  {
+   "name": "verify-face-match",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "voice-parse-appointment",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "whatsapp-delivery-sync",
+   "classification": "internal-only",
+   "signal": "called from 1 src/ file(s)",
+   "outcome": "left"
+  },
+  {
+   "name": "whatsapp-fallback",
+   "classification": "unknown",
+   "signal": "no call sites in src/",
+   "outcome": "left"
+  },
+  {
+   "name": "whatsapp-send-reply",
+   "classification": "pinned (outside caller / project rule)",
+   "signal": "AGENTS.md rule: WhatsApp replies are sent through this function",
+   "outcome": "left"
+  },
+  {
+   "name": "whatsapp-webhook",
+   "classification": "webhook receiver",
+   "signal": "name or signature check shows an outside caller",
+   "outcome": "left"
+  }
+ ]
+}

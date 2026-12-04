@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "@/lib/router-compat";
 import { Mail, Lock, Loader2, ArrowRight } from "lucide-react";
 import skinClinicLogo from "@/assets/skin-clinic-logo.png";
 import { Input } from "@/components/ui/input";

@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { useStackedTable } from "@/hooks/useStackedTable";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "@/lib/router-compat";
 import { Search, Plus, MoreHorizontal, Phone, Mail, Filter, Loader2, Camera, Trash2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";

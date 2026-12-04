@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/useAuth";
 import { ChangePasswordRequired } from "@/components/auth/ChangePasswordRequired";
 import { ImpersonationBanner } from "@/components/auth/ImpersonationBanner";
-import { useNavigate, Navigate, useLocation, useSearchParams } from "react-router-dom";
+import { useNavigate, Navigate, useLocation, useSearchParams } from "@/lib/router-compat";
 import { AppointmentsModal } from "@/components/modals/AppointmentsModal";
 import { AppointmentDetailModal } from "@/components/modals/AppointmentDetailModal";
 import { ReturnToAppointmentBar } from "@/components/appointments/ReturnToAppointmentBar";

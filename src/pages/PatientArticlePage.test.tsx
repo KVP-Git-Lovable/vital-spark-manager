@@ -69,7 +69,7 @@ vi.mock("@/components/shared/AppLoadingScreen", () => ({ AppLoadingScreen: () =>
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 const search = vi.fn(() => "service=Laser%20Toning%20Treatment&patient=p1");
 const navigated = vi.fn();
-vi.mock("react-router-dom", () => ({
+vi.mock("@/lib/router-compat", () => ({
   useParams: () => ({ id: "a1" }),
   useSearchParams: () => [new URLSearchParams(search())],
   useNavigate: () => navigated,

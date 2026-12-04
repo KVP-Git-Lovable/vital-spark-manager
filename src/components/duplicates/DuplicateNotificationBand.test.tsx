@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 
 const navigate = vi.fn();
-vi.mock("react-router-dom", () => ({ useNavigate: () => navigate }));
+vi.mock("@/lib/router-compat", () => ({ useNavigate: () => navigate }));
 // The band only asks the schema for a field's label.
 vi.mock("@/lib/validation/schema", () => ({
   getObject: () => ({ fields: [{ key: "phone", label: "Phone" }] }),
@@ -120,7 +120,7 @@ describe("the Add Patient form's wiring", () => {
     // `navigate` was used here with no import and typecheck did not complain -
     // it resolved to an ambient global and would have thrown in the browser.
     const text = form();
-    expect(text).toContain('import { useNavigate } from "react-router-dom"');
+    expect(text).toContain('import { useNavigate } from "@/lib/router-compat"');
     expect(text).toContain("const navigate = useNavigate();");
   });
 });

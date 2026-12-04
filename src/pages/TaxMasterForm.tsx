@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { numVal } from "@/lib/numberInput";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "@/lib/router-compat";
 import { ArrowLeft, Save, ChevronsUpDown, Check, X, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

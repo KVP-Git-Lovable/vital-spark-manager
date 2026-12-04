@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link } from "@/lib/router-compat";
 import { format } from "date-fns";
 import { ArrowLeft, Check, Copy, RefreshCw, Settings2, X } from "lucide-react";
 import { toast } from "sonner";

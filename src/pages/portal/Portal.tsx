@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { withDrPrefix } from "@/lib/staffName";
 import { numVal } from "@/lib/numberInput";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "@/lib/router-compat";
 import {
   Home, Calendar, ClipboardList, Camera, Receipt, Pill,
   LogOut, Clock, User, ChevronRight, Plus, Send, Loader2, Stethoscope,

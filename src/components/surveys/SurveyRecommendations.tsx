@@ -12,7 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { approveSurveyResponse } from "@/lib/surveyApproval";
-import { Link } from "react-router-dom";
+import { Link } from "@/lib/router-compat";
 import { FileText } from "lucide-react";
 import { SurveyAuditInfo } from "./SurveyAuditInfo";
 import { useAppointmentSurveyResponses } from "@/hooks/useAppointmentTabData";

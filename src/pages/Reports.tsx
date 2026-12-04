@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link } from "@/lib/router-compat";
 import { motion } from "framer-motion";
 import { ChevronRight, Users, CalendarCheck, IndianRupee, Receipt, Pill, Megaphone, FileX, Percent, Star } from "lucide-react";
 import { REPORTS } from "@/lib/reportsCatalog";

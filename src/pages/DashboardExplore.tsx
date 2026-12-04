@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { DateInput } from "@/components/shared/DateInput";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams } from "@/lib/router-compat";
 import { useQuery } from "@tanstack/react-query";
 import * as XLSX from "xlsx";
 import { format } from "date-fns";

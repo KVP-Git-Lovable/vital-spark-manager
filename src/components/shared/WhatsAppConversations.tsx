@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, isToday, isYesterday } from "date-fns";
-import { Link } from "react-router-dom";
+import { Link } from "@/lib/router-compat";
 import { AlertCircle, Clock3, Loader2, Search, Send } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { DateInput } from "@/components/shared/DateInput";

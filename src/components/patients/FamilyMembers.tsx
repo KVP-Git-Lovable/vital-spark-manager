@@ -33,7 +33,7 @@ import {
 import { Plus, Trash2, Users, Star, Phone, LayoutGrid, List, FileEdit, Eye, Calendar, Activity } from "lucide-react";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "@/lib/router-compat";
 import { PatientFormSheet } from "./PatientFormSheet";
 import { patientAgeLabel } from "@/lib/patientIdentity";
 import type { Tables } from "@/integrations/supabase/types";

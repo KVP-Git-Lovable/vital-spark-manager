@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "@/lib/router-compat";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeft, BookOpen, Copy, Pencil, Printer, Sparkles, Trash2, Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";

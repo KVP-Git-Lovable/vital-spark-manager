@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Users, Star, Phone, Heart } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { motion } from "framer-motion";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "@/lib/router-compat";
 
 interface FamilySummaryCardProps {
   patientId: string;

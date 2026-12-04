@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { DateInput } from "@/components/shared/DateInput";
 import { numVal } from "@/lib/numberInput";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "@/lib/router-compat";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";

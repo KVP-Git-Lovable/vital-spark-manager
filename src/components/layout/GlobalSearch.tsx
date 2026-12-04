@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "@/lib/router-compat";
 import {
   Search, User, CalendarDays, Stethoscope, Receipt, Loader2, ChevronDown,
   UserCog, Sparkles, Pill, Clock, ArrowRight, X, ImageIcon,

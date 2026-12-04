@@ -21,7 +21,7 @@ import {
   startOfYear, endOfYear, subYears, eachDayOfInterval,
   eachHourOfInterval, eachWeekOfInterval, differenceInDays,
 } from "date-fns";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "@/lib/router-compat";
 import { npsBreakdown } from "@/lib/feedbackScores";
 import { useMoneyFormat } from "@/lib/currency";
 import { formatMoneyTile } from "@/lib/currency";

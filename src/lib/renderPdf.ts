@@ -1,4 +1,3 @@
-import * as pdfjs from "pdfjs-dist";
 import workerSrc from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
 /**
@@ -17,7 +16,13 @@ import workerSrc from "pdfjs-dist/build/pdf.worker.min.mjs?url";
  * to refuse - and it is the clinic's own PDF on screen, not a lookalike
  * rebuilt from the record.
  */
-pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
+// pdf.js touches DOM APIs (DOMMatrix) the moment it is imported, which crashes
+// a page rendered on the server - so it is only loaded, in the browser, on use.
+async function loadPdfjs() {
+  const pdfjs = await import("pdfjs-dist");
+  pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
+  return pdfjs;
+}
 
 /** How sharp the rendered pages are. 2 is legible on screen and in print. */
 const SCALE = 2;
@@ -33,6 +38,7 @@ export async function renderPdfToImages(data: ArrayBuffer): Promise<string[]> {
   // pdf.js transfers the buffer to its worker, which detaches it. Anything
   // else holding these bytes - the Download button, say - would find them
   // empty, so it gets its own copy.
+  const pdfjs = await loadPdfjs();
   const doc = await pdfjs.getDocument({ data: data.slice(0) }).promise;
   const pages: string[] = [];
   try {

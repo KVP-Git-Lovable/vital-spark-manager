@@ -47,7 +47,32 @@ export function handoutSessionParams(
 }
 
 /**
- * Outside it: the approved media template, with the PDF passed as a variable.
+ * The part of a handout URL that the approved template interpolates.
+ *
+ * Twilio supports a variable in a media URL only AFTER the domain - its own
+ * example is `www.twilio.com/images/{{1}}` - so the approved template carries
+ * the bucket's address literally and takes just `<articleId>/<language>.pdf`
+ * as its third variable. A template built around a bare `{{3}}` standing for
+ * the whole URL is the shape that gets rejected.
+ *
+ * It is the better shape anyway: the domain is fixed inside the template at
+ * Meta, so the clinic's WhatsApp number cannot be made to attach a file from
+ * anywhere else even if the check in index.ts were ever loosened.
+ *
+ * Returns null when the URL is not under the prefix at all, which index.ts has
+ * already refused - belt and braces, so a future caller cannot smuggle a whole
+ * URL through as a path.
+ */
+export function handoutMediaPath(pdfUrl: string, allowedPrefix: string): string | null {
+  if (!pdfUrl.startsWith(allowedPrefix)) return null;
+  const path = pdfUrl.slice(allowedPrefix.length);
+  // No scheme, no host, no climbing out of the bucket.
+  if (!path || path.startsWith("/") || path.includes("..") || path.includes("://")) return null;
+  return path;
+}
+
+/**
+ * Outside it: the approved media template, with the PDF's path as a variable.
  *
  * Numbered keys, because that is what Twilio's Content Template Builder writes
  * for {{1}}, {{2}}, {{3}} - the invoice sender sends named keys as well as
@@ -55,14 +80,14 @@ export function handoutSessionParams(
  * in the handover notes as numbered, so numbered is what it gets.
  */
 export function handoutTemplateParams(
-  phoneE164: string, from: string, contentSid: string, pdfUrl: string, name: string, treatment: string,
+  phoneE164: string, from: string, contentSid: string, pdfPath: string, name: string, treatment: string,
 ): URLSearchParams {
   const who = name.trim().split(/\s+/)[0] || "there";
   return new URLSearchParams({
     To: withPrefix(phoneE164),
     From: withPrefix(from),
     ContentSid: contentSid,
-    ContentVariables: JSON.stringify({ "1": who, "2": treatment.trim(), "3": pdfUrl }),
+    ContentVariables: JSON.stringify({ "1": who, "2": treatment.trim(), "3": pdfPath }),
   });
 }
 

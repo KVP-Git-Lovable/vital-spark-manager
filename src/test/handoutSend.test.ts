@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
-  explainTwilioError, handoutBody, handoutSessionParams, handoutTemplateParams,
-  isWithinServiceWindow,
+  explainTwilioError, handoutBody, handoutMediaPath, handoutSessionParams,
+  handoutTemplateParams, isWithinServiceWindow,
 } from "../../supabase/functions/send-handout-whatsapp/template";
 
 /**
@@ -36,18 +36,55 @@ describe("inside the 24-hour window", () => {
   });
 });
 
+const PREFIX = "https://x.supabase.co/storage/v1/object/public/handouts/";
+
 describe("outside it", () => {
-  it("sends the approved template with the PDF as the third variable", () => {
-    const p = handoutTemplateParams("+919876543210", "+14155238886", "HX123", PDF, "Priya Shetty", "Laser Toning Treatment");
+  it("sends the approved template with the PDF's PATH as the third variable", () => {
+    // The path, not the whole URL. Twilio supports a variable in a media URL
+    // only after the domain - its own example is www.twilio.com/images/{{1}} -
+    // so the approved template holds the bucket address itself and this fills
+    // in the rest. A template built around a bare {{3}} standing for the whole
+    // URL is the shape Meta rejects.
+    const p = handoutTemplateParams("+919876543210", "+14155238886", "HX123", "a1/kn.pdf", "Priya Shetty", "Laser Toning Treatment");
     expect(p.get("ContentSid")).toBe("HX123");
     expect(JSON.parse(p.get("ContentVariables") as string)).toEqual({
-      "1": "Priya", "2": "Laser Toning Treatment", "3": PDF,
+      "1": "Priya", "2": "Laser Toning Treatment", "3": "a1/kn.pdf",
     });
   });
 
+  it("never puts a whole URL in the variable", () => {
+    const vars = JSON.parse(
+      handoutTemplateParams("+91987", "+1415", "HX1", handoutMediaPath(PDF, PREFIX) as string, "Priya", "Peel")
+        .get("ContentVariables") as string,
+    );
+    expect(vars["3"]).toBe("a1/kn.pdf");
+    expect(vars["3"]).not.toContain("https://");
+  });
+
   it("carries no MediaUrl, because a template outside the window cannot take one", () => {
-    const p = handoutTemplateParams("+919876543210", "+14155238886", "HX123", PDF, "Priya", "Peel");
+    const p = handoutTemplateParams("+919876543210", "+14155238886", "HX123", "a1/kn.pdf", "Priya", "Peel");
     expect(p.get("MediaUrl")).toBeNull();
+  });
+});
+
+describe("the path handed to the template", () => {
+  it("is what is left after the bucket's own address", () => {
+    expect(handoutMediaPath(PDF, PREFIX)).toBe("a1/kn.pdf");
+  });
+
+  it("refuses a URL from anywhere else", () => {
+    expect(handoutMediaPath("https://evil.example/x.pdf", PREFIX)).toBeNull();
+    expect(handoutMediaPath("https://x.supabase.co/storage/v1/object/public/photos/a.pdf", PREFIX)).toBeNull();
+  });
+
+  it("refuses anything that would climb out of the bucket or re-introduce a host", () => {
+    for (const bad of ["../private/x.pdf", "a1/../../x.pdf", "https://evil.example/x.pdf", "/a1/kn.pdf"]) {
+      expect(handoutMediaPath(PREFIX + bad, PREFIX), bad).toBeNull();
+    }
+  });
+
+  it("refuses an empty path, which would send the bucket root", () => {
+    expect(handoutMediaPath(PREFIX, PREFIX)).toBeNull();
   });
 });
 

@@ -3,7 +3,8 @@ import { z } from "npm:zod@3";
 import { corsHeaders, json, requireStaff, twilioCreds } from "../_shared/comms-auth.ts";
 import { toE164IN } from "../_shared/comms-phone.ts";
 import {
-  explainTwilioError, handoutSessionParams, handoutTemplateParams, isWithinServiceWindow,
+  explainTwilioError, handoutMediaPath, handoutSessionParams, handoutTemplateParams,
+  isWithinServiceWindow,
 } from "./template.ts";
 
 /**
@@ -93,9 +94,16 @@ Deno.serve(async (req) => {
     }
 
     const name = String(patient.name ?? "");
+    // In the window the whole URL goes on MediaUrl. Outside it, only the path
+    // does: the approved template carries the bucket's address itself, because
+    // Twilio allows a variable in a media URL only after the domain.
+    const mediaPath = handoutMediaPath(parsed.data.pdf_url, allowedPrefix);
+    if (!inWindow && !mediaPath) {
+      return json({ ok: false, error: "That handout link is not one this clinic published" }, 400);
+    }
     const params = inWindow
       ? handoutSessionParams(phone, from, parsed.data.pdf_url, name, parsed.data.treatment)
-      : handoutTemplateParams(phone, from, templateSid as string, parsed.data.pdf_url, name, parsed.data.treatment);
+      : handoutTemplateParams(phone, from, templateSid as string, mediaPath as string, name, parsed.data.treatment);
 
     const response = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${creds.sid}/Messages.json`, {
       method: "POST",

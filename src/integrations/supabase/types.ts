@@ -10237,6 +10237,14 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      service_videos_due: {
+        Args: { _limit?: number; _stale_days?: number }
+        Returns: {
+          service_category: string
+          service_id: string
+          service_name: string
+        }[]
+      }
       set_patient_photo_hashes: { Args: { _rows: Json }; Returns: number }
       sf_clinical_catchup: {
         Args: {

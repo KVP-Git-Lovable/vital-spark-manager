@@ -73,3 +73,42 @@ export function disclosedPhotoUrl(
       return null;
   }
 }
+
+/** A before and an after that may both be shown, side by side. */
+export interface DisclosedPair {
+  before: string;
+  after: string;
+}
+
+/**
+ * The two photographs of a change, or nothing.
+ *
+ * A single "after" says a patient had a treatment; the pair is what actually
+ * shows somebody what changed, which is the whole reason a prospective patient
+ * is being shown anything at all.
+ *
+ * ALL OR NOTHING, deliberately. Half a comparison is worse than none: an
+ * "after" on its own, under a heading that promises a before, invites the
+ * reader to supply the missing half from imagination. So if either side is
+ * withheld - or is a face whose mask has not been drawn yet - this returns
+ * null and the card falls back to the single thumbnail it has always shown.
+ *
+ * It inherits every rule from disclosedPhotoUrl rather than restating any of
+ * them, so a face still resolves only to a burned derivative and an
+ * unclassified area still resolves to silence.
+ */
+export function disclosedPair(
+  areaKey: unknown,
+  beforeUrl: string | null | undefined,
+  beforeMaskedUrl: string | null | undefined,
+  afterUrl: string | null | undefined,
+  afterMaskedUrl: string | null | undefined,
+): DisclosedPair | null {
+  const before = disclosedPhotoUrl(areaKey, beforeUrl, beforeMaskedUrl);
+  const after = disclosedPhotoUrl(areaKey, afterUrl, afterMaskedUrl);
+  if (!before || !after) return null;
+  // One photograph captioned twice is not a comparison, and labelling it
+  // "before" and "after" would be a claim the records do not support.
+  if (before === after) return null;
+  return { before, after };
+}

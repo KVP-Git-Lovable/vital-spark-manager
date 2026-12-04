@@ -16,7 +16,7 @@ import {
   publishedTestimonials, statementPreview, TESTIMONIAL_PREVIEW, type Testimonial,
 } from "@/lib/testimonials";
 import { maskedName } from "@/lib/maskedName";
-import { disclosedPhotoUrl, photoDisclosure } from "@/lib/photoDisclosure";
+import { disclosedPair, disclosedPhotoUrl, photoDisclosure, type DisclosedPair } from "@/lib/photoDisclosure";
 import { useFaceMasks } from "@/hooks/useFaceMasks";
 
 /**
@@ -107,8 +107,39 @@ function PatientMark({ patient, photoUrl, tint, blur, label }: {
   );
 }
 
-function PatientCard({ patient, photoUrl, maskedUrl, rank, patientFacing }: {
+/**
+ * The change itself: what the area looked like before, and after.
+ *
+ * Shown only when both halves are disclosable - see disclosedPair. On the
+ * staff panel the photographs are blurred, as everywhere else on that screen;
+ * on the patient-facing view nothing arrives here that was not either cleared
+ * or masked, so there is nothing to blur.
+ */
+function BeforeAfter({ pair, blur }: { pair: DisclosedPair; blur: boolean }) {
+  return (
+    <div className="mt-3 grid grid-cols-2 gap-2" data-testid="before-after">
+      {([["Before", pair.before], ["After", pair.after]] as const).map(([label, src]) => (
+        <figure key={label} className="min-w-0">
+          <span className="block overflow-hidden rounded-lg ring-1 ring-border">
+            <img
+              src={src} alt="" aria-hidden loading="lazy"
+              className={`aspect-square w-full object-cover ${blur ? "scale-110 blur-[6px]" : ""}`}
+            />
+          </span>
+          <figcaption className="mt-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+            {label}
+          </figcaption>
+        </figure>
+      ))}
+    </div>
+  );
+}
+
+function PatientCard({
+  patient, photoUrl, maskedUrl, beforePhotoUrl, beforeMaskedUrl, rank, patientFacing,
+}: {
   patient: TopPatient; photoUrl: string | null; maskedUrl: string | null;
+  beforePhotoUrl: string | null; beforeMaskedUrl: string | null;
   rank: number; patientFacing: boolean;
 }) {
   const reduced = useReducedMotion();
@@ -123,13 +154,22 @@ function PatientCard({ patient, photoUrl, maskedUrl, rank, patientFacing }: {
   const shown = patientFacing
     ? disclosedPhotoUrl(patient.areaKey, photoUrl, maskedUrl)
     : photoUrl;
+  // The staff panel shows the same comparison the patient will be shown, so a
+  // clinician can see what is about to go on screen - blurred, as the rest of
+  // that panel is. It asks disclosedPair either way rather than taking the
+  // originals, so staff never see a pair the patient view would refuse.
+  const pair = disclosedPair(patient.areaKey, beforePhotoUrl, beforeMaskedUrl, photoUrl, maskedUrl);
   const name = patientFacing ? maskedName(patient.patientName) : patient.patientName;
 
   return (
     <motion.div {...rise} transition={{ duration: 0.3, ease: "easeOut", delay: reduced ? 0 : rank * 0.05 }}
       className="stat-card min-w-0 p-4">
       <div className="flex min-w-0 items-start gap-3">
-        <PatientMark patient={patient} photoUrl={shown} tint={tint} blur={!patientFacing} label={name} />
+        {/* Initials once the comparison is below, because the mark WAS the
+            after photograph and showing it twice in one card reads as a
+            mistake. The avatar says who; the pair says what changed. */}
+        <PatientMark patient={patient} photoUrl={pair ? null : shown} tint={tint}
+          blur={!patientFacing} label={name} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{name}</p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
@@ -163,6 +203,8 @@ function PatientCard({ patient, photoUrl, maskedUrl, rank, patientFacing }: {
       ) : (
         <p className="mt-3 text-[11px] italic text-muted-foreground">No skin measurement yet</p>
       )}
+
+      {pair && <BeforeAfter pair={pair} blur={!patientFacing} />}
     </motion.div>
   );
 }
@@ -334,21 +376,24 @@ export function ServiceRecommendationTab({ serviceId, serviceName }: { serviceId
    * after_photo_id - all 5,905 of them - so the right picture is simply a
    * lookup, and it is also the one the percentage is about.
    */
-  const afterPhotoIds = useMemo(
+  const cardPhotoIds = useMemo(
     () => [...new Set(
       [...summary.topPatients, ...patientSummary.topPatients]
-        .map((p) => p.afterPhotoId)
+        // Both halves. The before was carried through every layer and dropped
+        // here, so the card could only ever show what somebody looked like
+        // afterwards - which says a treatment happened, not what it did.
+        .flatMap((p) => [p.beforePhotoId, p.afterPhotoId])
         .filter((id): id is string => !!id),
     )],
     [summary.topPatients, patientSummary.topPatients]);
 
   const { data: photos = [] } = useQuery({
-    queryKey: ["service-recommendation-photos", afterPhotoIds.join(",")],
-    enabled: afterPhotoIds.length > 0,
+    queryKey: ["service-recommendation-photos", cardPhotoIds.join(",")],
+    enabled: cardPhotoIds.length > 0,
     staleTime: 5 * 60 * 1000,
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("patient_photos").select("id,photo_url").in("id", afterPhotoIds);
+        .from("patient_photos").select("id,photo_url").in("id", cardPhotoIds);
       if (error) throw error;
       return data ?? [];
     },
@@ -365,7 +410,10 @@ export function ServiceRecommendationTab({ serviceId, serviceName }: { serviceId
     () => [...new Set(
       patientSummary.topPatients
         .filter((p) => photoDisclosure(p.areaKey) === "mask")
-        .map((p) => p.afterPhotoId)
+        // Both, because the pair is all-or-nothing: masking only the after
+        // would leave every face comparison permanently half-drawn and so
+        // permanently withheld.
+        .flatMap((p) => [p.beforePhotoId, p.afterPhotoId])
         .filter((id): id is string => !!id),
     )],
     [patientSummary.topPatients]);
@@ -405,7 +453,9 @@ export function ServiceRecommendationTab({ serviceId, serviceName }: { serviceId
               {view.topPatients.map((p, i) => (
                 <PatientCard key={p.patientId} patient={p} rank={i} patientFacing={patientFacing}
                   photoUrl={p.afterPhotoId ? photoFor.get(p.afterPhotoId) ?? null : null}
-                  maskedUrl={p.afterPhotoId ? maskFor.get(p.afterPhotoId) ?? null : null} />
+                  maskedUrl={p.afterPhotoId ? maskFor.get(p.afterPhotoId) ?? null : null}
+                  beforePhotoUrl={p.beforePhotoId ? photoFor.get(p.beforePhotoId) ?? null : null}
+                  beforeMaskedUrl={p.beforePhotoId ? maskFor.get(p.beforePhotoId) ?? null : null} />
               ))}
             </div>
             <p className="text-[11px] text-muted-foreground">

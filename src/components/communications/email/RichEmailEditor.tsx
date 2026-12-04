@@ -150,7 +150,7 @@ export function RichEmailEditor({ value, onChange, placeholder, minHeight = 320 
 
       {showSource ? (
         <textarea
-          className="w-full font-mono text-xs p-3 outline-none resize-y bg-background"
+          className="w-full font-mono text-xs p-3 outline-hidden resize-y bg-background"
           style={{ minHeight }}
           value={source}
           onChange={(e) => setSource(e.target.value)}
@@ -161,7 +161,7 @@ export function RichEmailEditor({ value, onChange, placeholder, minHeight = 320 
           ref={ref}
           contentEditable
           suppressContentEditableWarning
-          className="p-4 outline-none prose max-w-none focus:ring-0"
+          className="p-4 outline-hidden prose max-w-none focus:ring-0"
           style={{ minHeight }}
           onInput={(e) => onChange((e.target as HTMLDivElement).innerHTML)}
           data-placeholder={placeholder || "Compose your email…"}

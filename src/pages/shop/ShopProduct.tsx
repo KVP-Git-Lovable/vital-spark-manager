@@ -166,7 +166,7 @@ const ShopProduct = () => {
       </Button>
 
       {/* Product Hero */}
-      <div className="bg-card rounded-2xl border shadow-sm overflow-hidden">
+      <div className="bg-card rounded-2xl border shadow-xs overflow-hidden">
         <div className="md:flex">
           <img src={imgSrc} alt={product.name} className="h-64 md:h-80 md:w-1/2 w-full object-cover" />
           <div className="p-5 md:p-6 flex-1 space-y-4">
@@ -240,13 +240,13 @@ const ShopProduct = () => {
       </div>
 
       {/* Description */}
-      <div className="bg-card rounded-xl border p-5 shadow-sm space-y-3">
+      <div className="bg-card rounded-xl border p-5 shadow-xs space-y-3">
         <h2 className="text-lg font-display font-bold text-foreground">About this Product</h2>
         <p className="text-sm text-muted-foreground leading-relaxed">{generateDescription(product)}</p>
       </div>
 
       {/* Video Section */}
-      <div className="bg-card rounded-xl border p-5 shadow-sm space-y-3">
+      <div className="bg-card rounded-xl border p-5 shadow-xs space-y-3">
         <h2 className="text-lg font-display font-bold text-foreground">Product Video</h2>
         <div className="relative bg-muted rounded-xl aspect-video flex items-center justify-center cursor-pointer group overflow-hidden">
           <img src={imgSrc} alt="" className="w-full h-full object-cover opacity-60" />
@@ -260,7 +260,7 @@ const ShopProduct = () => {
       </div>
 
       {/* How to Use */}
-      <div className="bg-card rounded-xl border p-5 shadow-sm space-y-3">
+      <div className="bg-card rounded-xl border p-5 shadow-xs space-y-3">
         <h2 className="text-lg font-display font-bold text-foreground">How to Use</h2>
         <ol className="space-y-2">
           {instructions.map((step, i) => (
@@ -273,7 +273,7 @@ const ShopProduct = () => {
       </div>
 
       {/* FAQ */}
-      <div className="bg-card rounded-xl border p-5 shadow-sm space-y-3">
+      <div className="bg-card rounded-xl border p-5 shadow-xs space-y-3">
         <h2 className="text-lg font-display font-bold text-foreground">Frequently Asked Questions</h2>
         <Accordion type="single" collapsible className="w-full">
           {faqs.map((faq, i) => (
@@ -297,7 +297,7 @@ const ShopProduct = () => {
                   key={sp.id}
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
-                  className="bg-card rounded-xl border shadow-sm overflow-hidden hover:shadow-md transition-shadow cursor-pointer"
+                  className="bg-card rounded-xl border shadow-xs overflow-hidden hover:shadow-md transition-shadow cursor-pointer"
                   onClick={() => navigate(`/shop/product/${sp.id}`)}
                 >
                   <img src={spImg} alt={sp.name} className="h-28 md:h-32 w-full object-cover" />

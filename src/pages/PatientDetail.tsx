@@ -1521,7 +1521,7 @@ const PatientDetail = () => {
                           type="button"
                           onClick={() => setViewerIndex(photoIndex)}
                           aria-label="View photo full size"
-                          className="block w-full cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="block w-full cursor-zoom-in focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           <img
                             src={photo.photo_url}

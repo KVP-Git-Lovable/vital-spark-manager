@@ -183,7 +183,7 @@ const PortalLanding = () => {
       style={{ color: NAVY, fontFamily: "Inter, sans-serif" }}
     >
       {/* ── Sticky Navbar ── */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-gray-100 shadow-sm">
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-gray-100 shadow-xs">
         <div className="mx-auto max-w-7xl flex items-center justify-between px-4 md:px-8 h-16 md:h-20">
           <div className="flex items-center gap-2 md:gap-3">
             <img src={clinicLogo} alt="The Skin Clinic" className="h-10 md:h-14 w-auto object-contain" />
@@ -459,7 +459,7 @@ const PortalLanding = () => {
                 key={r.title}
                 className="rounded-2xl border border-[hsl(155,40%,55%)] bg-gradient-to-b from-[hsl(150,45%,90%)] to-[hsl(155,50%,84%)] p-6 text-center"
               >
-                <div className="mx-auto mb-4 h-16 w-16 rounded-full bg-white flex items-center justify-center shadow-sm">
+                <div className="mx-auto mb-4 h-16 w-16 rounded-full bg-white flex items-center justify-center shadow-xs">
                   <img src={r.icon} alt={r.title} loading="lazy" className="h-10 w-10 object-contain" />
                 </div>
                 <h3 className="text-lg font-bold" style={{ ...heading, color: NAVY }}>
@@ -518,7 +518,7 @@ const PortalLanding = () => {
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {testimonials.map((t) => (
-              <div key={t.name} className="rounded-2xl border border-gray-200 bg-white p-6 md:p-8 shadow-sm">
+              <div key={t.name} className="rounded-2xl border border-gray-200 bg-white p-6 md:p-8 shadow-xs">
                 <div className="flex gap-1 mb-3">
                   {[...Array(5)].map((_, i) => (
                     <Star key={i} className="h-4 w-4 fill-yellow-400 text-yellow-400" />

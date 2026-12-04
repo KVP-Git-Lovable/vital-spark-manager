@@ -170,7 +170,7 @@ export default function PortalFeedback({ patientId }: { patientId: string }) {
         ) : (
           <div className="space-y-2">
             {feedback.map((row) => (
-              <div key={row.id} className="bg-card rounded-xl border shadow-sm p-4 space-y-3">
+              <div key={row.id} className="bg-card rounded-xl border shadow-xs p-4 space-y-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="font-medium text-sm truncate">{visitLabel(row)}</p>

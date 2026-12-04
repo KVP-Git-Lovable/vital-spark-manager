@@ -127,7 +127,7 @@ export default function ViewBar({
   const CurrentIcon = displayOptions.find((d) => d.value === display)?.icon ?? Table2;
 
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-border bg-card px-3 py-2 shadow-sm lg:flex-row lg:items-center lg:justify-between">
+    <div className="flex flex-col gap-3 rounded-xl border border-border bg-card px-3 py-2 shadow-xs lg:flex-row lg:items-center lg:justify-between">
       <div className="flex min-w-0 items-center gap-2">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

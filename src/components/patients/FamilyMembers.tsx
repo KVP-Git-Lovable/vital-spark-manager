@@ -707,7 +707,7 @@ function TreeView({
     <div className="relative">
       {/* Center patient node */}
       <div className="flex flex-col items-center mb-8">
-        <div className="bg-primary/10 border-2 border-primary rounded-xl px-6 py-3 text-center shadow-sm">
+        <div className="bg-primary/10 border-2 border-primary rounded-xl px-6 py-3 text-center shadow-xs">
           <p className="font-display font-bold text-primary">{patientName}</p>
           <p className="text-xs text-muted-foreground">Current Patient</p>
         </div>

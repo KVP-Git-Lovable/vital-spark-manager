@@ -142,7 +142,7 @@ export function AnswerControl({
                 // Inset, because the house pairs an offset ring with
                 // ring-offset-background and here the background is the ramp:
                 // an offset would punch a white notch through the strip.
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:z-20",
+                "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:z-20",
                 "disabled:opacity-50",
                 i === 0 && "rounded-l-md",
                 i === count - 1 && "rounded-r-md",

@@ -173,11 +173,11 @@ function TopNav() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
   return (
-    <header className={`fixed top-0 inset-x-0 z-50 transition-all duration-300 ${scrolled ? "bg-white/80 backdrop-blur-xl border-b border-border/60 shadow-sm" : "bg-transparent"}`}>
+    <header className={`fixed top-0 inset-x-0 z-50 transition-all duration-300 ${scrolled ? "bg-white/80 backdrop-blur-xl border-b border-border/60 shadow-xs" : "bg-transparent"}`}>
       <div className="container mx-auto flex items-center justify-between h-16 md:h-20 px-4">
         <a href="#home" className="flex items-center gap-2.5 font-display font-bold text-lg md:text-xl">
           <img src={logo} alt="The Skin Clinic" className={`h-10 md:h-11 w-auto object-contain transition-all ${scrolled ? "" : "drop-shadow-lg"}`} />
-          <span className={`hidden sm:inline ${scrolled ? "text-foreground" : "text-white drop-shadow"}`}>The Skin Clinic</span>
+          <span className={`hidden sm:inline ${scrolled ? "text-foreground" : "text-white drop-shadow-sm"}`}>The Skin Clinic</span>
         </a>
         <nav className="hidden lg:flex items-center gap-7">
           {NAV.map((n) => (
@@ -288,7 +288,7 @@ function Hero() {
 function TrustBar() {
   const items = ["Google 4.9 ★", "Practo Verified", "JustDial Trust", "ISO Certified", "10+ Awards"];
   return (
-    <div className="border-y border-border bg-card/50 backdrop-blur-sm">
+    <div className="border-y border-border bg-card/50 backdrop-blur-xs">
       <div className="container mx-auto px-4 py-5 flex flex-wrap items-center justify-around gap-x-8 gap-y-3 text-muted-foreground text-sm">
         {items.map((t) => (
           <div key={t} className="flex items-center gap-2 font-medium">
@@ -397,11 +397,11 @@ function Treatments() {
         {TREATMENTS.map((t, i) => (
           <motion.div key={t.title} initial={{ opacity: 0, y: 30 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.07, duration: 0.6 }}
             whileHover={{ y: -6 }}
-            className="group relative overflow-hidden rounded-3xl bg-card border border-border hover:border-primary/40 shadow-sm hover:shadow-[var(--shadow-luxe)] transition-all">
+            className="group relative overflow-hidden rounded-3xl bg-card border border-border hover:border-primary/40 shadow-xs hover:shadow-[var(--shadow-luxe)] transition-all">
             <div className="relative h-56 overflow-hidden">
               <img src={t.img} alt={t.title} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" loading="lazy" />
               <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
-              <div className="absolute top-4 left-4 w-12 h-12 rounded-2xl bg-white/95 backdrop-blur flex items-center justify-center shadow-lg">
+              <div className="absolute top-4 left-4 w-12 h-12 rounded-2xl bg-white/95 backdrop-blur-sm flex items-center justify-center shadow-lg">
                 <t.icon className="w-6 h-6 text-primary" />
               </div>
             </div>
@@ -425,7 +425,7 @@ function Doctors() {
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
         {DOCTORS.map((d, i) => (
           <motion.div key={d.name} initial={{ opacity: 0, y: 30 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.08 }}
-            className="group relative rounded-3xl overflow-hidden bg-background shadow-sm hover:shadow-[var(--shadow-luxe)] transition-all">
+            className="group relative rounded-3xl overflow-hidden bg-background shadow-xs hover:shadow-[var(--shadow-luxe)] transition-all">
             <div className="aspect-[4/5] overflow-hidden bg-gradient-to-br from-accent to-card">
               <img src={d.img} alt={d.name} className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-700" loading="lazy" />
             </div>
@@ -466,8 +466,8 @@ function BeforeAfterSlider({ before, after, label }: { before: string; after: st
             <ChevronLeft className="w-4 h-4 text-primary" /><ChevronRight className="w-4 h-4 text-primary" />
           </div>
         </div>
-        <div className="absolute top-4 left-4 px-3 py-1 rounded-full bg-black/50 backdrop-blur text-white text-xs font-semibold">Before</div>
-        <div className="absolute top-4 right-4 px-3 py-1 rounded-full bg-primary/90 backdrop-blur text-white text-xs font-semibold">After</div>
+        <div className="absolute top-4 left-4 px-3 py-1 rounded-full bg-black/50 backdrop-blur-sm text-white text-xs font-semibold">Before</div>
+        <div className="absolute top-4 right-4 px-3 py-1 rounded-full bg-primary/90 backdrop-blur-sm text-white text-xs font-semibold">After</div>
         <input aria-label="Compare before and after" type="range" min={2} max={98} value={pos} onChange={(e) => setPos(+e.target.value)}
           className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize" />
       </div>
@@ -534,7 +534,7 @@ function GoogleReviews() {
       <div className="grid md:grid-cols-3 gap-6">
         {REVIEWS.map((r, i) => (
           <motion.div key={r.name} initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.08 }}
-            className="p-6 rounded-3xl bg-card border border-border shadow-sm hover:shadow-lg transition-all">
+            className="p-6 rounded-3xl bg-card border border-border shadow-xs hover:shadow-lg transition-all">
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-full bg-gradient-to-br from-primary to-emerald text-white font-bold flex items-center justify-center">
                 {r.name[0]}
@@ -587,11 +587,11 @@ function VideoReels() {
             <img src={`https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`} alt={v.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" />
             <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/20" />
             <div className="absolute inset-0 flex items-center justify-center">
-              <div className="w-14 h-14 md:w-16 md:h-16 rounded-full bg-white/95 backdrop-blur flex items-center justify-center shadow-2xl group-hover:scale-110 transition-transform">
+              <div className="w-14 h-14 md:w-16 md:h-16 rounded-full bg-white/95 backdrop-blur-sm flex items-center justify-center shadow-2xl group-hover:scale-110 transition-transform">
                 <Play className="w-6 h-6 text-primary fill-primary ml-1" />
               </div>
             </div>
-            <div className="absolute bottom-3 left-4 right-4 text-white font-semibold text-sm text-left drop-shadow">{v.title}</div>
+            <div className="absolute bottom-3 left-4 right-4 text-white font-semibold text-sm text-left drop-shadow-sm">{v.title}</div>
           </motion.button>
         ))}
       </div>
@@ -599,7 +599,7 @@ function VideoReels() {
         {active && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
             onClick={() => setActive(null)}
-            className="fixed inset-0 z-[100] bg-black/90 backdrop-blur flex items-center justify-center p-4">
+            className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4">
             <button className="absolute top-6 right-6 text-white p-2" onClick={() => setActive(null)}><X className="w-8 h-8" /></button>
             <div className={`relative w-full rounded-2xl overflow-hidden shadow-2xl ${activeVideo?.ratio === "9/16" ? "max-w-md aspect-[9/16]" : "max-w-4xl aspect-video"}`} onClick={(e) => e.stopPropagation()}>
               <iframe className="w-full h-full" src={`https://www.youtube.com/embed/${active}?autoplay=1`}
@@ -670,7 +670,7 @@ function Contact() {
     <Section id="contact" eyebrow="Contact" title="Visit us or say hello." subtitle="Book online, WhatsApp us, or drop by — we'd love to meet you." className="bg-card">
       <div className="grid lg:grid-cols-2 gap-8">
         <motion.form onSubmit={submit} initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }}
-          className="p-8 rounded-3xl bg-background border border-border shadow-sm space-y-4">
+          className="p-8 rounded-3xl bg-background border border-border shadow-xs space-y-4">
           <h3 className="font-display font-bold text-2xl">Send an enquiry</h3>
           <div className="grid sm:grid-cols-2 gap-4">
             <Input required name="name" placeholder="Full name" />
@@ -685,7 +685,7 @@ function Contact() {
         </motion.form>
 
         <motion.div initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} className="space-y-4">
-          <div className="rounded-3xl overflow-hidden border border-border h-64 shadow-sm">
+          <div className="rounded-3xl overflow-hidden border border-border h-64 shadow-xs">
             <iframe title="The Skin Clinic — Mangaluru" src={MAPS_EMBED} className="w-full h-full" loading="lazy" />
           </div>
           <div className="grid sm:grid-cols-2 gap-3">

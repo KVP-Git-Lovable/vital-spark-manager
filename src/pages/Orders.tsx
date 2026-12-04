@@ -96,7 +96,7 @@ const Orders = () => {
         </Select>
       </div>
 
-      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="rounded-xl border bg-card shadow-sm overflow-hidden">
+      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="rounded-xl border bg-card shadow-xs overflow-hidden">
         <Table>
           <TableHeader>
             <TableRow>

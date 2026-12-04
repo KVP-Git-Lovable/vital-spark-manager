@@ -113,7 +113,7 @@ export default function ListSplitView({
 
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {details.filter((k) => fieldDefIn(fields, k)).map((key) => (
-                <div key={key} className="rounded-lg border border-border bg-card p-3 shadow-sm">
+                <div key={key} className="rounded-lg border border-border bg-card p-3 shadow-xs">
                   <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{fieldDefIn(fields, key)?.label}</p>
                   <p className="mt-0.5 truncate text-sm font-medium">{formatCell(selected, key)}</p>
                 </div>

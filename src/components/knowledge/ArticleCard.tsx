@@ -60,7 +60,7 @@ export function ArticleCard({
   const minutes = readingMinutes(article);
 
   return (
-    <article className="group flex flex-col overflow-hidden rounded-xl border bg-card shadow-sm transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-lg focus-within:ring-2 focus-within:ring-ring motion-reduce:transform-none motion-reduce:transition-none">
+    <article className="group flex flex-col overflow-hidden rounded-xl border bg-card shadow-xs transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-lg focus-within:ring-2 focus-within:ring-ring motion-reduce:transform-none motion-reduce:transition-none">
       <div className="relative h-28 shrink-0 overflow-hidden border-b sm:h-36">
         {cover ? (
           <img
@@ -75,13 +75,13 @@ export function ArticleCard({
           </div>
         )}
         <div className="absolute right-2 top-2">
-          <Badge variant={article.status === "published" ? "default" : "secondary"} className="capitalize shadow-sm">
+          <Badge variant={article.status === "published" ? "default" : "secondary"} className="capitalize shadow-xs">
             {article.status}
           </Badge>
         </div>
         {article.is_critical && (
           <div className="absolute left-2 top-2">
-            <Badge variant="destructive" className="gap-1 shadow-sm">
+            <Badge variant="destructive" className="gap-1 shadow-xs">
               <AlertTriangle className="h-3 w-3" />Critical
             </Badge>
           </div>
@@ -100,7 +100,7 @@ export function ArticleCard({
           <button
             type="button"
             onClick={onOpen}
-            className="text-left outline-none transition-colors hover:text-primary focus-visible:text-primary motion-reduce:transition-none"
+            className="text-left outline-hidden transition-colors hover:text-primary focus-visible:text-primary motion-reduce:transition-none"
           >
             {article.title}
           </button>

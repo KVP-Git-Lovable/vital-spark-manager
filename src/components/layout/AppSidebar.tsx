@@ -250,13 +250,13 @@ export function AppSidebar() {
       <SidebarHeader className="p-3 theme-header">
         <div className={collapsed ? "flex items-center justify-center" : "flex items-center gap-2"}>
           {!collapsed && (
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/95 shadow-sm ring-1 ring-black/5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/95 shadow-xs ring-1 ring-black/5">
               <img src={skinClinicLogo} alt="The Skin Clinic" className="h-7 w-7 object-contain" />
             </span>
           )}
           {!collapsed && (
             <div className="min-w-0 flex-1">
-              <h2 className="font-display text-sm font-bold leading-tight drop-shadow-sm truncate">
+              <h2 className="font-display text-sm font-bold leading-tight drop-shadow-xs truncate">
                 The Skin Clinic
               </h2>
               <p className="text-xs opacity-90 leading-tight">Clinic Manager</p>

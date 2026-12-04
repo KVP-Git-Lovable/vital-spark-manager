@@ -669,7 +669,7 @@ const Patients = () => {
               onClose={() => setChartsOpen(false)}
             />
           ) : (
-            <div className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground shadow-sm">
+            <div className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground shadow-xs">
               Charts are available on custom list views. Create or select a custom view to add charts.
             </div>
           )}

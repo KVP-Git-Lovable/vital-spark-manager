@@ -48,7 +48,7 @@ export function SystemRecordSection({ record, className = "", owner }: Props) {
   ];
 
   return (
-    <div className={`rounded-xl border bg-card p-4 shadow-sm ${className}`}>
+    <div className={`rounded-xl border bg-card p-4 shadow-xs ${className}`}>
       <h3 className="font-display text-sm font-semibold mb-3">System Record</h3>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {owner && record.id && (

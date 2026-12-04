@@ -35,7 +35,7 @@ const ShopCart = () => {
       ) : (
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-3">
           {cartItems.map(item => (
-            <div key={item.productId} className="bg-card rounded-xl border p-4 shadow-sm">
+            <div key={item.productId} className="bg-card rounded-xl border p-4 shadow-xs">
               <div className="flex items-start justify-between">
                 <div className="flex-1">
                   <p className="font-medium text-sm text-foreground">{item.name}</p>
@@ -59,7 +59,7 @@ const ShopCart = () => {
             </div>
           ))}
 
-          <div className="bg-card rounded-xl border p-4 shadow-sm">
+          <div className="bg-card rounded-xl border p-4 shadow-xs">
             <div className="flex justify-between text-sm mb-3">
               <span className="text-muted-foreground">Subtotal ({cartCount} items)</span>
               <span className="font-semibold">₹{cartTotal.toLocaleString()}</span>

@@ -29,7 +29,7 @@ export function FieldHistorySection({ objectType, recordId, className = "" }: Pr
     (r.changed_by && names[r.changed_by]) || r.changed_by_name || "User";
 
   return (
-    <div className={`rounded-xl border bg-card p-4 shadow-sm ${className}`}>
+    <div className={`rounded-xl border bg-card p-4 shadow-xs ${className}`}>
       <h3 className="font-display text-sm font-semibold mb-3 flex items-center gap-2">
         <History className="h-4 w-4 text-primary" />
         History Tracking

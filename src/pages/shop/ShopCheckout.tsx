@@ -107,13 +107,13 @@ const ShopCheckout = () => {
         </div>
 
         {/* Amount */}
-        <div className="bg-card rounded-xl border p-4 shadow-sm text-center">
+        <div className="bg-card rounded-xl border p-4 shadow-xs text-center">
           <p className="text-xs text-muted-foreground uppercase tracking-wide">Total Amount</p>
           <p className="text-3xl font-bold text-primary mt-1">₹{cartGrandTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
         </div>
 
         {/* Payment Method Selection */}
-        <div className="bg-card rounded-xl border p-4 shadow-sm space-y-3">
+        <div className="bg-card rounded-xl border p-4 shadow-xs space-y-3">
           <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Select Payment Method</p>
           <div className="space-y-2">
             {paymentMethods.map(pm => {
@@ -144,7 +144,7 @@ const ShopCheckout = () => {
 
         {/* UPI Form */}
         {paymentMethod === "upi" && (
-          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} className="bg-card rounded-xl border p-4 shadow-sm space-y-3">
+          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} className="bg-card rounded-xl border p-4 shadow-xs space-y-3">
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">UPI Details</p>
             <div>
               <Label className="text-xs">UPI ID</Label>
@@ -156,7 +156,7 @@ const ShopCheckout = () => {
 
         {/* Card Form */}
         {paymentMethod === "card" && (
-          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} className="bg-card rounded-xl border p-4 shadow-sm space-y-3">
+          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} className="bg-card rounded-xl border p-4 shadow-xs space-y-3">
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Card Details</p>
             <div>
               <Label className="text-xs">Card Number</Label>
@@ -181,7 +181,7 @@ const ShopCheckout = () => {
 
         {/* Net Banking */}
         {paymentMethod === "netbanking" && (
-          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} className="bg-card rounded-xl border p-4 shadow-sm space-y-3">
+          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} className="bg-card rounded-xl border p-4 shadow-xs space-y-3">
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Select Bank</p>
             <div className="grid grid-cols-2 gap-2">
               {["SBI", "HDFC Bank", "ICICI Bank", "Axis Bank", "Kotak Bank", "Other"].map(bank => (
@@ -195,7 +195,7 @@ const ShopCheckout = () => {
 
         {/* COD info */}
         {paymentMethod === "cod" && (
-          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} className="bg-card rounded-xl border p-4 shadow-sm">
+          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} className="bg-card rounded-xl border p-4 shadow-xs">
             <p className="text-sm text-muted-foreground">Pay with cash when your order is delivered or picked up from the clinic. No additional charges.</p>
           </motion.div>
         )}
@@ -224,7 +224,7 @@ const ShopCheckout = () => {
       </div>
 
       {/* Order summary */}
-      <div className="bg-card rounded-xl border p-4 shadow-sm">
+      <div className="bg-card rounded-xl border p-4 shadow-xs">
         <p className="text-xs font-semibold text-muted-foreground mb-2 uppercase tracking-wide">Order Summary</p>
         {cartItems.map(item => (
           <div key={item.productId} className="flex justify-between text-sm py-1">
@@ -249,7 +249,7 @@ const ShopCheckout = () => {
       </div>
 
       {/* Delivery method */}
-      <div className="bg-card rounded-xl border p-4 shadow-sm space-y-3">
+      <div className="bg-card rounded-xl border p-4 shadow-xs space-y-3">
         <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Delivery Method</p>
         <div className="grid grid-cols-2 gap-2">
           <button
@@ -273,7 +273,7 @@ const ShopCheckout = () => {
 
       {/* Address */}
       {deliveryMethod === "delivery" && (
-        <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} className="bg-card rounded-xl border p-4 shadow-sm space-y-3">
+        <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} className="bg-card rounded-xl border p-4 shadow-xs space-y-3">
           <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Delivery Address</p>
           <div>
             <Label className="text-xs">Address</Label>
@@ -291,7 +291,7 @@ const ShopCheckout = () => {
       )}
 
       {/* Notes */}
-      <div className="bg-card rounded-xl border p-4 shadow-sm">
+      <div className="bg-card rounded-xl border p-4 shadow-xs">
         <Label className="text-xs text-muted-foreground">Order Notes (optional)</Label>
         <Textarea className="mt-1" rows={2} value={orderNotes} onChange={e => setOrderNotes(e.target.value)} placeholder="Any special instructions..." />
       </div>

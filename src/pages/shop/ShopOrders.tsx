@@ -52,7 +52,7 @@ const ShopOrders = () => {
       ) : (
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-3">
           {orders.map((o: any) => (
-            <div key={o.id} className="bg-card rounded-xl border p-4 shadow-sm space-y-2">
+            <div key={o.id} className="bg-card rounded-xl border p-4 shadow-xs space-y-2">
               <div className="flex items-start justify-between">
                 <div>
                   <p className="text-xs text-muted-foreground">Order #{o.id.slice(0, 8)}</p>

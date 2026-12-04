@@ -118,7 +118,7 @@ export default function KnowledgeArticles() {
 
     {paused && <div className="border-l-4 border-warning bg-warning/10 p-3 text-sm space-y-2"><p>{paused.reason}</p>{isAdmin && <Button variant="outline" size="sm" onClick={resume}>Resume AI after access is restored</Button>}</div>}
 
-    <section className="rounded-xl border bg-card p-4 shadow-sm md:p-5" aria-label="Filter articles">
+    <section className="rounded-xl border bg-card p-4 shadow-xs md:p-5" aria-label="Filter articles">
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 className="font-display text-lg font-semibold flex items-center gap-2">
           <SlidersHorizontal className="h-4 w-4 text-primary" />Filter Articles
@@ -159,7 +159,7 @@ export default function KnowledgeArticles() {
         {/* Cards, not a line of text: the grid keeps its shape while it loads
             rather than jumping into place underneath the reader. */}
         {Array.from({ length: 6 }, (_, i) => (
-          <div key={i} className="overflow-hidden rounded-xl border bg-card shadow-sm">
+          <div key={i} className="overflow-hidden rounded-xl border bg-card shadow-xs">
             <Skeleton className="h-36 w-full rounded-none" />
             <div className="space-y-2 p-4">
               <Skeleton className="h-4 w-24" /><Skeleton className="h-5 w-full" /><Skeleton className="h-4 w-5/6" /><Skeleton className="h-4 w-2/3" />

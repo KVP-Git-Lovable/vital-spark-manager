@@ -111,7 +111,7 @@ export function ConsultationReasonPicker({
                 className={cn(
                   "px-3 py-2 rounded-md border text-sm transition-all font-medium",
                   active
-                    ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                    ? "bg-primary text-primary-foreground border-primary shadow-xs"
                     : "bg-background hover:bg-muted border-input hover:border-primary/30",
                 )}
               >

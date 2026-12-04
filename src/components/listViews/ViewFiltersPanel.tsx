@@ -82,7 +82,7 @@ export default function ViewFiltersPanel({ view, canManage, fields, optionsFor, 
   };
 
   return (
-    <div className="flex h-full flex-col rounded-xl border border-border bg-card shadow-sm">
+    <div className="flex h-full flex-col rounded-xl border border-border bg-card shadow-xs">
       <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3 pr-12">
         <h2 className="text-lg font-semibold">Filters</h2>
         {!locked && !editing && (

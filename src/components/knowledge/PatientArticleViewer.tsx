@@ -88,7 +88,7 @@ export function ClinicMark() {
           smudge. The white tile stays, with almost no padding: a logo saved
           with a transparent background would otherwise disappear against a
           dark header, and every pixel inside it belongs to the logo. */}
-      <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-0.5 shadow-sm ring-1 ring-black/5 sm:h-14 sm:w-14">
+      <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-0.5 shadow-xs ring-1 ring-black/5 sm:h-14 sm:w-14">
         <img
           src={data?.logo_url || bundledLogo}
           alt=""
@@ -603,7 +603,7 @@ function LibraryTile({
       onClick={onPick}
       disabled={showing}
       aria-current={showing ? "true" : undefined}
-      className="group flex h-full w-full flex-col overflow-hidden rounded-2xl border bg-card text-left shadow-sm transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:hover:translate-y-0 disabled:hover:shadow-sm motion-reduce:transform-none motion-reduce:transition-none"
+      className="group flex h-full w-full flex-col overflow-hidden rounded-2xl border bg-card text-left shadow-xs transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:hover:translate-y-0 disabled:hover:shadow-xs motion-reduce:transform-none motion-reduce:transition-none"
     >
       {/* The cover keeps a picture's shape rather than a fixed height, so a
           wide tile gets a proportionally taller photograph instead of a
@@ -624,7 +624,7 @@ function LibraryTile({
             the article's own hero does. */}
         <span className="absolute inset-0 block bg-gradient-to-t from-black/80 via-black/40 to-black/5" aria-hidden />
         {showing && (
-          <span className="absolute right-3 top-3 rounded-full bg-background/90 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-foreground shadow-sm">
+          <span className="absolute right-3 top-3 rounded-full bg-background/90 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-foreground shadow-xs">
             Showing now
           </span>
         )}
@@ -754,7 +754,7 @@ export function OtherArticles({
            place underneath somebody who has started reading. */
         <ul className={TILE_GRID} aria-hidden>
           {Array.from({ length: 6 }, (_, i) => (
-            <li key={i} className="overflow-hidden rounded-2xl border bg-card shadow-sm">
+            <li key={i} className="overflow-hidden rounded-2xl border bg-card shadow-xs">
               <div className="h-40 w-full animate-pulse bg-muted sm:h-44" />
               <div className="space-y-2 p-4">
                 <div className="h-3 w-full animate-pulse rounded bg-muted" />

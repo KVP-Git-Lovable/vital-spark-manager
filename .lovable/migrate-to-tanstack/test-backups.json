@@ -1,0 +1,19 @@
+{
+  "files": [
+    "example.test.ts",
+    "fixtures/clinic-consultation-invoices.csv",
+    "followupWhatsApp.test.ts",
+    "googleReviewSend.test.ts",
+    "handoutSend.test.ts",
+    "prescriptionPlaceholderService.test.ts",
+    "serviceVideosRun.test.ts",
+    "setup.ts",
+    "sfBillingTax.test.ts",
+    "sfConsultation.test.ts",
+    "sfDemographics.test.ts",
+    "sfHsnForRate.test.ts",
+    "sfProcedureDate.test.ts",
+    "sfProcedureService.test.ts",
+    "sfRecentTargets.test.ts"
+  ]
+}

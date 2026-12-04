@@ -31,7 +31,7 @@ function Shell({
   children?: React.ReactNode;
 }) {
   return (
-    <div className={cn("w-56 rounded-lg border bg-card p-3 shadow-sm", selected && "ring-2 ring-primary")}>
+    <div className={cn("w-56 rounded-lg border bg-card p-3 shadow-xs", selected && "ring-2 ring-primary")}>
       <div className="flex items-center gap-2">
         <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-md", tone)}><Icon className="h-4 w-4" /></span>
         <p className="truncate text-sm font-medium">{title}</p>

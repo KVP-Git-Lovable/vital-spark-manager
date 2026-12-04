@@ -318,7 +318,7 @@ export function CreateTemplateDialog({
             </TabsList>
             <TabsContent value="preview">
               <div className="rounded-lg bg-muted/60 p-4">
-                <div className="max-w-xs rounded-lg bg-card p-3 text-sm shadow-sm">
+                <div className="max-w-xs rounded-lg bg-card p-3 text-sm shadow-xs">
                   {isImage && form.contentType === "media" && <img src={form.mediaUrl} alt="" className="mb-2 rounded-md" />}
                   <p className="whitespace-pre-wrap">
                     {form.body.replace(/\{\{([a-zA-Z_][a-zA-Z0-9_]*)\}\}/g, (_m, n: string) => sampleOf(n) || `{{${n}}}`) || "Your message will appear here"}

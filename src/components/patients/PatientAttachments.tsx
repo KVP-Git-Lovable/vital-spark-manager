@@ -327,7 +327,7 @@ export function PatientAttachments({
                     type="button"
                     onClick={() => setViewing(att)}
                     aria-label={`View ${att.file_name || "attachment"}`}
-                    className="block w-full cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="block w-full cursor-zoom-in focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {showImage ? (
                       <img

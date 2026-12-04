@@ -164,7 +164,7 @@ export function PdfPreviewDialog({
                   key={i}
                   src={src}
                   alt={`${title} — page ${i + 1}`}
-                  className="w-full shadow-sm bg-white"
+                  className="w-full shadow-xs bg-white"
                 />
               ))}
               <iframe

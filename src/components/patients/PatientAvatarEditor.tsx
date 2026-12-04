@@ -103,7 +103,7 @@ export function PatientAvatarEditor({
           <button
             type="button"
             aria-label="Change profile picture"
-            className="group relative shrink-0 rounded-full ring-offset-background transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="group relative shrink-0 rounded-full ring-offset-background transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
           >
             <PatientAvatar
               firstName={firstName}

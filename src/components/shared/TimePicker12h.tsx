@@ -173,7 +173,7 @@ export function TimePicker12h({ value, onChange, className, disabled, compact }:
           }
           setHourDraft(null);
         }}
-        className="w-7 shrink-0 bg-transparent text-center outline-none"
+        className="w-7 shrink-0 bg-transparent text-center outline-hidden"
       />
       <span className="text-muted-foreground">:</span>
       <input
@@ -193,7 +193,7 @@ export function TimePicker12h({ value, onChange, className, disabled, compact }:
           }
           setMinuteDraft(null);
         }}
-        className="w-8 shrink-0 bg-transparent text-center outline-none"
+        className="w-8 shrink-0 bg-transparent text-center outline-hidden"
       />
 
       {/* Two-state AM/PM toggle button, not text labels - the active side is filled. */}

@@ -71,7 +71,7 @@ function Figure({ row }: { row: SkinProgressRow }) {
 
 function Shell({ computed, children }: { computed?: string | null; children: React.ReactNode }) {
   return (
-    <div className="mb-4 overflow-hidden rounded-xl border bg-card shadow-sm">
+    <div className="mb-4 overflow-hidden rounded-xl border bg-card shadow-xs">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-primary/[0.04] px-4 py-2.5">
         <span className="flex items-center gap-2 text-sm font-semibold">
           <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />

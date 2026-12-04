@@ -610,7 +610,7 @@ export function CameraDialog({ open, onOpenChange, onCapture, multiple = false, 
                 <button
                   type="button"
                   aria-label={`Remove photo ${i + 1}`}
-                  className="absolute -top-1.5 -right-1.5 rounded-full bg-background border p-0.5 shadow-sm"
+                  className="absolute -top-1.5 -right-1.5 rounded-full bg-background border p-0.5 shadow-xs"
                   onClick={() => removeShot(i)}
                 >
                   <X className="h-3 w-3" />

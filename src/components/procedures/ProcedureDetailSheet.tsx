@@ -1131,8 +1131,8 @@ export function ProcedureDetailSheet({ procedureId, onClose, onSaved }: Procedur
             </div>
           ) : (
             <>
-              <SheetHeader className="p-6 pb-4 border-b bg-muted/30 shadow-sm sticky top-0 z-10 backdrop-blur supports-[backdrop-filter]:bg-muted/60">
-                <SheetClose className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2">
+              <SheetHeader className="p-6 pb-4 border-b bg-muted/30 shadow-xs sticky top-0 z-10 backdrop-blur-sm supports-[backdrop-filter]:bg-muted/60">
+                <SheetClose className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2">
                   <X className="h-4 w-4" />
                   <span className="sr-only">Close</span>
                 </SheetClose>
@@ -1308,7 +1308,7 @@ export function ProcedureDetailSheet({ procedureId, onClose, onSaved }: Procedur
                     appointment on save; taking one off never cancels what is
                     already booked - that is the Appointments page's decision
                     to ask about, not a prescription save's to make quietly. */}
-                <div className="rounded-xl border-2 border-primary/25 bg-primary/5 p-3 shadow-sm space-y-3">
+                <div className="rounded-xl border-2 border-primary/25 bg-primary/5 p-3 shadow-xs space-y-3">
                   <div className="flex items-center gap-2">
                     <Repeat className="h-4 w-4 text-primary" />
                     <span className="text-sm font-semibold text-primary">Visit Type</span>
@@ -1434,7 +1434,7 @@ export function ProcedureDetailSheet({ procedureId, onClose, onSaved }: Procedur
                   )}
                 </div>
 
-                <div className="rounded-xl border bg-card p-4 shadow-sm">
+                <div className="rounded-xl border bg-card p-4 shadow-xs">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <Label>Patient</Label>
@@ -1461,7 +1461,7 @@ export function ProcedureDetailSheet({ procedureId, onClose, onSaved }: Procedur
                 </div>
 
                 {/* Services / Procedures */}
-                <div className="rounded-xl border-2 border-primary/25 bg-primary/5 p-4 space-y-3 shadow-sm">
+                <div className="rounded-xl border-2 border-primary/25 bg-primary/5 p-4 space-y-3 shadow-xs">
                   <div className="flex items-center justify-between">
                     <Label className="text-base font-display font-semibold text-primary">Services / Procedures</Label>
                     <Button type="button" variant="outline" size="sm" onClick={addLine}>
@@ -1469,7 +1469,7 @@ export function ProcedureDetailSheet({ procedureId, onClose, onSaved }: Procedur
                     </Button>
                   </div>
                   {serviceLines.map((line, i) => (
-                    <div key={line.key} className="rounded-lg border bg-background p-3 space-y-2 shadow-sm transition-shadow hover:shadow-md">
+                    <div key={line.key} className="rounded-lg border bg-background p-3 space-y-2 shadow-xs transition-shadow hover:shadow-md">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-medium text-muted-foreground">Service {i + 1}</span>
                         {/* Offered on the first service too, as on the
@@ -1549,10 +1549,10 @@ export function ProcedureDetailSheet({ procedureId, onClose, onSaved }: Procedur
                     editing, same saving - only the "Service" framing is gone,
                     because the clinic does not count a consultation as one. */}
                 {consultationLines.length > 0 && (
-                  <div className="rounded-xl border-2 border-primary/25 bg-primary/5 p-4 space-y-3 shadow-sm">
+                  <div className="rounded-xl border-2 border-primary/25 bg-primary/5 p-4 space-y-3 shadow-xs">
                     <Label className="text-base font-display font-semibold text-primary">Visit Notes</Label>
                     {consultationLines.map((line) => (
-                      <div key={line.key} className="rounded-lg border bg-background p-3 space-y-2 shadow-sm">
+                      <div key={line.key} className="rounded-lg border bg-background p-3 space-y-2 shadow-xs">
                         <div>
                           <div className="flex items-center justify-between">
                             <Label className="text-xs text-muted-foreground">Procedure Notes</Label>
@@ -1584,7 +1584,7 @@ export function ProcedureDetailSheet({ procedureId, onClose, onSaved }: Procedur
 
 
                 {/* Prescriptions - editable */}
-                <div className="rounded-xl border-2 border-primary/25 bg-primary/5 p-4 shadow-sm">
+                <div className="rounded-xl border-2 border-primary/25 bg-primary/5 p-4 shadow-xs">
                   <div className="flex items-center justify-between mb-3">
                     <Label className="text-base font-display font-semibold flex items-center gap-2">
                       <Pill className="h-4 w-4" /> Products/Medications
@@ -1602,7 +1602,7 @@ export function ProcedureDetailSheet({ procedureId, onClose, onSaved }: Procedur
                     onReorder={(next) => setEditPrescriptions((prev) => withListedOrder(prev, next, (r) => !r._deleted))}
                   >{visibleRx.map((rx, idx) => {
                     return (
-                      <DraggableMedicine key={rx.key} value={rx} draggable={visibleRx.length > 1} className="border rounded-lg p-3 mb-3 space-y-2 bg-background shadow-sm transition-shadow hover:shadow-md">
+                      <DraggableMedicine key={rx.key} value={rx} draggable={visibleRx.length > 1} className="border rounded-lg p-3 mb-3 space-y-2 bg-background shadow-xs transition-shadow hover:shadow-md">
                        {(handle) => (<>
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-1">
@@ -1716,7 +1716,7 @@ export function ProcedureDetailSheet({ procedureId, onClose, onSaved }: Procedur
                     recommendation twice, the second time under a name she had
                     not typed it into. */}
                 {parentHoldsOwnText && (
-                  <div className="rounded-xl border bg-card p-4 shadow-sm">
+                  <div className="rounded-xl border bg-card p-4 shadow-xs">
                     <Label className="text-base font-display font-semibold flex items-center gap-2 mb-3">
                       <ClipboardList className="h-4 w-4" /> Special Instructions
                     </Label>
@@ -1731,7 +1731,7 @@ export function ProcedureDetailSheet({ procedureId, onClose, onSaved }: Procedur
 
                 {/* Follow-up appointments booked by this prescription */}
                 {upcomingAppointments.length > 0 && (
-                  <div className="rounded-xl border bg-card p-4 shadow-sm">
+                  <div className="rounded-xl border bg-card p-4 shadow-xs">
                     <Label className="text-base font-display font-semibold flex items-center gap-2 mb-1">
                       <CalendarClock className="h-4 w-4" /> Follow-up appointments
                     </Label>
@@ -1821,7 +1821,7 @@ export function ProcedureDetailSheet({ procedureId, onClose, onSaved }: Procedur
                 )}
 
                 {/* Photos */}
-                <div className="rounded-xl border bg-card p-4 shadow-sm">
+                <div className="rounded-xl border bg-card p-4 shadow-xs">
                   <div className="flex items-center justify-between mb-3">
                     <Label className="text-base font-display font-semibold flex items-center gap-2">
                       <Camera className="h-4 w-4" /> Photos
@@ -1869,7 +1869,7 @@ export function ProcedureDetailSheet({ procedureId, onClose, onSaved }: Procedur
                 </div>
 
                 {/* Attachments */}
-                <div className="rounded-xl border bg-card p-4 shadow-sm">
+                <div className="rounded-xl border bg-card p-4 shadow-xs">
                   <div className="flex items-center justify-between mb-3">
                     <Label className="text-base font-display font-semibold flex items-center gap-2">
                       <Paperclip className="h-4 w-4" /> Attachments
@@ -1987,7 +1987,7 @@ export function ProcedureDetailSheet({ procedureId, onClose, onSaved }: Procedur
                       <span className="text-[11px] text-muted-foreground">(saved back to the patient record)</span>
                     </div>
                     {procedure.patient_id ? (
-                      <div className="rounded-xl border bg-card p-4 shadow-sm">
+                      <div className="rounded-xl border bg-card p-4 shadow-xs">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                           {MEDICAL_FIELDS.map(([field, label]) => (
                             <div key={field}>

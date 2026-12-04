@@ -250,14 +250,14 @@ export function StickyNotes({ procedureId, appointmentId, notes, onNotesChange, 
   };
 
   return (
-    <div className={cn("rounded-xl border bg-card p-4 shadow-sm", className)}>
+    <div className={cn("rounded-xl border bg-card p-4 shadow-xs", className)}>
       {draftMode && (
         <p className="text-xs text-muted-foreground mb-3">
           Notes are attached to the procedure when you save it.
         </p>
       )}
       {newNoteOpen ? (
-        <div className="rounded-lg border bg-background p-3 space-y-2 shadow-sm mb-3">
+        <div className="rounded-lg border bg-background p-3 space-y-2 shadow-xs mb-3">
           <Input
             placeholder="Title"
             value={newNoteTitle}
@@ -288,7 +288,7 @@ export function StickyNotes({ procedureId, appointmentId, notes, onNotesChange, 
         <button
           type="button"
           onClick={openComposer}
-          className="w-full rounded-lg border bg-background px-3 py-2 text-left text-sm text-muted-foreground shadow-sm hover:shadow-md transition-shadow mb-3"
+          className="w-full rounded-lg border bg-background px-3 py-2 text-left text-sm text-muted-foreground shadow-xs hover:shadow-md transition-shadow mb-3"
         >
           Add a note...
         </button>
@@ -302,7 +302,7 @@ export function StickyNotes({ procedureId, appointmentId, notes, onNotesChange, 
               <div
                 key={note.key}
                 className={cn(
-                  "relative rounded-lg border p-3 shadow-sm hover:shadow-md transition-shadow",
+                  "relative rounded-lg border p-3 shadow-xs hover:shadow-md transition-shadow",
                   noteColor(note.key),
                 )}
               >

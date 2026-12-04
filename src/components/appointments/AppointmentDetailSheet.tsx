@@ -2151,7 +2151,7 @@ export function AppointmentDetailSheet({ appointmentId, onClose, variant = "shee
                               <button
                                 type="button"
                                 aria-label="View photo full size"
-                                className="block w-full cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                className="block w-full cursor-zoom-in focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
                                 onClick={() => setViewerIndex(photoPositionIn(orderedPhotos, photo))}
                               >
                                 <img src={photo.photo_url} alt="" loading="lazy" className="w-full aspect-square object-cover" />
@@ -2189,7 +2189,7 @@ export function AppointmentDetailSheet({ appointmentId, onClose, variant = "shee
                               <button
                                 type="button"
                                 aria-label="View photo full size"
-                                className="block w-full cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                className="block w-full cursor-zoom-in focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
                                 onClick={() => setViewerIndex(photoPositionIn(orderedPhotos, photo))}
                               >
                                 <img src={photo.photo_url} alt="" loading="lazy" className="w-full aspect-square object-cover" />

@@ -1263,7 +1263,7 @@ function CampaignMultiSelectField({ value, onChange }: { value: string[]; onChan
             <ChevronsUpDown className="h-4 w-4 opacity-50 shrink-0" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent className="w-[--radix-popover-trigger-width] p-2" align="start">
+        <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-2" align="start">
           <div className="flex items-center gap-2 mb-2">
             <Search className="h-4 w-4 text-muted-foreground" />
             <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search…" className="h-8" />

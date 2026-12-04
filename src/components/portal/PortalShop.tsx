@@ -146,7 +146,7 @@ const PortalShop = ({ patientId, patientName }: PortalShopProps) => {
         <Button variant="ghost" size="sm" className="gap-1 -ml-2" onClick={() => setView("browse")}>
           <ArrowLeft className="h-4 w-4" /> Back
         </Button>
-        <div className="bg-card rounded-2xl border shadow-sm overflow-hidden">
+        <div className="bg-card rounded-2xl border shadow-xs overflow-hidden">
           {selectedProduct.image_url ? (
             <img src={selectedProduct.image_url} alt={selectedProduct.name} className="h-48 w-full object-cover" />
           ) : (
@@ -199,7 +199,7 @@ const PortalShop = ({ patientId, patientName }: PortalShopProps) => {
             <p className="text-sm">No orders yet</p>
           </div>
         ) : orders.map((o: any) => (
-          <div key={o.id} className="bg-card rounded-xl border p-4 shadow-sm space-y-2">
+          <div key={o.id} className="bg-card rounded-xl border p-4 shadow-xs space-y-2">
             <div className="flex items-start justify-between">
               <div>
                 <p className="text-xs text-muted-foreground">Order #{o.id.slice(0, 8)}</p>
@@ -250,7 +250,7 @@ const PortalShop = ({ patientId, patientName }: PortalShopProps) => {
           <>
             <div className="space-y-2">
               {cart.map(item => (
-                <div key={item.productId} className="bg-card rounded-xl border p-3 shadow-sm">
+                <div key={item.productId} className="bg-card rounded-xl border p-3 shadow-xs">
                   <div className="flex items-start justify-between">
                     <div className="flex-1">
                       <p className="font-medium text-sm">{item.name}</p>
@@ -274,7 +274,7 @@ const PortalShop = ({ patientId, patientName }: PortalShopProps) => {
                 </div>
               ))}
             </div>
-            <div className="bg-card rounded-xl border p-4 shadow-sm">
+            <div className="bg-card rounded-xl border p-4 shadow-xs">
               <div className="flex justify-between text-sm mb-1">
                 <span className="text-muted-foreground">Subtotal ({cartCount} items)</span>
                 <span className="font-semibold">₹{cartTotal.toLocaleString()}</span>
@@ -312,7 +312,7 @@ const PortalShop = ({ patientId, patientName }: PortalShopProps) => {
         </div>
 
         {/* Order summary */}
-        <div className="bg-card rounded-xl border p-4 shadow-sm">
+        <div className="bg-card rounded-xl border p-4 shadow-xs">
           <p className="text-xs font-semibold text-muted-foreground mb-2 uppercase tracking-wide">Order Summary</p>
           {cart.map(item => (
             <div key={item.productId} className="flex justify-between text-sm py-1">
@@ -337,7 +337,7 @@ const PortalShop = ({ patientId, patientName }: PortalShopProps) => {
         </div>
 
         {/* Delivery method */}
-        <div className="bg-card rounded-xl border p-4 shadow-sm space-y-3">
+        <div className="bg-card rounded-xl border p-4 shadow-xs space-y-3">
           <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Delivery Method</p>
           <div className="grid grid-cols-2 gap-2">
             <button
@@ -361,7 +361,7 @@ const PortalShop = ({ patientId, patientName }: PortalShopProps) => {
 
         {/* Address - delivery only */}
         {deliveryMethod === "delivery" && (
-          <div className="bg-card rounded-xl border p-4 shadow-sm space-y-3">
+          <div className="bg-card rounded-xl border p-4 shadow-xs space-y-3">
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide flex items-center gap-1">
               <MapPin className="h-3 w-3" /> Delivery Address
             </p>
@@ -393,7 +393,7 @@ const PortalShop = ({ patientId, patientName }: PortalShopProps) => {
         )}
 
         {/* Notes */}
-        <div className="bg-card rounded-xl border p-4 shadow-sm">
+        <div className="bg-card rounded-xl border p-4 shadow-xs">
           <Label className="text-xs">Order Notes (optional)</Label>
           <Textarea className="mt-1.5" rows={2} placeholder="Any special instructions..." value={orderNotes} onChange={e => setOrderNotes(e.target.value)} />
         </div>
@@ -465,7 +465,7 @@ const PortalShop = ({ patientId, patientName }: PortalShopProps) => {
           return (
             <div
               key={p.id}
-              className="bg-card rounded-xl border shadow-sm overflow-hidden cursor-pointer hover:shadow-md transition-shadow"
+              className="bg-card rounded-xl border shadow-xs overflow-hidden cursor-pointer hover:shadow-md transition-shadow"
               onClick={() => { setSelectedProduct(p); setView("product"); }}
             >
               <div className="h-24 bg-gradient-to-br from-primary/5 to-primary/10 flex items-center justify-center relative overflow-hidden">

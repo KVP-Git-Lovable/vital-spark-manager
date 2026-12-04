@@ -95,7 +95,7 @@ function PortalSurveysList({ patientId, onOpen }: { patientId: string; onOpen: (
               <button
                 key={a.id}
                 onClick={() => onOpen(a.template_id, a.id)}
-                className="w-full text-left bg-card rounded-xl border shadow-sm p-4 flex items-center justify-between gap-3 hover:bg-muted/40 transition-colors"
+                className="w-full text-left bg-card rounded-xl border shadow-xs p-4 flex items-center justify-between gap-3 hover:bg-muted/40 transition-colors"
               >
                 <div className="min-w-0">
                   <p className="font-medium text-sm truncate">{a.survey_templates?.name || "Survey"}</p>
@@ -585,12 +585,12 @@ const Portal = () => {
                       <button
                         key={card.key}
                         onClick={card.onClick}
-                        className={`bg-card rounded-xl p-4 border shadow-sm w-full text-left hover:bg-muted/40 transition-colors ${span}`}
+                        className={`bg-card rounded-xl p-4 border shadow-xs w-full text-left hover:bg-muted/40 transition-colors ${span}`}
                       >
                         {inner}
                       </button>
                     ) : (
-                      <div key={card.key} className={`bg-card rounded-xl p-4 border shadow-sm ${span}`}>
+                      <div key={card.key} className={`bg-card rounded-xl p-4 border shadow-xs ${span}`}>
                         {inner}
                       </div>
                     );
@@ -599,7 +599,7 @@ const Portal = () => {
 
                 {/* Quick actions */}
                 {(qaRequestApptEnabled || qaOrderMedicineEnabled) && (
-                  <div className="bg-card rounded-xl border shadow-sm p-4">
+                  <div className="bg-card rounded-xl border shadow-xs p-4">
                     <h3 className="font-semibold text-sm mb-3">Quick Actions</h3>
                     <div className="grid grid-cols-2 gap-2">
                       {qaRequestApptEnabled && apptsBookingEnabled && (
@@ -620,7 +620,7 @@ const Portal = () => {
 
                 {/* Doctor availability */}
                 {clinicHoursEnabled && (
-                <div className="bg-card rounded-xl border shadow-sm p-4">
+                <div className="bg-card rounded-xl border shadow-xs p-4">
                 <h3 className="font-semibold text-sm mb-3 flex items-center gap-2">
                     <Stethoscope className="h-4 w-4 text-primary" /> Clinic Hours
                   </h3>
@@ -639,7 +639,7 @@ const Portal = () => {
 
                 {/* Staff */}
                 {ourTeamEnabled && staff.length > 0 && (
-                  <div className="bg-card rounded-xl border shadow-sm p-4">
+                  <div className="bg-card rounded-xl border shadow-xs p-4">
                     <h3 className="font-semibold text-sm mb-3">Our Team</h3>
                     <div className="space-y-2">
                       {staff.map((s: any) => (
@@ -697,7 +697,7 @@ const Portal = () => {
                     <p className="text-xs font-semibold text-muted-foreground mb-2 uppercase tracking-wide">Upcoming</p>
                     <div className="space-y-2">
                       {upcomingAppts.map((a: any) => (
-                        <div key={a.id} className="bg-card rounded-xl border p-4 shadow-sm">
+                        <div key={a.id} className="bg-card rounded-xl border p-4 shadow-xs">
                           <div className="flex items-start justify-between">
                             <div>
                               <p className="font-medium text-sm">{a.service}</p>
@@ -724,7 +724,7 @@ const Portal = () => {
                     <p className="text-xs font-semibold text-muted-foreground mb-2 uppercase tracking-wide">Past</p>
                     <div className="space-y-2">
                       {pastAppts.slice(0, 10).map((a: any) => (
-                        <div key={a.id} className="bg-card rounded-xl border p-3 shadow-sm opacity-70">
+                        <div key={a.id} className="bg-card rounded-xl border p-3 shadow-xs opacity-70">
                           <div className="flex items-center justify-between">
                             <div>
                               <p className="font-medium text-sm">{a.service}</p>
@@ -764,7 +764,7 @@ const Portal = () => {
                     <p className="text-sm">No procedures recorded yet</p>
                   </div>
                 ) : procedures.map((p: any) => (
-                  <div key={p.id} className="bg-card rounded-xl border p-4 shadow-sm cursor-pointer hover:border-primary/30 transition-colors" onClick={() => setSelectedProcedure(p)}>
+                  <div key={p.id} className="bg-card rounded-xl border p-4 shadow-xs cursor-pointer hover:border-primary/30 transition-colors" onClick={() => setSelectedProcedure(p)}>
                     <div className="flex items-start justify-between mb-1">
                       <div>
                         <p className="font-semibold text-sm">{p.service_name}</p>
@@ -796,7 +796,7 @@ const Portal = () => {
                 ) : (
                   <div className="grid grid-cols-2 gap-3">
                     {photos.map((photo: any) => (
-                      <div key={photo.id} className="bg-card rounded-xl border overflow-hidden shadow-sm">
+                      <div key={photo.id} className="bg-card rounded-xl border overflow-hidden shadow-xs">
                         <img src={photo.photo_url} alt="Clinical" className="w-full aspect-square object-cover" />
                         <div className="p-2">
                           <p className="text-xs font-medium">{photo.photo_type}</p>
@@ -840,7 +840,7 @@ const Portal = () => {
                 ) : invoices.map((inv: any) => (
                   <div
                     key={inv.id}
-                    className="bg-card rounded-xl border p-4 shadow-sm cursor-pointer hover:shadow-md transition-shadow"
+                    className="bg-card rounded-xl border p-4 shadow-xs cursor-pointer hover:shadow-md transition-shadow"
                     onClick={() => viewInvoicePdf(inv)}
                   >
                     <div className="flex items-start justify-between mb-2">

@@ -334,7 +334,7 @@ export default function SurveyNew() {
         })}
       </div>
 
-      <div className="flex justify-end gap-2 pt-2 sticky bottom-0 bg-background/80 backdrop-blur py-3 border-t">
+      <div className="flex justify-end gap-2 pt-2 sticky bottom-0 bg-background/80 backdrop-blur-sm py-3 border-t">
         <Button variant="outline" onClick={goBack} disabled={submitting}>Cancel</Button>
         <Button onClick={handleSubmit} disabled={submitting} className="gap-2">
           {submitting && <Loader2 className="h-4 w-4 animate-spin" />}

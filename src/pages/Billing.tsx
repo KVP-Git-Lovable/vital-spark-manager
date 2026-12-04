@@ -2652,7 +2652,7 @@ const Billing = () => {
                       <Badge variant="secondary" className="ml-1">{serviceInputs.filter((s) => s.name?.trim()).length}</Badge>
                     )}
                   </div>
-                  <Button type="button" size="sm" className="h-8 text-xs shadow-sm" onClick={addServiceInput}>
+                  <Button type="button" size="sm" className="h-8 text-xs shadow-xs" onClick={addServiceInput}>
                     <Plus className="h-3.5 w-3.5 mr-1" /> Add Service
                   </Button>
                 </div>
@@ -2705,7 +2705,7 @@ const Billing = () => {
                             </PopoverTrigger>
                           </div>
                         </PopoverAnchor>
-                        <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+                        <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
                           <Command>
                             <CommandInput placeholder="Search services..." />
                             <CommandList className="max-h-64 overflow-y-auto overscroll-contain" style={{ scrollbarGutter: "stable" }}>
@@ -2834,7 +2834,7 @@ const Billing = () => {
                       <Badge variant="secondary" className="ml-1">{pharmaItems.length}</Badge>
                     )}
                   </div>
-                  <Button type="button" size="sm" className="h-8 text-xs shadow-sm" onClick={addPharmaItem}>
+                  <Button type="button" size="sm" className="h-8 text-xs shadow-xs" onClick={addPharmaItem}>
                     <Plus className="h-3.5 w-3.5 mr-1" /> Add Product
                   </Button>
                 </div>

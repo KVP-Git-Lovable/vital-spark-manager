@@ -21,7 +21,7 @@ export function ShopLayout() {
   return (
     <div className="min-h-screen bg-background flex flex-col">
       {/* Header */}
-      <header className="sticky top-0 z-50 bg-card/95 backdrop-blur border-b">
+      <header className="sticky top-0 z-50 bg-card/95 backdrop-blur-sm border-b">
         <div className="max-w-6xl mx-auto flex items-center justify-between px-4 h-14 md:h-16">
           <Link to="/shop" className="flex items-center gap-2">
             <div className="h-8 w-8 rounded-lg bg-primary flex items-center justify-center">

@@ -122,7 +122,7 @@ export function DashboardComponentCard({
       className={`${opts.theme === "dark" ? "dark" : ""} ${previewMode ? "" : WIDTH_CLASS[component.width]}`}
     >
       <div
-        className="flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-shadow hover:shadow-md"
+        className="flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xs transition-shadow hover:shadow-md"
         style={{ height: previewMode ? 340 : HEIGHT_PX[component.height] }}
       >
         {/* Header — Salesforce widget style */}

@@ -178,7 +178,7 @@ export function MyDashboard({ withAppointments }: Props) {
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.15 }}
-        className="rounded-xl border bg-card p-4 shadow-sm md:p-5"
+        className="rounded-xl border bg-card p-4 shadow-xs md:p-5"
         aria-label="My week so far"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">

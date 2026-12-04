@@ -193,7 +193,7 @@ const ShopHome = () => {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               placeholder="Search products..."
-              className="pl-10 h-12 bg-card border shadow-sm"
+              className="pl-10 h-12 bg-card border shadow-xs"
               value={search}
               onChange={e => setSearch(e.target.value)}
             />
@@ -242,7 +242,7 @@ const ShopHome = () => {
                   key={product.id}
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
-                  className={`bg-card rounded-xl border shadow-sm overflow-hidden hover:shadow-md transition-shadow group cursor-pointer ${isDisabled ? "opacity-75" : ""}`}
+                  className={`bg-card rounded-xl border shadow-xs overflow-hidden hover:shadow-md transition-shadow group cursor-pointer ${isDisabled ? "opacity-75" : ""}`}
                   onClick={() => navigate(`/shop/product/${product.id}`)}
                 >
                   <div className="relative">

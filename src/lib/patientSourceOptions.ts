@@ -22,6 +22,11 @@ export const PATIENT_SOURCE_OPTIONS = [
   "Dr. referral",
   "Referred by Patient",
   "Campaign",
+  // Beside Campaign and Advertisement, which are the other two channels the
+  // clinic pays for, and before Other, which stays last. Inserted rather than
+  // slotted in by theme so every existing option keeps the position staff are
+  // used to reaching for.
+  "Website",
   "Other",
 ] as const;
 

@@ -27,7 +27,13 @@ supabase/.temp/
 
 # Generated review pages. These carry patient names and photo URLs, so they
 # stay out of the repository - they are built on demand and sent to the user.
-reports/
+#
+# Anchored to the repository root. Unanchored, "reports/" matches a directory
+# of that name ANYWHERE, which silently swallowed src/routes/_app/reports -
+# the route files for the Reports page - so they could never be committed and
+# the page lost its URL on the next clean checkout. src/components/reports
+# survived only because it was already tracked before this rule existed.
+/reports/
 
 # Build output from vite/nitro (TanStack Start)
 .output

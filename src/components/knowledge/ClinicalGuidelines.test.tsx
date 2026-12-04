@@ -294,6 +294,29 @@ describe("what the in-place version offers", () => {
     await waitFor(() => expect(screen.queryByTestId("patient-article-page")).toBeNull());
   });
 
+  it("lets a long article scroll", async () => {
+    // jsdom has no layout, so this is the class contract rather than a
+    // measurement - but it is the exact contract that broke. A single grid row
+    // of minmax(0,1fr) is precisely the container's height, so the article was
+    // clipped by the row instead of overflowing it: scrollHeight came back
+    // equal to clientHeight and the wheel did nothing. Checked for real in a
+    // browser; held here so it cannot come back.
+    await openInPlace();
+    const shell = screen.getByTestId("patient-version-dialog");
+    expect(shell.className).toContain("overflow-y-auto");
+    expect(shell.className).not.toMatch(/grid-rows-/);
+    // The dialog primitive sets `p-4 sm:p-6`, and a bare `p-0` loses to the
+    // sm: variant above 640px - which left a 24px frame the article slid
+    // under, with text showing above the header.
+    expect(shell.className).toContain("sm:p-0");
+  });
+
+  it("keeps the header in reach while scrolling, since Close is the only way out", async () => {
+    await openInPlace();
+    const header = screen.getByTestId("patient-article-page").parentElement?.querySelector("header");
+    expect(header?.className).toContain("sticky");
+  });
+
   it("renders the very screen the tab renders", async () => {
     // Not a lookalike: the same testid the route's own tests assert on. A
     // second implementation is how the two drifted apart in the first place.

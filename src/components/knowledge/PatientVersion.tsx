@@ -187,7 +187,11 @@ export function PatientVersion({
 
   return (
     <div className="flex min-h-full flex-col bg-background">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-6">
+      {/* Pinned only as an overlay. A tab is closed with the browser's own
+          chrome, but here Close is the only way out, and scrolling it off the
+          top of a full-screen article strands whoever is reading. The route
+          keeps the header in normal flow, exactly as it was. */}
+      <header className={`flex flex-wrap items-center justify-between gap-3 border-b bg-background px-4 py-3 sm:px-6${onClose ? " sticky top-0 z-10" : ""}`}>
         <div className="flex min-w-0 items-center gap-3">
           <ClinicMark />
           <p className="hidden truncate border-l pl-3 text-sm font-medium text-muted-foreground sm:block">
@@ -315,7 +319,12 @@ export function PatientVersionDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="grid h-[100dvh] max-h-none w-screen max-w-none translate-x-0 translate-y-0 grid-rows-[minmax(0,1fr)] gap-0 overflow-y-auto rounded-none border-0 p-0 left-0 top-0 [&>button]:hidden"
+        /* `block`, overriding the primitive's `grid`. A single grid row of
+           minmax(0,1fr) is exactly the container's height, so a long article
+           was clipped by the row instead of overflowing it: scrollHeight came
+           back equal to clientHeight and there was nothing to scroll. In
+           normal flow the child grows past 100dvh and this box scrolls. */
+        className="block h-[100dvh] max-h-none w-screen max-w-none translate-x-0 translate-y-0 gap-0 overflow-y-auto rounded-none border-0 p-0 sm:p-0 left-0 top-0 [&>button]:hidden"
         data-testid="patient-version-dialog"
         /* The screen describes itself: the hero, the summary and the fact
            cards are the description. Radix otherwise warns that one is

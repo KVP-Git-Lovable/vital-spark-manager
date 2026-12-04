@@ -140,6 +140,18 @@ const themeVariables: Record<ThemeType, Record<string, string>> = {
 };
 
 const applyTheme = (themeType: ThemeType) => {
+  // There is no document on the server. ThemeProvider calls this from a
+  // useState initialiser - during render - and the move to TanStack Start
+  // turned on server rendering, so unguarded it threw "document is not
+  // defined" and EVERY route answered 500, the sign-in page included.
+  //
+  // Returning early loses nothing: a theme is a paint concern and the server
+  // paints nothing. On the client the initialiser still runs before the first
+  // paint, including during hydration, so the colours are in place with no
+  // flash of the default. readStoredTheme below was already written this way;
+  // this is the same guard it has.
+  if (typeof document === "undefined") return;
+
   const variables = themeVariables[themeType];
   Object.entries(variables).forEach(([key, value]) => {
     document.documentElement.style.setProperty(key, value);

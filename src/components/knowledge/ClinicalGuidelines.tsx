@@ -13,7 +13,7 @@ import { patientSummaryIsPublic } from "@/lib/patientSummary";
 import { printPatientHandout } from "@/lib/patientHandout";
 import { reserveTab } from "@/lib/newTab";
 import { isEmbedded } from "@/lib/embeddedPreview";
-import { PatientArticleViewer } from "./PatientArticleViewer";
+import { PatientVersionDialog, type PatientVersionTarget } from "./PatientVersion";
 import { Link } from "react-router-dom";
 
 interface Props { patientId: string; serviceIds?: (string | null)[]; serviceNames?: string[]; onCopyCare?: (text: string, serviceId: string) => void; }
@@ -21,7 +21,7 @@ export function ClinicalGuidelines({ patientId, serviceIds = [], serviceNames = 
   const [opened, setOpened] = useState<Set<string>>(new Set());
   /** The article being shown to the patient here, rather than in a tab. Only
    *  ever set inside the Lovable editor's preview panel - see below. */
-  const [showingHere, setShowingHere] = useState<KnowledgeArticle | null>(null);
+  const [showingHere, setShowingHere] = useState<PatientVersionTarget | null>(null);
   const ids = [...new Set(serviceIds.filter((id): id is string => !!id))].sort();
   const names = [...new Set(serviceNames.filter(Boolean).map((s) => s.trim()))].sort();
   const { data: categories = [] } = useKnowledgeCategories();
@@ -61,10 +61,15 @@ export function ClinicalGuidelines({ patientId, serviceIds = [], serviceNames = 
    * localStorage throws outright. The tab therefore opens signed out, every
    * time, and no storage change fixes it - embeddedPreview.ts documents the
    * same sandbox inheritance for the WhatsApp button. So in the preview the
-   * patient view opens full screen in place, which is what this panel did
-   * before the page existed. Nothing is lost, and nothing lies.
+   * patient view opens full screen in place.
+   *
+   * In place renders the SAME component the tab does. It first reached for
+   * PatientArticleViewer, written before that screen existed, whose header
+   * carries only "See other articles" and "Print handout" - so the language
+   * dropdown and Send on WhatsApp quietly disappeared in the preview, with
+   * nothing to say why.
    */
-  const openPatientVersion = (article: KnowledgeArticle) => {
+  const openPatientVersion = (article: PatientVersionTarget) => {
     if (isEmbedded()) { setShowingHere(article); return; }
     window.open(patientVersionUrl(article, patientId), "_blank", "noopener,noreferrer");
   };
@@ -156,15 +161,16 @@ export function ClinicalGuidelines({ patientId, serviceIds = [], serviceNames = 
       </div>
     </>}
     {/* Only ever mounted in the editor's preview panel, where a tab cannot
-        carry the session. Same component the page uses, so what a doctor reads
-        here is what the printed handout and the real tab show. */}
-    <PatientArticleViewer
+        carry the session - and literally the screen the tab shows, down to
+        Send on WhatsApp, which needs the patient this panel already knows.
+        Picking another article swaps it here rather than navigating, which
+        would take the prescription out from under the doctor. */}
+    <PatientVersionDialog
       article={showingHere}
       open={!!showingHere}
       onOpenChange={(next) => { if (!next) setShowingHere(null); }}
-      serviceName={showingHere?.title}
-      age={data?.age ?? null}
-      gender={data?.gender}
+      patientId={patientId}
+      onPickArticle={setShowingHere}
     />
   </section>;
 }

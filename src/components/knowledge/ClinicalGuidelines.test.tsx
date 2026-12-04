@@ -18,12 +18,29 @@ const CLINICAL_TEXT = "Protocol: 308nm, twice weekly";
 
 const articles = vi.fn((): unknown[] => []);
 
+const invoke = vi.fn(async () => ({ data: { ok: true }, error: null }));
+
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
+    functions: { invoke: (...a: unknown[]) => invoke(...(a as [])) },
+    storage: {
+      from: () => ({
+        upload: async () => ({ error: null }),
+        getPublicUrl: () => ({ data: { publicUrl: "https://example.test/h.pdf" } }),
+      }),
+    },
     from: (table: string) => {
       const chain: Record<string, unknown> = {};
       for (const m of ["select", "eq", "is", "in", "order"]) chain[m] = () => chain;
       chain.single = async () => ({ data: { date_of_birth: "1990-01-01", gender: "female" }, error: null });
+      // The in-place patient version is the real screen now, and it asks for
+      // the article and the patient with maybeSingle.
+      chain.maybeSingle = async () => ({
+        data: table === "patients"
+          ? { date_of_birth: "1990-01-01", gender: "female" }
+          : (articles()[0] ?? null),
+        error: null,
+      });
       (chain as { then: unknown }).then = (resolve: (v: unknown) => void) =>
         resolve({ data: table === "knowledge_articles" ? articles() : [], error: null });
       return chain;
@@ -239,5 +256,48 @@ describe("in the editor's preview, where a tab cannot carry the session", () => 
     fireEvent.click(await screen.findByTestId("patient-view-toggle"));
     expect(opened).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(ARTICLE.patient_summary)).toBeNull();
+  });
+});
+
+/**
+ * The in-place version is the screen, not a smaller relative of it.
+ *
+ * It first reached for PatientArticleViewer - written before the patient page
+ * existed - whose header carries only "See other articles" and "Print
+ * handout". So in the editor preview the language dropdown and Send on
+ * WhatsApp were simply absent, with nothing on screen to say why, while the
+ * published site showed them. These are the assertions that would have caught
+ * that.
+ */
+describe("what the in-place version offers", () => {
+  const openInPlace = async () => {
+    embedded.mockReturnValue(true);
+    render_();
+    fireEvent.click(await screen.findByTestId("show-patient-version"));
+    return screen.findByTestId("patient-article-page");
+  };
+
+  it("offers Send on WhatsApp, with the patient this panel already knows", async () => {
+    await openInPlace();
+    expect(await screen.findByTestId("share-handout")).toBeInTheDocument();
+  });
+
+  it("offers the handout and the library too", async () => {
+    await openInPlace();
+    expect(await screen.findByRole("button", { name: /Print handout/ })).toBeInTheDocument();
+    expect(screen.getByTestId("other-articles")).toBeInTheDocument();
+  });
+
+  it("can be closed again, since there is no tab to close", async () => {
+    await openInPlace();
+    fireEvent.click(await screen.findByTestId("close-patient-version"));
+    await waitFor(() => expect(screen.queryByTestId("patient-article-page")).toBeNull());
+  });
+
+  it("renders the very screen the tab renders", async () => {
+    // Not a lookalike: the same testid the route's own tests assert on. A
+    // second implementation is how the two drifted apart in the first place.
+    await openInPlace();
+    expect(screen.getByTestId("patient-version-dialog")).toBeInTheDocument();
   });
 });

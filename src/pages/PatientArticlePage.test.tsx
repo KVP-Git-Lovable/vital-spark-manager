@@ -175,8 +175,12 @@ describe("what it asks the database for", () => {
    * Source text, not behaviour. The mock above resolves whatever the component
    * asks for, so a column missing from a real select is invisible to every
    * other test in this file.
+   *
+   * PatientVersion, not the page: the page is route plumbing now, and the
+   * screen it renders is shared with the in-place version in the editor
+   * preview. The queries live with the screen.
    */
-  const source = readFileSync("src/pages/PatientArticlePage.tsx", "utf8")
+  const source = readFileSync("src/components/knowledge/PatientVersion.tsx", "utf8")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/^\s*\/\/.*$/gm, "");
 

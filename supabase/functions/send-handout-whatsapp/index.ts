@@ -63,7 +63,7 @@ Deno.serve(async (req) => {
       global: { headers: { Authorization: req.headers.get("Authorization") || "" } },
     });
     const { data: patient, error: patientError } = await client
-      .from("patients").select("id, name, phone").eq("id", parsed.data.patient_id).maybeSingle();
+      .from("patients").select("id, first_name, last_name, phone").eq("id", parsed.data.patient_id).maybeSingle();
     if (patientError) return json({ ok: false, error: "Could not read this patient's record" }, 403);
     if (!patient) return json({ ok: false, error: "Patient not found or not accessible" }, 404);
 
@@ -93,7 +93,7 @@ Deno.serve(async (req) => {
       }, 503);
     }
 
-    const name = String(patient.name ?? "");
+    const name = String(patient.first_name ?? patient.last_name ?? "");
     // In the window the whole URL goes on MediaUrl. Outside it, only the path
     // does: the approved template carries the bucket's address itself, because
     // Twilio allows a variable in a media URL only after the domain.

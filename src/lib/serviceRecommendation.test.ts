@@ -362,19 +362,29 @@ describe("the query that feeds all of this", () => {
     // "after" says a treatment happened; the pair is what shows what it did.
     const src = panel();
     // Scoped to the cardPhotoIds block. A lazy match across the whole file
-    // would be satisfied by the facedPhotoIds flatMap further down, and pass
+    // would be satisfied by the preparation loop further down, and pass
     // happily while this query had gone back to the after alone.
-    const block = src.slice(src.indexOf("cardPhotoIds"), src.indexOf("facedPhotoIds"));
+    const block = src.slice(src.indexOf("cardPhotoIds"), src.indexOf("toPrepare"));
     expect(block).toMatch(/flatMap\(\(p\) => \[p\.beforePhotoId, p\.afterPhotoId\]\)/);
   });
 
-  it("masks both halves of a face comparison", () => {
-    // The pair is all-or-nothing, so masking only the after would leave every
-    // face comparison permanently half-drawn and therefore permanently
+  it("prepares both halves of a comparison, not only the after", () => {
+    // The pair is all-or-nothing, so covering or framing only the after would
+    // leave every comparison permanently half-ready and therefore permanently
     // withheld - which is indistinguishable, on screen, from being broken.
     const src = panel();
-    const faced = src.slice(src.indexOf("facedPhotoIds"));
-    expect(faced).toMatch(/flatMap\(\(p\) => \[p\.beforePhotoId, p\.afterPhotoId\]\)/);
+    const block = src.slice(src.indexOf("toPrepare"));
+    expect(block).toMatch(/for \(const id of \[p\.beforePhotoId, p\.afterPhotoId\]\)/);
+  });
+
+  it("asks for a frame for every photograph, not only the faces", () => {
+    // A neck pair needs no cover but still has to be framed on the treated
+    // area, and the clinic hides a pair until it is framed. Filtering to
+    // faces here would hide every hand and neck comparison for ever.
+    const src = panel();
+    const block = src.slice(src.indexOf("toPrepare"), src.indexOf("usePhotoPreparation(toPrepare)"));
+    expect(block).not.toMatch(/\.filter\([^)]*photoDisclosure/);
+    expect(block).toMatch(/needsMask = photoDisclosure\(p\.areaKey\) === "mask"/);
   });
 
   it("does not show the after photograph twice in one card", () => {

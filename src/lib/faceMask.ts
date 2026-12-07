@@ -13,8 +13,11 @@
  * neat boxes - a band cannot slip between two eyes the way a pair of boxes can
  * - and every rectangle is padded well past what the model reported.
  *
- * Over-covering costs a little of the cheek. Under-covering costs a patient
- * their anonymity, so the trade is not close.
+ * Over-covering costs a little of the cheek - and the cheek is often the very
+ * thing the photograph is of, which is why the padding was brought down once
+ * the cover became a smudge rather than a slab of black. Under-covering still
+ * costs a patient their anonymity, so the bands remain bigger than what the
+ * model reported, just not by half an image.
  *
  * ── Why a reply can be refused ──
  *
@@ -55,14 +58,24 @@ export interface MaskRect {
  */
 export const MASK_MIN_CONFIDENCE = 0.6;
 
-/** How much of the feature's own size is added around it, each side. */
-const PAD = 0.45;
+/**
+ * How much of the feature's own size is added around it, each side.
+ *
+ * Was 0.45, which with the band width below covered close to half of a
+ * head-on portrait - the clinic's words were "that much portion is not
+ * needed". Still well past the model's own box, because its coordinates are
+ * approximate and an eye half-covered is an eye.
+ */
+const PAD = 0.22;
 
 /** The eye band is widened to at least this share of the image width. */
-const MIN_EYE_BAND_WIDTH = 0.55;
+const MIN_EYE_BAND_WIDTH = 0.42;
 
 const isFraction = (value: unknown): value is number =>
-  typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
+  typeof value === "number" &&
+  Number.isFinite(value) &&
+  value >= 0 &&
+  value <= 1;
 
 function readBox(value: unknown): NormalisedBox | null {
   if (!value || typeof value !== "object") return null;
@@ -71,7 +84,11 @@ function readBox(value: unknown): NormalisedBox | null {
   // A box with no area is not a box, and one running off the frame means the
   // model was not working in the coordinates it was asked for.
   if ((w as number) <= 0 || (h as number) <= 0) return null;
-  if ((x as number) + (w as number) > 1.0001 || (y as number) + (h as number) > 1.0001) return null;
+  if (
+    (x as number) + (w as number) > 1.0001 ||
+    (y as number) + (h as number) > 1.0001
+  )
+    return null;
   return { x: x as number, y: y as number, w: w as number, h: h as number };
 }
 
@@ -102,10 +119,16 @@ export function parseFaceBoxes(reply: unknown): FaceBoxes | null {
   return { eyes, mouth, confidence };
 }
 
-const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
+const clamp = (value: number, low: number, high: number) =>
+  Math.max(low, Math.min(high, value));
 
 /** One padded, clamped rectangle in pixels. */
-function rect(box: NormalisedBox, width: number, height: number, minWidth: number): MaskRect {
+function rect(
+  box: NormalisedBox,
+  width: number,
+  height: number,
+  minWidth: number,
+): MaskRect {
   const padX = box.w * PAD;
   const padY = box.h * PAD;
 
@@ -139,7 +162,11 @@ function rect(box: NormalisedBox, width: number, height: number, minWidth: numbe
  * Empty when there is nothing to draw on - a zero-width image would otherwise
  * produce rectangles the canvas rejects.
  */
-export function maskRects(boxes: FaceBoxes | null, width: number, height: number): MaskRect[] {
+export function maskRects(
+  boxes: FaceBoxes | null,
+  width: number,
+  height: number,
+): MaskRect[] {
   if (!boxes) return [];
 
   // No guard for a zero, negative or NaN size: every one of those produces a
@@ -152,4 +179,86 @@ export function maskRects(boxes: FaceBoxes | null, width: number, height: number
     // the same generous padding.
     rect(boxes.mouth, width, height, 0),
   ].filter((r) => r.w > 0 && r.h > 0);
+}
+
+/**
+ * Below this, the model's framing of the treatment area is not acted on.
+ *
+ * Lower than MASK_MIN_CONFIDENCE on purpose: the cost of a loose frame is a
+ * patient seeing more of a photograph than the clinic meant to show, which is
+ * a disappointment. The cost of a loose mask is somebody being recognised.
+ * Those are not the same stake and should not share a threshold.
+ */
+export const FRAME_MIN_CONFIDENCE = 0.45;
+
+/** The smallest box worth cropping to, as a share of each side. */
+const MIN_FRAME_SIDE = 0.08;
+
+/**
+ * The treatment area's box, or null when it cannot be trusted.
+ *
+ * Null covers every refusal: the model could not see the named area, was
+ * hesitant, returned numbers out of range, or framed something so small that
+ * cropping to it would show a patient a few pixels of skin. A photograph with
+ * no frame is not shown at all - see disclosedPair - so null is safe.
+ */
+export function parseAreaBox(
+  reply: unknown,
+): { box: NormalisedBox; confidence: number } | null {
+  if (!reply || typeof reply !== "object") return null;
+  const r = reply as Record<string, unknown>;
+
+  // An explicit "not in this photograph" is an answer, not a failure.
+  if (r["areaFound"] === false) return null;
+
+  const confidence = r["areaConfidence"];
+  if (!isFraction(confidence) || confidence < FRAME_MIN_CONFIDENCE) return null;
+
+  const box = readBox(r["treatmentArea"]);
+  if (!box) return null;
+  // A sliver is not a frame. The model is told not to return one; this is the
+  // check that it did not anyway.
+  if (box.w < MIN_FRAME_SIDE || box.h < MIN_FRAME_SIDE) return null;
+
+  return { box, confidence };
+}
+
+/** The CSS that crops an image to a normalised box without distorting it. */
+export interface FrameStyle {
+  /** For the wrapper, which must take the crop's own shape. */
+  aspectRatio: number;
+  /** For the image inside it, as percentages. */
+  width: string;
+  height: string;
+  left: string;
+  top: string;
+}
+
+/**
+ * Where to put the image inside its wrapper so that only `box` shows.
+ *
+ * The arithmetic, stated once: if the wrapper is as wide as the box, then the
+ * whole image is 1/box.w times that, and it has to slide left by the part of
+ * itself that sits before the box. Same again vertically. The wrapper takes
+ * the box's real-pixel shape - which needs the image's natural size, hence
+ * the two arguments - so nothing is stretched.
+ *
+ * Returns null for a box that is the whole image, because then there is
+ * nothing to crop and the plain object-cover path is better.
+ */
+export function frameStyle(
+  box: NormalisedBox | null,
+  naturalWidth: number,
+  naturalHeight: number,
+): FrameStyle | null {
+  if (!box || box.w <= 0 || box.h <= 0) return null;
+  if (!(naturalWidth > 0) || !(naturalHeight > 0)) return null;
+  if (box.w >= 0.999 && box.h >= 0.999) return null;
+  return {
+    aspectRatio: (box.w * naturalWidth) / (box.h * naturalHeight),
+    width: `${(100 / box.w).toFixed(4)}%`,
+    height: `${(100 / box.h).toFixed(4)}%`,
+    left: `${((-100 * box.x) / box.w).toFixed(4)}%`,
+    top: `${((-100 * box.y) / box.h).toFixed(4)}%`,
+  };
 }

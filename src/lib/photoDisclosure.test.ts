@@ -3,6 +3,7 @@ import {
   photoDisclosure,
   disclosedPhotoUrl,
   disclosedPair,
+  pairBlocker,
   staffBlur,
 } from "./photoDisclosure";
 import { maskedName } from "./maskedName";
@@ -157,13 +158,17 @@ describe("the pair a prospective patient is shown", () => {
   const BM = "https://x/masked/before.jpg";
   const A = "https://x/after.jpg";
   const AM = "https://x/masked/after.jpg";
-  /** Shorthand: a half with nothing but the original. */
-  const raw = (url: string | null) => ({ url });
+  /** Every photograph the showcase shows is framed on the treated area. */
+  const FRAME = { x: 0.1, y: 0.1, w: 0.5, h: 0.5 };
+  /** Shorthand: a half with nothing but the original, framed. */
+  const raw = (url: string | null) => ({ url, frame: FRAME });
 
   it("shows a cleared area as it is", () => {
     expect(disclosedPair("hand", raw(B), raw(A))).toEqual({
       before: B,
       after: A,
+      beforeFrame: FRAME,
+      afterFrame: FRAME,
     });
   });
 
@@ -171,20 +176,24 @@ describe("the pair a prospective patient is shown", () => {
     expect(
       disclosedPair(
         "face",
-        { url: B, maskedUrl: BM },
-        { url: A, maskedUrl: AM },
+        { url: B, maskedUrl: BM, frame: FRAME },
+        { url: A, maskedUrl: AM, frame: FRAME },
       ),
-    ).toEqual({ before: BM, after: AM });
+    ).toEqual({ before: BM, after: AM, beforeFrame: FRAME, afterFrame: FRAME });
   });
 
   it("withholds the pair when only the after has been masked", () => {
     // Half a comparison under a heading promising a before invites the reader
     // to imagine the missing half - and the card still has its thumbnail.
-    expect(disclosedPair("face", raw(B), { url: A, maskedUrl: AM })).toBeNull();
+    expect(
+      disclosedPair("face", raw(B), { url: A, maskedUrl: AM, frame: FRAME }),
+    ).toBeNull();
   });
 
   it("withholds the pair when only the before has been masked", () => {
-    expect(disclosedPair("face", { url: B, maskedUrl: BM }, raw(A))).toBeNull();
+    expect(
+      disclosedPair("face", { url: B, maskedUrl: BM, frame: FRAME }, raw(A)),
+    ).toBeNull();
   });
 
   it("never falls back to the originals for a face", () => {
@@ -198,8 +207,8 @@ describe("the pair a prospective patient is shown", () => {
       expect(
         disclosedPair(
           area,
-          { url: B, maskedUrl: BM },
-          { url: A, maskedUrl: AM },
+          { url: B, maskedUrl: BM, frame: FRAME },
+          { url: A, maskedUrl: AM, frame: FRAME },
         ),
         area,
       ).toBeNull();
@@ -219,8 +228,8 @@ describe("the pair a prospective patient is shown", () => {
     expect(
       disclosedPair(
         "face",
-        { url: B, maskedUrl: AM },
-        { url: A, maskedUrl: AM },
+        { url: B, maskedUrl: AM, frame: FRAME },
+        { url: A, maskedUrl: AM, frame: FRAME },
       ),
     ).toBeNull();
   });
@@ -245,7 +254,8 @@ describe("a clinician confirming there is no face", () => {
   const B = "https://x/before.jpg";
   const A = "https://x/after.jpg";
   const AM = "https://x/masked/after.jpg";
-  const ok = (url: string) => ({ url, confirmedNoFace: true });
+  const FRAME = { x: 0.1, y: 0.1, w: 0.5, h: 0.5 };
+  const ok = (url: string) => ({ url, confirmedNoFace: true, frame: FRAME });
 
   it("shows a confirmed face-area photograph as it is", () => {
     expect(disclosedPhotoUrl("face", A, null, true)).toBe(A);
@@ -277,18 +287,19 @@ describe("a clinician confirming there is no face", () => {
     expect(disclosedPair("face", ok(B), ok(A))).toEqual({
       before: B,
       after: A,
+      beforeFrame: FRAME,
+      afterFrame: FRAME,
     });
-    expect(disclosedPair("face", { url: B }, ok(A))).toBeNull();
-    expect(disclosedPair("face", ok(B), { url: A })).toBeNull();
+    expect(disclosedPair("face", { url: B, frame: FRAME }, ok(A))).toBeNull();
+    expect(disclosedPair("face", ok(B), { url: A, frame: FRAME })).toBeNull();
   });
 
   it("lets one confirmed half pair with one masked half", () => {
     // Kavitha's case exactly: the model masked one photograph and found no
     // face in the other. Each half obeys its own rule and the pair stands.
-    expect(disclosedPair("face", ok(B), { url: A, maskedUrl: AM })).toEqual({
-      before: B,
-      after: AM,
-    });
+    expect(
+      disclosedPair("face", ok(B), { url: A, maskedUrl: AM, frame: FRAME }),
+    ).toEqual({ before: B, after: AM, beforeFrame: FRAME, afterFrame: FRAME });
   });
 
   it("changes nothing for an area that was always showable", () => {
@@ -349,5 +360,111 @@ describe("the blur on the staff screen", () => {
     expect(
       staffBlur("face", false, settled(confirmed) && settled(neither)),
     ).toBe(true);
+  });
+});
+
+/**
+ * Framing on the treated area.
+ *
+ * The clinic's goal, in their words: "our main goal is to only show the
+ * treatment areas so that patients can have a clear cut picture of
+ * improvement". A whole head with a 70% figure under it does not show anybody
+ * what changed on one cheek, so an unframed photograph is not shown at all.
+ */
+describe("framing a pair on the treated area", () => {
+  const B = "https://x/before.jpg";
+  const A = "https://x/after.jpg";
+  const F = { x: 0.2, y: 0.1, w: 0.4, h: 0.5 };
+  const G = { x: 0.3, y: 0.2, w: 0.3, h: 0.4 };
+
+  it("hands back each half's own frame, not one for both", () => {
+    // Before and after are different photographs, framed differently.
+    expect(
+      disclosedPair("hand", { url: B, frame: F }, { url: A, frame: G }),
+    ).toEqual({ before: B, after: A, beforeFrame: F, afterFrame: G });
+  });
+
+  it("shows nothing until BOTH halves are framed", () => {
+    expect(disclosedPair("hand", { url: B }, { url: A, frame: G })).toBeNull();
+    expect(disclosedPair("hand", { url: B, frame: F }, { url: A })).toBeNull();
+    expect(
+      disclosedPair("hand", { url: B, frame: null }, { url: A, frame: G }),
+    ).toBeNull();
+  });
+
+  it("does not let a frame unlock a photograph the rules withhold", () => {
+    // Framing says WHERE to look, never WHETHER to look. An abdomen stays
+    // withheld and a face with no cover stays withheld, frame or no frame.
+    expect(
+      disclosedPair("abdomen", { url: B, frame: F }, { url: A, frame: G }),
+    ).toBeNull();
+    expect(
+      disclosedPair("face", { url: B, frame: F }, { url: A, frame: G }),
+    ).toBeNull();
+  });
+});
+
+/**
+ * What a staff card says when it has no comparison to show.
+ *
+ * An empty card with no explanation is what sent the clinic back to ask why
+ * four patients had no photographs. The answer should be on the card.
+ */
+describe("why a pair is not on screen", () => {
+  const B = "https://x/before.jpg";
+  const A = "https://x/after.jpg";
+  const F = { x: 0.2, y: 0.1, w: 0.4, h: 0.5 };
+  /** A half nothing has looked at yet. */
+  const fresh = (url: string | null) => ({ url });
+  /** A half the model has answered on: no face, and no area it could place. */
+  const answered = (url: string) => ({
+    url,
+    coverOutcome: "no_face",
+    frameOutcome: "not_found",
+  });
+
+  it("says nothing at all when the pair IS on screen", () => {
+    expect(
+      pairBlocker("hand", { url: B, frame: F }, { url: A, frame: F }),
+    ).toBeNull();
+  });
+
+  it("says it is still being prepared before anything has looked", () => {
+    // The commonest case by far, and the one that used to read as an
+    // instruction to go and check photographs nothing had read yet.
+    expect(pairBlocker("hand", fresh(B), fresh(A))).toBe("preparing");
+    expect(pairBlocker("face", fresh(B), fresh(A))).toBe("preparing");
+  });
+
+  it("asks for a clinician only once the model has answered", () => {
+    expect(pairBlocker("face", answered(B), answered(A))).toBe("cover");
+    // One half answered is not both: nobody is asked to decide half a pair.
+    expect(pairBlocker("face", answered(B), fresh(A))).toBe("preparing");
+  });
+
+  it("names a dead end when the area could not be placed", () => {
+    const cleared = (url: string) => ({
+      url,
+      coverOutcome: "masked",
+      frameOutcome: "not_found",
+    });
+    expect(pairBlocker("hand", { ...cleared(B) }, { ...cleared(A) })).toBe(
+      "unframeable",
+    );
+  });
+
+  it("names the area when it will never be shown however much is done", () => {
+    expect(
+      pairBlocker("abdomen", { url: B, frame: F }, { url: A, frame: F }),
+    ).toBe("area");
+    expect(
+      pairBlocker("other", { url: B, frame: F }, { url: A, frame: F }),
+    ).toBe("area");
+  });
+
+  it("names the photograph when there was never a pair to show", () => {
+    expect(pairBlocker("hand", { url: null }, { url: A, frame: F })).toBe(
+      "photo",
+    );
   });
 });

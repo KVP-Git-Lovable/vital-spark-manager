@@ -103,6 +103,17 @@ export function disclosedPhotoUrl(
 export interface DisclosedPair {
   before: string;
   after: string;
+  /** Where to crop each one, in fractions of its own image. */
+  beforeFrame: Box;
+  afterFrame: Box;
+}
+
+/** A rectangle in fractions of an image, 0 to 1. */
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 /** One half of a comparison, as the database knows it. */
@@ -113,7 +124,30 @@ export interface PhotoCandidate {
   maskedUrl?: string | null;
   /** A clinician has looked at it full size and says nobody is identifiable. */
   confirmedNoFace?: boolean;
+  /**
+   * Where the treated area sits, in fractions of the image.
+   *
+   * Required before the photograph is shown at all. A prospective patient
+   * looking at a whole head cannot see what changed on one cheek, and the
+   * clinic asked to show the treatment area rather than the person.
+   */
+  frame?: Box | null;
+  /**
+   * What the cover attempt said: masked, no_face, unsure, failed - or null
+   * when nothing has looked at this photograph yet.
+   *
+   * Carried so a card can tell "still being prepared" from "the model looked
+   * and found no face, somebody needs to decide". Those need opposite things
+   * from a clinician: patience, and attention.
+   */
+  coverOutcome?: string | null;
+  /** framed | not_found | failed, or null when nothing has looked yet. */
+  frameOutcome?: string | null;
 }
+
+/** What a pair is waiting for, when it is not being shown. */
+export type PairBlocker =
+  "preparing" | "cover" | "unframeable" | "area" | "photo";
 
 /**
  * The two photographs of a change, or nothing.
@@ -158,7 +192,52 @@ export function disclosedPair(
   // One photograph captioned twice is not a comparison, and labelling it
   // "before" and "after" would be a claim the records do not support.
   if (b === a) return null;
-  return { before: b, after: a };
+  // Both halves framed, or neither is shown. An unframed half beside a framed
+  // one is two different pictures, not a comparison.
+  if (!before.frame || !after.frame) return null;
+  return {
+    before: b,
+    after: a,
+    beforeFrame: before.frame,
+    afterFrame: after.frame,
+  };
+}
+
+/**
+ * Why a pair is not on screen, for a staff card to say out loud.
+ *
+ * Returns null when it IS on screen. Order matters: the first thing missing
+ * is the thing to go and do, and a photograph that will never be shown at all
+ * is worth saying before one that is merely waiting its turn.
+ */
+export function pairBlocker(
+  areaKey: unknown,
+  before: PhotoCandidate,
+  after: PhotoCandidate,
+): PairBlocker | null {
+  if (disclosedPair(areaKey, before, after)) return null;
+  // Nothing anybody does will show this one, so it is said first.
+  if (photoDisclosure(areaKey) === "withhold") return "area";
+  if (!before.url || !after.url) return "photo";
+
+  const halves = [before, after];
+  const covered = (c: PhotoCandidate) =>
+    photoDisclosure(areaKey) !== "mask" ||
+    !!c.maskedUrl ||
+    c.confirmedNoFace === true;
+
+  if (!covered(before) || !covered(after)) {
+    // Only ask a clinician to look once the model has looked. Before that the
+    // honest answer is "not yet", and telling somebody to go and check a
+    // photograph nothing has read is sending them on an errand.
+    return halves.every((c) => !!c.coverOutcome) ? "cover" : "preparing";
+  }
+  if (!before.frame || !after.frame) {
+    // Same again: a frame that has not been attempted is a wait, a frame the
+    // model could not place is a dead end worth naming.
+    return halves.every((c) => !!c.frameOutcome) ? "unframeable" : "preparing";
+  }
+  return "photo";
 }
 
 /**

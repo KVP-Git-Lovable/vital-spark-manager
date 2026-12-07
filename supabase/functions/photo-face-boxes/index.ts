@@ -2,9 +2,9 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
 
 /**
- * Where the eyes and the mouth are in one patient photograph.
+ * Where the eyes, the mouth and the treated area are in one patient photograph.
  *
- * It answers that and nothing else. The bars are drawn in the browser, which
+ * It answers where things are and nothing else. The cover is drawn in the browser, which
  * has a canvas and whose every step - fetch to a blob URL, drawImage, fillRect,
  * toBlob, upload - is already proven in this app. No edge function here has
  * ever decoded or edited image bytes, and a clinical feature was not the place
@@ -25,6 +25,14 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
  * refuses anything hesitant - see parseFaceBoxes. Nothing is written here: a
  * refusal costs a call and leaves the photograph withheld, which is the safe
  * end of the trade.
+ *
+ * ── The treatment area ──
+ *
+ * The clinic's records name the area in words - "left cheek area", "submental
+ * region and neck" - and never in coordinates, so the showcase had no way to
+ * crop to the thing a prospective patient is meant to be looking at. Passing
+ * `area` asks for a box around it as well. Called without one, this behaves
+ * exactly as it always has.
  */
 
 const corsHeaders = {
@@ -47,16 +55,26 @@ Reply with JSON only:
   "faceFound": true | false,
   "confidence": 0.0 to 1.0,
   "eyes":  { "x": 0.0, "y": 0.0, "w": 0.0, "h": 0.0 },
-  "mouth": { "x": 0.0, "y": 0.0, "w": 0.0, "h": 0.0 }
+  "mouth": { "x": 0.0, "y": 0.0, "w": 0.0, "h": 0.0 },
+  "areaFound": true | false,
+  "areaConfidence": 0.0 to 1.0,
+  "treatmentArea": { "x": 0.0, "y": 0.0, "w": 0.0, "h": 0.0 }
 }
 
 Rules:
 - All coordinates are FRACTIONS of the image, from 0 to 1. x,y is the top-left corner. Never pixels.
 - "eyes" is ONE box enclosing BOTH eyes together, from the outer corner of one to the outer corner of the other.
 - "mouth" encloses both lips, closed or open.
-- Many of these photographs are close-ups of a cheek, forehead, scalp, hand, arm, leg or back with no face in them. If you cannot see both eyes AND the mouth, reply {"faceFound": false, "confidence": 0} and nothing else.
+- Many of these photographs are close-ups of a cheek, forehead, scalp, hand, arm, leg or back with no face in them. If you cannot see both eyes AND the mouth, reply faceFound false with confidence 0 and omit eyes and mouth.
 - A face turned away, or with the mouth outside the frame, is faceFound false.
-- confidence is how certain you are of the POSITIONS, not of the diagnosis. Be strict: if the boxes might be off by much, say so with a low number.`;
+- confidence is how certain you are of the POSITIONS, not of the diagnosis. Be strict: if the boxes might be off by much, say so with a low number.
+
+The treatment area, only when the caller names one:
+- "treatmentArea" encloses the named body area so that it can be cropped to and shown to a prospective patient as evidence of a change.
+- Frame it GENEROUSLY. Include enough surrounding skin for the area to be recognisable and for the change to be judged against its neighbours. A box tight to the lesion itself is useless to somebody deciding whether to book.
+- Keep it well inside the frame edges where you can, and never report a box smaller than a tenth of the image in either direction.
+- If the named area is not visible in this photograph, reply areaFound false with areaConfidence 0 and omit treatmentArea. Do not guess, and do not fall back to the whole image.
+- areaConfidence is how certain you are of the POSITION of that box.`;
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -78,8 +96,13 @@ serve(async (req) => {
   if (staffError || !staff) return json({ error: "Only clinic staff can prepare patient photographs" }, 403);
 
   let photoId = "";
+  let area = "";
   try {
-    photoId = String(((await req.json()) as { photo_id?: unknown })?.photo_id ?? "").trim();
+    const body = (await req.json()) as { photo_id?: unknown; area?: unknown };
+    photoId = String(body?.photo_id ?? "").trim();
+    // Capped: this goes into the prompt, and the records hold short phrases
+    // like "submental region and neck", never paragraphs.
+    area = String(body?.area ?? "").trim().slice(0, 120);
   } catch {
     return json({ error: "Send a photo_id" }, 400);
   }
@@ -104,7 +127,12 @@ serve(async (req) => {
           {
             role: "user",
             content: [
-              { type: "text", text: "Locate both eyes and the mouth in this photograph, or say there is no face." },
+              {
+                type: "text",
+                text: area
+                  ? `Locate both eyes and the mouth in this photograph, or say there is no face. Also frame the treatment area, which the clinic's record calls: ${area}`
+                  : "Locate both eyes and the mouth in this photograph, or say there is no face.",
+              },
               { type: "image_url", image_url: { url: photo.photo_url } },
             ],
           },

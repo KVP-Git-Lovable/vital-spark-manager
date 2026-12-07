@@ -17,10 +17,11 @@ import {
 } from "@/lib/testimonials";
 import { maskedName } from "@/lib/maskedName";
 import {
-  disclosedPair, disclosedPhotoUrl, photoDisclosure, staffBlur,
+  disclosedPair, disclosedPhotoUrl, pairBlocker, photoDisclosure, staffBlur,
   type DisclosedPair, type PhotoCandidate,
 } from "@/lib/photoDisclosure";
-import { useFaceMasks, type MaskState } from "@/hooks/useFaceMasks";
+import { frameStyle, type NormalisedBox } from "@/lib/faceMask";
+import { usePhotoPreparation, type PhotoState, type PhotoToPrepare } from "@/hooks/usePhotoPreparation";
 import { toast } from "sonner";
 
 /**
@@ -87,6 +88,60 @@ function Figure({
   );
 }
 
+/**
+ * One photograph, cropped to the treated area.
+ *
+ * The crop is CSS, not a second file: the masked copy has the same dimensions
+ * as the original, so one box serves both and nothing has to be re-encoded to
+ * change a frame later.
+ *
+ * The wrapper has to take the crop's own shape or the picture is stretched,
+ * and that shape depends on the image's real pixel size - which is only known
+ * once it has loaded. So it starts square and takes its true shape on load.
+ * The alternative, measuring first and rendering after, leaves a hole in the
+ * card for a whole round trip.
+ */
+/** What a staff card says while a comparison is not ready. */
+const WAITING_FOR: Record<string, string> = {
+  preparing: "Still being prepared \u2014 covered where there is a face, then framed on the treated area. This happens by itself while this panel is open.",
+  cover: "No face was found in these, so no cover could be drawn. Check them and they can be shown.",
+  unframeable: "The treated area could not be found in these photographs, so there is nothing to crop to.",
+  area: "This body area is never shown to another patient.",
+  photo: "No before-and-after pair was recorded for this patient.",
+};
+
+function CroppedImage({ src, frame, blur, className }: {
+  src: string; frame: NormalisedBox | null; blur: boolean; className?: string;
+}) {
+  const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
+  const style = natural ? frameStyle(frame, natural.w, natural.h) : null;
+  const dim = blur ? "scale-110 blur-[6px]" : "";
+
+  if (!style) {
+    return (
+      <span className={`relative block aspect-square overflow-hidden ${className ?? ""}`}>
+        <img
+          src={src} alt="" aria-hidden loading="lazy"
+          onLoad={(e) => setNatural({
+            w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight,
+          })}
+          className={`h-full w-full object-cover ${dim}`}
+        />
+      </span>
+    );
+  }
+  return (
+    <span className={`relative block overflow-hidden ${className ?? ""}`}
+      style={{ aspectRatio: String(style.aspectRatio) }}>
+      <img
+        src={src} alt="" aria-hidden loading="lazy"
+        className={`absolute max-w-none object-cover ${dim}`}
+        style={{ width: style.width, height: style.height, left: style.left, top: style.top }}
+      />
+    </span>
+  );
+}
+
 /** The photograph, blurred only if it is an unresolved face, or initials. */
 function PatientMark({ patient, photoUrl, tint, blur, label }: {
   patient: TopPatient; photoUrl: string | null; tint: string; blur: boolean; label: string;
@@ -124,16 +179,16 @@ function PatientMark({ patient, photoUrl, tint, blur, label }: {
  * confirmed, so there is never anything to blur.
  */
 function BeforeAfter({ pair, blur }: { pair: DisclosedPair; blur: boolean }) {
+  const shots = [
+    ["Before", pair.before, pair.beforeFrame],
+    ["After", pair.after, pair.afterFrame],
+  ] as const;
   return (
     <div className="mt-3 grid grid-cols-2 gap-2" data-testid="before-after">
-      {([["Before", pair.before], ["After", pair.after]] as const).map(([label, src]) => (
+      {shots.map(([label, src, frame]) => (
         <figure key={label} className="min-w-0">
-          <span className="block overflow-hidden rounded-lg ring-1 ring-border">
-            <img
-              src={src} alt="" aria-hidden loading="lazy"
-              className={`aspect-square w-full object-cover ${blur ? "scale-110 blur-[6px]" : ""}`}
-            />
-          </span>
+          <CroppedImage src={src} frame={frame} blur={blur}
+            className="rounded-lg ring-1 ring-border" />
           <figcaption className="mt-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
             {label}
           </figcaption>
@@ -143,15 +198,6 @@ function BeforeAfter({ pair, blur }: { pair: DisclosedPair; blur: boolean }) {
   );
 }
 
-/**
- * A clinician decides whether a "no face found" photograph may be shown.
- *
- * Both halves at full size and UNBLURRED, because a blurred picture cannot be
- * judged and staff are entitled to see these anyway - they are in the
- * patient's own record. The question is deliberately about people, not about
- * anatomy: the model already said there is no face, and what is being asked
- * for is a human saying the same thing.
- */
 function CheckPhotographsDialog({ open, onOpenChange, patient, before, after, onConfirm }: {
   open: boolean; onOpenChange: (v: boolean) => void;
   patient: TopPatient; before: string | null; after: string | null;
@@ -240,6 +286,9 @@ function PatientCard({
   // either way rather than taking the originals, so staff never see a pair the
   // patient view would refuse.
   const pair = disclosedPair(patient.areaKey, beforePhoto, photo);
+  // What a staff card says instead of a comparison, so an empty card is never
+  // a mystery. Not shown to patients, who are told nothing about machinery.
+  const waiting = patientFacing ? null : pairBlocker(patient.areaKey, beforePhoto, photo);
   const name = patientFacing ? maskedName(patient.patientName) : patient.patientName;
   // Settled = there is nothing left to hide in THIS photograph: the bars are
   // burned in, or a clinician has looked and said there is no face. Asked of
@@ -294,8 +343,11 @@ function PatientCard({
       )}
 
       {pair && <BeforeAfter pair={pair} blur={blur} />}
+      {!pair && !patientFacing && waiting && (
+        <p className="mt-3 text-[11px] text-muted-foreground">{WAITING_FOR[waiting]}</p>
+      )}
       {!pair && onCheck && (
-        <Button type="button" variant="outline" size="sm" className="mt-3 w-full"
+        <Button type="button" variant="outline" size="sm" className="mt-2 w-full"
           onClick={onCheck}>
           <Eye className="mr-1.5 h-3.5 w-3.5" aria-hidden />
           Check these photographs
@@ -496,25 +548,31 @@ export function ServiceRecommendationTab({ serviceId, serviceName }: { serviceId
   });
 
   /**
-   * The face photographs that need a mask before anybody is shown them.
+   * Every photograph in a top-patient pair, with what it needs doing to it.
    *
-   * Only faces: everything else is either cleared to show as it is or withheld
-   * outright, and neither needs a derivative. Drawn here, in the staff panel,
-   * because that is where a clinician looks before turning the screen round.
+   * All of them, not just the faces: a face needs its eyes and mouth covered,
+   * and EVERY photograph needs framing on the area that was treated, because
+   * a prospective patient looking at a whole head cannot see what changed on
+   * one cheek. Both come back from one model call per photograph.
+   *
+   * Prepared here, in the staff panel, because that is where a clinician
+   * looks before turning the screen round - and because it means the work
+   * happens by itself rather than waiting for somebody to go and do it.
    */
-  const facedPhotoIds = useMemo(
-    () => [...new Set(
-      patientSummary.topPatients
-        .filter((p) => photoDisclosure(p.areaKey) === "mask")
-        // Both, because the pair is all-or-nothing: masking only the after
-        // would leave every face comparison permanently half-drawn and so
-        // permanently withheld.
-        .flatMap((p) => [p.beforePhotoId, p.afterPhotoId])
-        .filter((id): id is string => !!id),
-    )],
-    [patientSummary.topPatients]);
+  const toPrepare = useMemo<PhotoToPrepare[]>(() => {
+    const byId = new Map<string, PhotoToPrepare>();
+    for (const p of patientSummary.topPatients) {
+      const needsMask = photoDisclosure(p.areaKey) === "mask";
+      // Both halves, because a pair is all-or-nothing: preparing only the
+      // after would leave every comparison permanently half-ready.
+      for (const id of [p.beforePhotoId, p.afterPhotoId]) {
+        if (id) byId.set(id, { id, area: p.area ?? null, needsMask });
+      }
+    }
+    return [...byId.values()];
+  }, [patientSummary.topPatients]);
 
-  const { byPhoto: maskFor, confirmNoFace } = useFaceMasks(facedPhotoIds);
+  const { byPhoto: preparedFor, confirmNoFace } = usePhotoPreparation(toPrepare);
   /** The patient whose photographs a clinician is being asked to judge. */
   const [checking, setChecking] = useState<TopPatient | null>(null);
 
@@ -524,31 +582,27 @@ export function ServiceRecommendationTab({ serviceId, serviceName }: { serviceId
     return map;
   }, [photos]);
 
-  /** One half of a comparison, gathered from the three places it lives. */
+  /** One half of a comparison, gathered from the places it lives. */
   const candidate = (photoId: string | null | undefined): PhotoCandidate => {
-    const mask: MaskState | undefined = photoId ? maskFor.get(photoId) : undefined;
+    const state: PhotoState | undefined = photoId ? preparedFor.get(photoId) : undefined;
     return {
       url: (photoId ? photoFor.get(photoId) : undefined) ?? null,
-      maskedUrl: mask?.maskedUrl ?? null,
-      confirmedNoFace: mask?.confirmedNoFace === true,
+      maskedUrl: state?.maskedUrl ?? null,
+      confirmedNoFace: state?.confirmedNoFace === true,
+      frame: state?.frame ?? null,
+      coverOutcome: state?.maskOutcome ?? null,
+      frameOutcome: state?.frameOutcome ?? null,
     };
   };
 
   /**
    * Whether a clinician could unblock this patient's pair by looking at it.
    *
-   * Only where the model has actually answered and found nothing to mask. A
-   * photograph it has not reached yet is not a decision anybody should be
-   * asked to make, and one it failed on is a different problem.
+   * Asked of pairBlocker rather than worked out again here, so the button and
+   * the sentence beside it can never disagree about what is wrong.
    */
-  const awaitingCheck = (p: TopPatient): boolean => {
-    if (photoDisclosure(p.areaKey) !== "mask") return false;
-    if (!p.beforePhotoId || !p.afterPhotoId) return false;
-    const rows = [maskFor.get(p.beforePhotoId), maskFor.get(p.afterPhotoId)];
-    if (rows.some((r) => !r)) return false;
-    if (rows.every((r) => r!.confirmedNoFace || r!.maskedUrl)) return false;
-    return rows.every((r) => r!.outcome === "no_face" || r!.confirmedNoFace || !!r!.maskedUrl);
-  };
+  const awaitingCheck = (p: TopPatient): boolean =>
+    pairBlocker(p.areaKey, candidate(p.beforePhotoId), candidate(p.afterPhotoId)) === "cover";
 
   if (isLoading) return <p className="py-6 text-sm text-muted-foreground">Looking up this service's patients…</p>;
 

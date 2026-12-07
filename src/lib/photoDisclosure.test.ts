@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { photoDisclosure, disclosedPhotoUrl, disclosedPair } from "./photoDisclosure";
+import {
+  photoDisclosure,
+  disclosedPhotoUrl,
+  disclosedPair,
+  staffBlur,
+} from "./photoDisclosure";
 import { maskedName } from "./maskedName";
 
 /**
@@ -36,7 +41,16 @@ describe("which areas may be shown", () => {
   it("withholds an area nobody has classified", () => {
     // 'other' is a real area_key in this database, and a later model may
     // invent more. Unclassified is not cleared.
-    for (const area of ["other", "", "   ", "eyebrow", null, undefined, 7, {}]) {
+    for (const area of [
+      "other",
+      "",
+      "   ",
+      "eyebrow",
+      null,
+      undefined,
+      7,
+      {},
+    ]) {
       expect(photoDisclosure(area)).toBe("withhold");
     }
   });
@@ -143,53 +157,197 @@ describe("the pair a prospective patient is shown", () => {
   const BM = "https://x/masked/before.jpg";
   const A = "https://x/after.jpg";
   const AM = "https://x/masked/after.jpg";
+  /** Shorthand: a half with nothing but the original. */
+  const raw = (url: string | null) => ({ url });
 
   it("shows a cleared area as it is", () => {
-    expect(disclosedPair("hand", B, null, A, null)).toEqual({ before: B, after: A });
+    expect(disclosedPair("hand", raw(B), raw(A))).toEqual({
+      before: B,
+      after: A,
+    });
   });
 
   it("shows a face only as the two masked copies", () => {
-    expect(disclosedPair("face", B, BM, A, AM)).toEqual({ before: BM, after: AM });
+    expect(
+      disclosedPair(
+        "face",
+        { url: B, maskedUrl: BM },
+        { url: A, maskedUrl: AM },
+      ),
+    ).toEqual({ before: BM, after: AM });
   });
 
   it("withholds the pair when only the after has been masked", () => {
     // Half a comparison under a heading promising a before invites the reader
     // to imagine the missing half - and the card still has its thumbnail.
-    expect(disclosedPair("face", B, null, A, AM)).toBeNull();
+    expect(disclosedPair("face", raw(B), { url: A, maskedUrl: AM })).toBeNull();
   });
 
   it("withholds the pair when only the before has been masked", () => {
-    expect(disclosedPair("face", B, BM, A, null)).toBeNull();
+    expect(disclosedPair("face", { url: B, maskedUrl: BM }, raw(A))).toBeNull();
   });
 
   it("never falls back to the originals for a face", () => {
-    const pair = disclosedPair("face", B, null, A, null);
+    const pair = disclosedPair("face", raw(B), raw(A));
     expect(pair).toBeNull();
     expect(JSON.stringify(pair)).not.toContain("before.jpg");
   });
 
   it("withholds an intimate area even when both photographs exist", () => {
     for (const area of ["chest", "abdomen", "back", "underarm"]) {
-      expect(disclosedPair(area, B, BM, A, AM), area).toBeNull();
+      expect(
+        disclosedPair(
+          area,
+          { url: B, maskedUrl: BM },
+          { url: A, maskedUrl: AM },
+        ),
+        area,
+      ).toBeNull();
     }
   });
 
   it("withholds an area nobody has classified", () => {
     for (const area of ["other", "", null, undefined, "elbow"]) {
-      expect(disclosedPair(area, B, null, A, null), String(area)).toBeNull();
+      expect(disclosedPair(area, raw(B), raw(A)), String(area)).toBeNull();
     }
   });
 
   it("refuses to caption one photograph as both halves", () => {
     // skin_progress pointing at the same row twice would otherwise be rendered
     // as a change the records do not show.
-    expect(disclosedPair("hand", A, null, A, null)).toBeNull();
-    expect(disclosedPair("face", B, AM, A, AM)).toBeNull();
+    expect(disclosedPair("hand", raw(A), raw(A))).toBeNull();
+    expect(
+      disclosedPair(
+        "face",
+        { url: B, maskedUrl: AM },
+        { url: A, maskedUrl: AM },
+      ),
+    ).toBeNull();
   });
 
   it("withholds the pair when a photograph is missing entirely", () => {
-    expect(disclosedPair("hand", null, null, A, null)).toBeNull();
-    expect(disclosedPair("hand", B, null, null, null)).toBeNull();
-    expect(disclosedPair("hand", "   ", null, A, null)).toBeNull();
+    expect(disclosedPair("hand", raw(null), raw(A))).toBeNull();
+    expect(disclosedPair("hand", raw(B), raw(null))).toBeNull();
+    expect(disclosedPair("hand", raw("   "), raw(A))).toBeNull();
+  });
+});
+
+/**
+ * The clinician's override.
+ *
+ * Most of this clinic's "face" photographs are close crops of a forehead or a
+ * cheek with nothing identifiable in them, so the detector answers "no face"
+ * and no mask can ever be drawn. These assertions are what lets such a
+ * photograph be shown at all - and, just as importantly, what still refuses
+ * every photograph nobody has looked at.
+ */
+describe("a clinician confirming there is no face", () => {
+  const B = "https://x/before.jpg";
+  const A = "https://x/after.jpg";
+  const AM = "https://x/masked/after.jpg";
+  const ok = (url: string) => ({ url, confirmedNoFace: true });
+
+  it("shows a confirmed face-area photograph as it is", () => {
+    expect(disclosedPhotoUrl("face", A, null, true)).toBe(A);
+  });
+
+  it("still shows nothing until somebody has confirmed it", () => {
+    // The detector saying "no face" is not this. A person has to say it.
+    expect(disclosedPhotoUrl("face", A, null)).toBeNull();
+    expect(disclosedPhotoUrl("face", A, null, false)).toBeNull();
+  });
+
+  it("prefers the burned mask over the original even once confirmed", () => {
+    expect(disclosedPhotoUrl("face", A, AM, true)).toBe(AM);
+  });
+
+  it("confirms nothing into existence", () => {
+    expect(disclosedPhotoUrl("face", null, null, true)).toBeNull();
+    expect(disclosedPhotoUrl("face", "   ", null, true)).toBeNull();
+  });
+
+  it("does not release a withheld area, whoever confirmed it", () => {
+    // An abdomen is withheld for what it is, not for who is recognisable.
+    for (const area of ["chest", "abdomen", "back", "underarm", "other", ""]) {
+      expect(disclosedPhotoUrl(area, A, null, true), area).toBeNull();
+    }
+  });
+
+  it("needs BOTH halves confirmed before it shows a pair", () => {
+    expect(disclosedPair("face", ok(B), ok(A))).toEqual({
+      before: B,
+      after: A,
+    });
+    expect(disclosedPair("face", { url: B }, ok(A))).toBeNull();
+    expect(disclosedPair("face", ok(B), { url: A })).toBeNull();
+  });
+
+  it("lets one confirmed half pair with one masked half", () => {
+    // Kavitha's case exactly: the model masked one photograph and found no
+    // face in the other. Each half obeys its own rule and the pair stands.
+    expect(disclosedPair("face", ok(B), { url: A, maskedUrl: AM })).toEqual({
+      before: B,
+      after: AM,
+    });
+  });
+
+  it("changes nothing for an area that was always showable", () => {
+    expect(disclosedPhotoUrl("hand", A, null, true)).toBe(A);
+    expect(disclosedPhotoUrl("hand", A, null, false)).toBe(A);
+  });
+});
+
+/**
+ * The blur on the staff panel.
+ *
+ * It used to be "every photograph on this screen", which blurred a palm as
+ * hard as a face. The clinic's rule was always about faces, and a clinician
+ * being asked to judge a picture cannot judge a blurred one.
+ */
+describe("the blur on the staff screen", () => {
+  it("never blurs anything on the patient-facing view", () => {
+    // Nothing reaches that view unless it is already cleared, masked or
+    // confirmed, so a blur there would only be theatre.
+    for (const area of ["face", "hand", "abdomen", "other"]) {
+      expect(staffBlur(area, true, false), area).toBe(false);
+    }
+  });
+
+  it("leaves a palm, an arm and a scalp sharp", () => {
+    for (const area of ["hand", "arm", "leg", "foot", "scalp", "neck"]) {
+      expect(staffBlur(area, false, false), area).toBe(false);
+    }
+  });
+
+  it("blurs a face nobody has masked or confirmed", () => {
+    expect(staffBlur("face", false, false)).toBe(true);
+  });
+
+  it("stops blurring a face once it is masked or confirmed", () => {
+    // The bars are burned into the pixels, or a clinician has already looked.
+    expect(staffBlur("face", false, true)).toBe(false);
+  });
+
+  it("is settled per photograph, so a masked half pairs with a confirmed one", () => {
+    // Caught in the browser, not here: a pair of one masked and one confirmed
+    // photograph was being treated as unsettled and blurred, because the
+    // question was asked of the pair instead of each half. This is the rule
+    // the card applies - each half settles itself, then both must be settled.
+    const settled = (c: {
+      maskedUrl?: string | null;
+      confirmedNoFace?: boolean;
+    }) => !!c.maskedUrl || c.confirmedNoFace === true;
+    const masked = { maskedUrl: "https://x/m.jpg" };
+    const confirmed = { confirmedNoFace: true };
+    const neither = {};
+    expect(
+      staffBlur("face", false, settled(masked) && settled(confirmed)),
+    ).toBe(false);
+    expect(staffBlur("face", false, settled(masked) && settled(neither))).toBe(
+      true,
+    );
+    expect(
+      staffBlur("face", false, settled(confirmed) && settled(neither)),
+    ).toBe(true);
   });
 });

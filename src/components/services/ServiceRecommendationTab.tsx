@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { motion, useReducedMotion } from "framer-motion";
 import { format, parseISO } from "date-fns";
-import { Presentation, Quote, Sparkles, Star, TrendingUp, Users, X } from "lucide-react";
+import { Eye, Presentation, Quote, Sparkles, Star, TrendingUp, Users, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,8 +16,12 @@ import {
   publishedTestimonials, statementPreview, TESTIMONIAL_PREVIEW, type Testimonial,
 } from "@/lib/testimonials";
 import { maskedName } from "@/lib/maskedName";
-import { disclosedPair, disclosedPhotoUrl, photoDisclosure, type DisclosedPair } from "@/lib/photoDisclosure";
-import { useFaceMasks } from "@/hooks/useFaceMasks";
+import {
+  disclosedPair, disclosedPhotoUrl, photoDisclosure, staffBlur,
+  type DisclosedPair, type PhotoCandidate,
+} from "@/lib/photoDisclosure";
+import { useFaceMasks, type MaskState } from "@/hooks/useFaceMasks";
+import { toast } from "sonner";
 
 /**
  * What a service can show a prospective patient.
@@ -33,10 +37,14 @@ import { useFaceMasks } from "@/hooks/useFaceMasks";
  *   number of them underneath.
  * - The rating is withheld entirely below the clinic's own thresholds rather
  *   than shown small, because an average over two responses is noise.
- * - The patient photographs are blurred. Be clear what that is worth: the blur
- *   is a CSS filter over an image in a PUBLIC storage bucket, so the original
- *   is reachable by anyone holding the URL. It is a courtesy on a staff-only
- *   screen, not anonymisation.
+ * - Only a FACE is blurred on the staff panel, and only while it is neither
+ *   masked nor confirmed. A palm, an arm or a scalp is shown as it is: the
+ *   clinic's rule is "mask eyes and lips if a face is involved, other body
+ *   parts are fine as they are", and blurring a hand told a clinician nothing
+ *   while making the screen look broken. Be clear what the blur is worth
+ *   either way: a CSS filter over an image in a PUBLIC storage bucket, so the
+ *   original is reachable by anyone holding the URL. A courtesy on a
+ *   staff-only screen, not anonymisation.
  */
 
 const AVATAR_TINTS = [
@@ -79,7 +87,7 @@ function Figure({
   );
 }
 
-/** The blurred photograph, or initials when there is none. */
+/** The photograph, blurred only if it is an unresolved face, or initials. */
 function PatientMark({ patient, photoUrl, tint, blur, label }: {
   patient: TopPatient; photoUrl: string | null; tint: string; blur: boolean; label: string;
 }) {
@@ -87,11 +95,11 @@ function PatientMark({ patient, photoUrl, tint, blur, label }: {
   if (photoUrl && !failed) {
     return (
       <span className="relative block h-14 w-14 shrink-0 overflow-hidden rounded-xl ring-1 ring-border">
-        {/* Blurred on the STAFF panel only, as a courtesy over a photograph
-            staff are entitled to see anyway. On the patient-facing view there
-            is no blur, because nothing reaches that screen unless the area was
-            cleared or the mask is already burned into the pixels - see
-            photoDisclosure.ts. A CSS blur was never anonymisation. */}
+        {/* `blur` now means one specific thing: a staff screen showing a
+            face-area original that has neither had bars burned into it nor
+            been confirmed by a clinician. A burned mask needs no blur, a
+            confirmed photograph has already been looked at, and a hand was
+            never the clinic's concern. See staffBlur in photoDisclosure.ts. */}
         <img
           src={photoUrl} alt="" aria-hidden onError={() => setFailed(true)}
           className={`h-full w-full object-cover ${blur ? "scale-110 blur-[6px]" : ""}`}
@@ -110,10 +118,10 @@ function PatientMark({ patient, photoUrl, tint, blur, label }: {
 /**
  * The change itself: what the area looked like before, and after.
  *
- * Shown only when both halves are disclosable - see disclosedPair. On the
- * staff panel the photographs are blurred, as everywhere else on that screen;
- * on the patient-facing view nothing arrives here that was not either cleared
- * or masked, so there is nothing to blur.
+ * Shown only when both halves are disclosable - see disclosedPair. Blurred
+ * only where staffBlur says so: an unresolved face on the staff panel. On the
+ * patient-facing view nothing arrives here that was not cleared, masked or
+ * confirmed, so there is never anything to blur.
  */
 function BeforeAfter({ pair, blur }: { pair: DisclosedPair; blur: boolean }) {
   return (
@@ -135,12 +143,84 @@ function BeforeAfter({ pair, blur }: { pair: DisclosedPair; blur: boolean }) {
   );
 }
 
+/**
+ * A clinician decides whether a "no face found" photograph may be shown.
+ *
+ * Both halves at full size and UNBLURRED, because a blurred picture cannot be
+ * judged and staff are entitled to see these anyway - they are in the
+ * patient's own record. The question is deliberately about people, not about
+ * anatomy: the model already said there is no face, and what is being asked
+ * for is a human saying the same thing.
+ */
+function CheckPhotographsDialog({ open, onOpenChange, patient, before, after, onConfirm }: {
+  open: boolean; onOpenChange: (v: boolean) => void;
+  patient: TopPatient; before: string | null; after: string | null;
+  onConfirm: () => Promise<void>;
+}) {
+  const [saving, setSaving] = useState(false);
+  const shots: Array<[string, string]> = [];
+  if (before) shots.push(["Before", before]);
+  if (after) shots.push(["After", after]);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Can anyone be identified in these?</DialogTitle>
+          <DialogDescription>
+            {patient.patientName} &middot; {patient.area ?? "measured area"}. The detector found no
+            eyes or mouth, so no mask could be drawn and these stay hidden from patients until
+            somebody says they are safe to show. Shown here full size and unblurred.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid grid-cols-2 gap-3">
+          {shots.map(([label, src]) => (
+            <figure key={label} className="min-w-0">
+              <span className="block overflow-hidden rounded-lg ring-1 ring-border">
+                <img src={src} alt="" aria-hidden className="aspect-square w-full object-cover" />
+              </span>
+              <figcaption className="mt-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                {label}
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
+            Keep hidden
+          </Button>
+          <Button type="button" disabled={saving} onClick={async () => {
+            setSaving(true);
+            try {
+              await onConfirm();
+              toast.success("These photographs can now be shown to patients");
+              onOpenChange(false);
+            } catch (e) {
+              // Until the migration that adds the confirmation columns has
+              // been applied, this is the error a clinician would otherwise
+              // see raw. Say what it means.
+              toast.error("Could not record that", {
+                description: e instanceof Error ? e.message : "Please try again",
+              });
+            } finally {
+              setSaving(false);
+            }
+          }}>
+            {saving ? "Saving\u2026" : "No face \u2014 show to patients"}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function PatientCard({
-  patient, photoUrl, maskedUrl, beforePhotoUrl, beforeMaskedUrl, rank, patientFacing,
+  patient, photo, beforePhoto, rank, patientFacing, onCheck,
 }: {
-  patient: TopPatient; photoUrl: string | null; maskedUrl: string | null;
-  beforePhotoUrl: string | null; beforeMaskedUrl: string | null;
+  patient: TopPatient;
+  photo: PhotoCandidate; beforePhoto: PhotoCandidate;
   rank: number; patientFacing: boolean;
+  /** Offered only on the staff panel, and only when a clinician can unblock the pair. */
+  onCheck?: (() => void) | undefined;
 }) {
   const reduced = useReducedMotion();
   const rise = reduced ? {} : { initial: { opacity: 0, y: 10 }, animate: { opacity: 1, y: 0 } };
@@ -148,18 +228,27 @@ function PatientCard({
   const tint = AVATAR_TINTS[rank % AVATAR_TINTS.length];
 
   // On the patient-facing view the photograph is gated by the area the figure
-  // was measured on, and a face appears only as a burned mask. Until one
-  // exists this resolves to null and the card shows initials - it fails closed
-  // rather than falling back to the original.
+  // was measured on: a face appears as a burned mask, or as itself only once a
+  // clinician has confirmed nobody is in it. Short of that this resolves to
+  // null and the card shows initials - it fails closed rather than falling
+  // back to the original.
   const shown = patientFacing
-    ? disclosedPhotoUrl(patient.areaKey, photoUrl, maskedUrl)
-    : photoUrl;
+    ? disclosedPhotoUrl(patient.areaKey, photo.url, photo.maskedUrl, photo.confirmedNoFace)
+    : photo.url ?? null;
   // The staff panel shows the same comparison the patient will be shown, so a
-  // clinician can see what is about to go on screen - blurred, as the rest of
-  // that panel is. It asks disclosedPair either way rather than taking the
-  // originals, so staff never see a pair the patient view would refuse.
-  const pair = disclosedPair(patient.areaKey, beforePhotoUrl, beforeMaskedUrl, photoUrl, maskedUrl);
+  // clinician can see what is about to go on screen. It asks disclosedPair
+  // either way rather than taking the originals, so staff never see a pair the
+  // patient view would refuse.
+  const pair = disclosedPair(patient.areaKey, beforePhoto, photo);
   const name = patientFacing ? maskedName(patient.patientName) : patient.patientName;
+  // Settled = there is nothing left to hide in THIS photograph: the bars are
+  // burned in, or a clinician has looked and said there is no face. Asked of
+  // each half separately, because a pair can legitimately be one of each -
+  // the model masked one and found no face in the other - and asking it of
+  // the pair as a whole left that case blurred for no reason.
+  const settled = (c: PhotoCandidate) => !!c.maskedUrl || c.confirmedNoFace === true;
+  const resolved = settled(photo) && settled(beforePhoto);
+  const blur = staffBlur(patient.areaKey, patientFacing, resolved);
 
   return (
     <motion.div {...rise} transition={{ duration: 0.3, ease: "easeOut", delay: reduced ? 0 : rank * 0.05 }}
@@ -169,7 +258,7 @@ function PatientCard({
             after photograph and showing it twice in one card reads as a
             mistake. The avatar says who; the pair says what changed. */}
         <PatientMark patient={patient} photoUrl={pair ? null : shown} tint={tint}
-          blur={!patientFacing} label={name} />
+          blur={blur} label={name} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{name}</p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
@@ -204,7 +293,14 @@ function PatientCard({
         <p className="mt-3 text-[11px] italic text-muted-foreground">No skin measurement yet</p>
       )}
 
-      {pair && <BeforeAfter pair={pair} blur={!patientFacing} />}
+      {pair && <BeforeAfter pair={pair} blur={blur} />}
+      {!pair && onCheck && (
+        <Button type="button" variant="outline" size="sm" className="mt-3 w-full"
+          onClick={onCheck}>
+          <Eye className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+          Check these photographs
+        </Button>
+      )}
     </motion.div>
   );
 }
@@ -418,13 +514,41 @@ export function ServiceRecommendationTab({ serviceId, serviceName }: { serviceId
     )],
     [patientSummary.topPatients]);
 
-  const maskFor = useFaceMasks(facedPhotoIds);
+  const { byPhoto: maskFor, confirmNoFace } = useFaceMasks(facedPhotoIds);
+  /** The patient whose photographs a clinician is being asked to judge. */
+  const [checking, setChecking] = useState<TopPatient | null>(null);
 
   const photoFor = useMemo(() => {
     const map = new Map<string, string>();
     for (const p of photos) if (p.id && p.photo_url) map.set(p.id, p.photo_url);
     return map;
   }, [photos]);
+
+  /** One half of a comparison, gathered from the three places it lives. */
+  const candidate = (photoId: string | null | undefined): PhotoCandidate => {
+    const mask: MaskState | undefined = photoId ? maskFor.get(photoId) : undefined;
+    return {
+      url: (photoId ? photoFor.get(photoId) : undefined) ?? null,
+      maskedUrl: mask?.maskedUrl ?? null,
+      confirmedNoFace: mask?.confirmedNoFace === true,
+    };
+  };
+
+  /**
+   * Whether a clinician could unblock this patient's pair by looking at it.
+   *
+   * Only where the model has actually answered and found nothing to mask. A
+   * photograph it has not reached yet is not a decision anybody should be
+   * asked to make, and one it failed on is a different problem.
+   */
+  const awaitingCheck = (p: TopPatient): boolean => {
+    if (photoDisclosure(p.areaKey) !== "mask") return false;
+    if (!p.beforePhotoId || !p.afterPhotoId) return false;
+    const rows = [maskFor.get(p.beforePhotoId), maskFor.get(p.afterPhotoId)];
+    if (rows.some((r) => !r)) return false;
+    if (rows.every((r) => r!.confirmedNoFace || r!.maskedUrl)) return false;
+    return rows.every((r) => r!.outcome === "no_face" || r!.confirmedNoFace || !!r!.maskedUrl);
+  };
 
   if (isLoading) return <p className="py-6 text-sm text-muted-foreground">Looking up this service's patients…</p>;
 
@@ -452,16 +576,14 @@ export function ServiceRecommendationTab({ serviceId, serviceName }: { serviceId
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {view.topPatients.map((p, i) => (
                 <PatientCard key={p.patientId} patient={p} rank={i} patientFacing={patientFacing}
-                  photoUrl={p.afterPhotoId ? photoFor.get(p.afterPhotoId) ?? null : null}
-                  maskedUrl={p.afterPhotoId ? maskFor.get(p.afterPhotoId) ?? null : null}
-                  beforePhotoUrl={p.beforePhotoId ? photoFor.get(p.beforePhotoId) ?? null : null}
-                  beforeMaskedUrl={p.beforePhotoId ? maskFor.get(p.beforePhotoId) ?? null : null} />
+                  photo={candidate(p.afterPhotoId)} beforePhoto={candidate(p.beforePhotoId)}
+                  onCheck={!patientFacing && awaitingCheck(p) ? () => setChecking(p) : undefined} />
               ))}
             </div>
             <p className="text-[11px] text-muted-foreground">
               {patientFacing
                 ? "Real results from this clinic. Names are shortened and a face is never shown unmasked."
-                : "Ranked by measured improvement, then their own rating. Photographs are blurred on this screen; the patient view applies its own rules."}
+                : "Ranked by measured improvement, then their own rating. Only an unresolved face is blurred here; the patient view applies its own rules."}
             </p>
           </>
         )}
@@ -504,6 +626,18 @@ export function ServiceRecommendationTab({ serviceId, serviceName }: { serviceId
       </div>
 
       {content(false)}
+
+      {/* Same reason as the dialog below: mounted once, outside content(). */}
+      {checking && (
+        <CheckPhotographsDialog
+          open={!!checking} onOpenChange={(next) => { if (!next) setChecking(null); }}
+          patient={checking}
+          before={checking.beforePhotoId ? photoFor.get(checking.beforePhotoId) ?? null : null}
+          after={checking.afterPhotoId ? photoFor.get(checking.afterPhotoId) ?? null : null}
+          onConfirm={() => confirmNoFace(
+            [checking.beforePhotoId, checking.afterPhotoId].filter((id): id is string => !!id))}
+        />
+      )}
 
       {/* Rendered ONCE, outside content(), because content() is called twice -
           for the panel and again inside the showcase. Two DialogContents bound

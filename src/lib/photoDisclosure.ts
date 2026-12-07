@@ -53,23 +53,48 @@ export function photoDisclosure(areaKey: unknown): Disclosure {
  * to initials. This FAILS CLOSED on purpose: a face with no masked derivative
  * yet yields null, never the original. A missing mask must not resolve to
  * "show the photograph".
+ *
+ * ── The one way an unmasked face-area photograph is ever shown ──
+ *
+ * Most of this clinic's "face" photographs are close crops of a forehead or a
+ * cheek with no eyes and no lips in frame. The detector answers "no face" on
+ * them, quite correctly, so no derivative can ever be drawn and the rule above
+ * withholds them for ever - which is how four of five patients on the showcase
+ * came to have no photograph at all.
+ *
+ * `confirmedNoFace` is a clinician having looked at that photograph, full
+ * size, and said there is nobody identifiable in it. Only then does the
+ * original become showable. It is deliberately NOT inferred from the
+ * detector's own "no_face": if the model ever misses a real face, a person has
+ * to be the one who missed it too. The argument defaults to false, so every
+ * caller that does not know about this keeps failing closed.
  */
 export function disclosedPhotoUrl(
   areaKey: unknown,
   originalUrl: string | null | undefined,
   maskedUrl: string | null | undefined,
+  confirmedNoFace = false,
 ): string | null {
-  const original = typeof originalUrl === "string" && originalUrl.trim() ? originalUrl.trim() : null;
-  const masked = typeof maskedUrl === "string" && maskedUrl.trim() ? maskedUrl.trim() : null;
+  const original =
+    typeof originalUrl === "string" && originalUrl.trim()
+      ? originalUrl.trim()
+      : null;
+  const masked =
+    typeof maskedUrl === "string" && maskedUrl.trim() ? maskedUrl.trim() : null;
 
   switch (photoDisclosure(areaKey)) {
     case "show":
       return original;
     case "mask":
-      // Only ever the derivative. The original is not a fallback here, and
-      // that is the whole point of this function.
-      return masked;
+      // The derivative first: where bars have been burned in, they are what
+      // goes on screen even if somebody also confirmed the photograph.
+      if (masked) return masked;
+      // Otherwise the original ONLY on a clinician's word. Never on the
+      // detector's, and never as a fallback for a mask that failed to draw.
+      return confirmedNoFace === true ? original : null;
     case "withhold":
+      // An abdomen is withheld because of what it is, not because of who can
+      // be recognised in it, so confirming a face is absent changes nothing.
       return null;
   }
 }
@@ -78,6 +103,16 @@ export function disclosedPhotoUrl(
 export interface DisclosedPair {
   before: string;
   after: string;
+}
+
+/** One half of a comparison, as the database knows it. */
+export interface PhotoCandidate {
+  /** The photograph as it was taken. */
+  url: string | null | undefined;
+  /** The copy with the eyes and mouth burned out, if one has been drawn. */
+  maskedUrl?: string | null;
+  /** A clinician has looked at it full size and says nobody is identifiable. */
+  confirmedNoFace?: boolean;
 }
 
 /**
@@ -90,25 +125,63 @@ export interface DisclosedPair {
  * ALL OR NOTHING, deliberately. Half a comparison is worse than none: an
  * "after" on its own, under a heading that promises a before, invites the
  * reader to supply the missing half from imagination. So if either side is
- * withheld - or is a face whose mask has not been drawn yet - this returns
- * null and the card falls back to the single thumbnail it has always shown.
+ * withheld - or is a face that has neither been masked nor confirmed - this
+ * returns null and the card falls back to the single thumbnail it has always
+ * shown.
  *
  * It inherits every rule from disclosedPhotoUrl rather than restating any of
- * them, so a face still resolves only to a burned derivative and an
- * unclassified area still resolves to silence.
+ * them, so a face still resolves only to a burned derivative or to a
+ * clinician's say-so, and an unclassified area still resolves to silence.
+ *
+ * The two halves are objects rather than six positional arguments because
+ * before and after now carry three fields each, and a caller that transposed
+ * two of them would silently show the wrong photograph.
  */
 export function disclosedPair(
   areaKey: unknown,
-  beforeUrl: string | null | undefined,
-  beforeMaskedUrl: string | null | undefined,
-  afterUrl: string | null | undefined,
-  afterMaskedUrl: string | null | undefined,
+  before: PhotoCandidate,
+  after: PhotoCandidate,
 ): DisclosedPair | null {
-  const before = disclosedPhotoUrl(areaKey, beforeUrl, beforeMaskedUrl);
-  const after = disclosedPhotoUrl(areaKey, afterUrl, afterMaskedUrl);
-  if (!before || !after) return null;
+  const b = disclosedPhotoUrl(
+    areaKey,
+    before.url,
+    before.maskedUrl,
+    before.confirmedNoFace === true,
+  );
+  const a = disclosedPhotoUrl(
+    areaKey,
+    after.url,
+    after.maskedUrl,
+    after.confirmedNoFace === true,
+  );
+  if (!b || !a) return null;
   // One photograph captioned twice is not a comparison, and labelling it
   // "before" and "after" would be a claim the records do not support.
-  if (before === after) return null;
-  return { before, after };
+  if (b === a) return null;
+  return { before: b, after: a };
+}
+
+/**
+ * Whether a photograph about to be rendered needs the staff screen's blur.
+ *
+ * True in exactly one case: a staff screen, a face area, and a photograph
+ * that is neither a burned derivative nor confirmed by a clinician. Anything
+ * the clinic said is fine as it is - a palm, an arm, a scalp - renders sharp,
+ * because blurring a hand tells a clinician nothing and makes the screen look
+ * broken. A burned mask has already had its bars drawn in and a confirmed
+ * photograph has already been looked at, so neither gains anything either.
+ *
+ * It lives here rather than in the panel so that "which pictures are touched
+ * on account of a face" has one answer, like every other rule in this file.
+ * Be clear what the blur is worth: a CSS filter over an image in a public
+ * bucket. It is a courtesy on a staff-only screen, never anonymisation.
+ */
+export function staffBlur(
+  areaKey: unknown,
+  patientFacing: boolean,
+  resolved: boolean,
+): boolean {
+  if (patientFacing) return false;
+  if (photoDisclosure(areaKey) !== "mask") return false;
+  return !resolved;
 }

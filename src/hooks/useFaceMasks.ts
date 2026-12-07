@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { parseFaceBoxes } from "@/lib/faceMask";
@@ -47,6 +47,18 @@ interface MaskRow {
   photo_id: string;
   masked_url: string | null;
   outcome: string;
+  /** Absent until the migration that adds it has been applied. */
+  confirmed_no_face_at?: string | null;
+}
+
+/** What is known about one photograph, as a card needs to read it. */
+export interface MaskState {
+  /** The copy with the bars burned in, if one was drawn. */
+  maskedUrl: string | null;
+  /** masked | no_face | unsure | failed. */
+  outcome: string;
+  /** A clinician has looked at it and says nobody is identifiable. */
+  confirmedNoFace: boolean;
 }
 
 export function useFaceMasks(photoIds: string[]) {
@@ -65,7 +77,12 @@ export function useFaceMasks(photoIds: string[]) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("patient_photo_masks")
-        .select("photo_id,masked_url,outcome")
+        // Every column, not a list. The two confirmation columns arrive in a
+        // migration that is applied separately from this build, and PostgREST
+        // rejects the whole request if a named column does not exist yet. With
+        // `*` the field is simply absent until then, which reads as "not
+        // confirmed" below - exactly the behaviour this screen had before.
+        .select("*")
         .in("photo_id", photoIds);
       if (error) throw error;
       return (data ?? []) as MaskRow[];
@@ -79,7 +96,7 @@ export function useFaceMasks(photoIds: string[]) {
 
     let cancelled = false;
 
-    const record = async (photoId: string, fields: Partial<MaskRow> & { outcome: string; reason?: string; confidence?: number; model?: string }) => {
+    const record = async (photoId: string, fields: { outcome: string; masked_url?: string | null; reason?: string; confidence?: number; model?: string }) => {
       await supabase.from("patient_photo_masks").insert({ photo_id: photoId, ...fields });
     };
 
@@ -141,11 +158,51 @@ export function useFaceMasks(photoIds: string[]) {
     return () => { cancelled = true; };
   }, [photoIds, rows, qc, key]);
 
-  const byPhoto = new Map<string, string>();
-  // Only a finished mask counts. no_face, unsure and failed all resolve to
-  // nothing, and disclosedPhotoUrl turns that into "show initials".
-  for (const row of rows) {
-    if (row.outcome === "masked" && row.masked_url) byPhoto.set(row.photo_id, row.masked_url);
-  }
-  return byPhoto;
+  /**
+   * Every photograph's state, not just the finished masks.
+   *
+   * It used to return only the masked addresses, which made "no mask yet"
+   * indistinguishable from "there is no face in this picture". A card needs
+   * to tell them apart: the first is the model still working, the second is
+   * something only a clinician can settle.
+   */
+  const byPhoto = useMemo(() => {
+    const map = new Map<string, MaskState>();
+    for (const row of rows) {
+      map.set(row.photo_id, {
+        maskedUrl: row.outcome === "masked" ? row.masked_url : null,
+        outcome: row.outcome,
+        confirmedNoFace: !!row.confirmed_no_face_at,
+      });
+    }
+    return map;
+  }, [rows]);
+
+  /**
+   * Record that a clinician has looked at these photographs and found nobody
+   * identifiable in them.
+   *
+   * An UPDATE, not an insert: the row already exists, written by the pass
+   * above when the model answered "no face". Only the two confirmation
+   * columns can be written from a staff session - the grant in the migration
+   * sees to that - so this cannot repoint a mask at another address.
+   */
+  const confirmNoFace = useCallback(async (ids: string[]) => {
+    if (!ids.length) return;
+    const { data: auth } = await supabase.auth.getUser();
+    const patch = {
+      confirmed_no_face_at: new Date().toISOString(),
+      confirmed_no_face_by: auth?.user?.id ?? null,
+    };
+    const { error } = await supabase
+      .from("patient_photo_masks")
+      // Cast until `npx supabase gen types` is re-run against the migration
+      // that adds these two columns. Remove it then; nothing else needs it.
+      .update(patch as never)
+      .in("photo_id", ids);
+    if (error) throw error;
+    await qc.invalidateQueries({ queryKey: ["patient-photo-masks"] });
+  }, [qc]);
+
+  return { byPhoto, confirmNoFace };
 }

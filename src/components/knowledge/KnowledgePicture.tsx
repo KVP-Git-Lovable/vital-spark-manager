@@ -9,7 +9,7 @@ import { uploadKnowledgeFile } from "./ArticleResources";
 
 export function KnowledgePicture({ serviceId, group, onAdd, onBusyChange }: { serviceId: string; group: string; onAdd: (resource: KnowledgeResource) => void; onBusyChange?: (busy: boolean) => void }) {
   const [busy, setBusy] = useState(false); const [frame, setFrame] = useState(""); const [final, setFinal] = useState(false);
-  const abort = useRef<AbortController>();
+  const abort = useRef<AbortController | undefined>(undefined);
   const generate = async () => {
     if (!serviceId) { toast.error("Choose a service first"); return; }
     const { data: { session } } = await supabase.auth.getSession();

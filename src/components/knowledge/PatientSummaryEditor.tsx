@@ -62,7 +62,7 @@ export function PatientSummaryEditor({
   const clean = patientFacts(facts);
   const [proposal, setProposal] = useState<{ patient_summary: string; patient_facts: PatientFacts; ai_change_summary: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const abort = useRef<AbortController>();
+  const abort = useRef<AbortController | undefined>(undefined);
   const started = useRef(false);
   useEffect(() => () => abort.current?.abort(), []);
   const written = !!summary.trim() || !!factCards(clean).length || !!clean.dos?.length || !!clean.donts?.length || !!clean.timeline?.length;

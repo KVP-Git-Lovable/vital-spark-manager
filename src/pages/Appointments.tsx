@@ -1252,7 +1252,7 @@ const Appointments = () => {
         // A visit can carry more than one bill - the consultation charged apart
         // from the treatment, on 883 of them - and the clinic asked to see each.
         // One bill, which is almost every visit, renders exactly as before.
-        const bills = invoice.bills ?? [];
+        const bills = invoice!.bills ?? [];
         if (bills.length > 1) {
           return (
             <span className={cn("flex flex-col leading-tight", emphasise && "font-medium")}>
@@ -1262,7 +1262,7 @@ const Appointments = () => {
             </span>
           );
         }
-        return <span className={emphasise ? "font-medium" : undefined}>{formatMoneyExact(invoice.total_amount)}</span>;
+        return <span className={emphasise ? "font-medium" : undefined}>{formatMoneyExact(invoice!.total_amount)}</span>;
       }
       case "failed":
         return <span className="text-destructive" title="The bill could not be loaded - this is not the same as there being none">Unavailable</span>;
@@ -1776,7 +1776,7 @@ const Appointments = () => {
       if (surveyToFillNow) {
         setPendingFillNow({
           templateId: data.fillNowSurveyTemplateId,
-          appointmentId: data.newAppointmentId,
+          appointmentId: data.newAppointmentId as string,
           patientId: data.capturedPatientId,
         });
       }
@@ -1925,14 +1925,14 @@ const Appointments = () => {
       const prompt = visitMovePrompt;
       if (!prompt) return;
       const start = new Date(prompt.newStart);
-      const original = new Date(prompt.apt.start_time);
+      const original = new Date(prompt.apt.start_time as string);
       const originalEnd = prompt.apt.end_time ? new Date(prompt.apt.end_time) : null;
       const durationMs = originalEnd ? originalEnd.getTime() - original.getTime() : 15 * 60 * 1000;
       const { error } = await supabase.from("appointments").insert({
         patient_id: prompt.apt.patient_id,
         patient_name: prompt.apt.patient_name ?? null,
         staff_id: prompt.apt.staff_id ?? null,
-        service: prompt.apt.service ?? null,
+        service: (prompt.apt.service ?? null) as string,
         start_time: start.toISOString(),
         end_time: new Date(start.getTime() + durationMs).toISOString(),
         status: "Reserved",

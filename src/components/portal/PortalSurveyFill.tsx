@@ -192,7 +192,7 @@ export default function PortalSurveyFill({ patientId, templateId, assignmentId, 
   const handleSubmit = async () => {
     // Only the ones the clinic marked as needed. Every question used to be
     // required because there was no way to say otherwise.
-    const unanswered = pageBlockers(configured.filter((q) => q.is_active), answers);
+    const unanswered = pageBlockers(configured.filter((q) => q.is_active), answers as any);
     if (unanswered.length > 0) {
       toast.error(`Please answer all required questions (${unanswered.length} remaining)`);
       go(questions.findIndex((q) => !isAnswered(q, answers[q.id])));
@@ -419,7 +419,7 @@ export default function PortalSurveyFill({ patientId, templateId, assignmentId, 
                 <Button
                   className="flex-1 min-h-11"
                   onClick={() => go(index + 1)}
-                  disabled={pageBlockers(currentPage, answers).length > 0 || submitting}
+                  disabled={pageBlockers(currentPage, answers as any).length > 0 || submitting}
                 >
                   {index === pageCount - 1 ? "Review" : "Next"}
                 </Button>

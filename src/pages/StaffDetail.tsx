@@ -57,7 +57,7 @@ const StaffDetail = () => {
           <ArrowLeft className="h-5 w-5" />
         </Button>
         <Avatar className="h-14 w-14">
-          <AvatarImage src={staff.photo_url} />
+          <AvatarImage src={staff.photo_url ?? undefined} />
           <AvatarFallback className="bg-primary/10 text-primary text-lg">{initials}</AvatarFallback>
         </Avatar>
         <div>

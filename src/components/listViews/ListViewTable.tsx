@@ -171,7 +171,7 @@ export default function ListViewTable({
               {columns.map((key) => {
                 const def = fieldDefIn(fields, key);
                 const value = cell(row, key);
-                const isEditing = editing?.id === row.id && editing.key === key;
+                const isEditing = editing?.id === row.id && editing!.key === key;
 
                 if (isEditing) {
                   return (

@@ -88,7 +88,7 @@ export function AssetFormDialog({ open, onOpenChange, vendors, asset }: AssetFor
         notes: form.notes || null,
       };
       const { error } = editing
-        ? await supabase.from("assets").update(row).eq("id", asset.id)
+        ? await supabase.from("assets").update(row).eq("id", asset.id as string)
         : await supabase.from("assets").insert(row);
       if (error) throw error;
     },

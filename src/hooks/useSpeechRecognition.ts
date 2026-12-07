@@ -9,9 +9,9 @@ interface UseSpeechRecognitionOptions {
   onFinal?: (text: string) => void;
 }
 
-export function getSpeechRecognitionCtor(): { new (): SpeechRecognition } | null {
+export function getSpeechRecognitionCtor(): { new (): any } | null {
   if (typeof window === "undefined") return null;
-  return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  return (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition || null;
 }
 
 export function useSpeechRecognition(opts: UseSpeechRecognitionOptions = {}) {
@@ -25,7 +25,7 @@ export function useSpeechRecognition(opts: UseSpeechRecognitionOptions = {}) {
   const [error, setError] = useState<string | null>(null);
   const [elapsedMs, setElapsedMs] = useState(0);
 
-  const recogRef = useRef<SpeechRecognition | null>(null);
+  const recogRef = useRef<any>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const startedAtRef = useRef<number>(0);
   const onFinalRef = useRef(onFinal);

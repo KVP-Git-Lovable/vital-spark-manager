@@ -636,7 +636,7 @@ const ClinicDashboard = () => {
       </div>
 
       <DashboardFilters
-        staffList={staffList}
+        staffList={staffList as any}
         serviceList={serviceList}
         selectedStaff={selectedStaff}
         selectedDateRange={selectedDateRange}

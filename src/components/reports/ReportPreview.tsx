@@ -917,7 +917,7 @@ export function ReportPreview({
                       return (
                         <React.Fragment key={`g2-${g1Key}-${g2Key}`}>
                           {visRows.map((row, ri) => {
-                            const cells: JSX.Element[] = [];
+                            const cells: React.JSX.Element[] = [];
                             if (!emittedG1Cell) {
                               emittedG1Cell = true;
                               cells.push(

@@ -1,6 +1,13 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { billingPrefillFields, readBillingPrefill } from "./billingPrefill";
+import {
+  BILLING_PREFILL_KEY,
+  BILLING_PREFILL_MAX_AGE_MS,
+  billingPrefillFields,
+  hasBillingPrefill,
+  readBillingPrefill,
+  readFreshBillingPrefill,
+} from "./billingPrefill";
 
 /**
  * A doctor records a recommended procedure and the bill opened with it already
@@ -101,17 +108,23 @@ describe("the screens that open Billing with a patient already chosen", () => {
 
   it("stashes the payload under the key Billing reads", () => {
     const billing = read("src/pages/Billing.tsx");
-    expect(billing).toContain('sessionStorage.getItem("billing_prefill")');
+    expect(billing).toContain("sessionStorage.getItem(BILLING_PREFILL_KEY)");
     for (const file of WRITERS) {
-      expect(read(file), file).toContain('"billing_prefill"');
+      expect(read(file), file).toContain("BILLING_PREFILL_KEY");
     }
   });
 
-  it("sends the flag Billing opens the form on", () => {
-    // Billing gates on this exact string. If either side is renamed the form
-    // stops opening and nothing anywhere fails to build.
-    const billing = read("src/pages/Billing.tsx");
-    expect(billing).toContain('searchParams.get("newInvoice") !== "1"');
+  it("stamps the stash, because Billing now opens on it alone", () => {
+    // Without a timestamp readFreshBillingPrefill refuses the payload, and
+    // the form would come up blank again - the exact thing being fixed.
+    for (const file of WRITERS) {
+      expect(read(file), file).toContain("stashedAt: Date.now()");
+    }
+  });
+
+  it("still sends the flag, now as belt and braces", () => {
+    // Kept for the patient-record route and for anybody reading the URL, but
+    // nothing depends on it surviving the trip any more.
     for (const file of WRITERS) {
       expect(read(file), file).toContain("newInvoice=1");
     }
@@ -124,5 +137,145 @@ describe("the screens that open Billing with a patient already chosen", () => {
       expect(src, file).toMatch(/patientId:\s/);
       expect(src, file).toMatch(/doctorId:\s/);
     }
+  });
+});
+
+/**
+ * The stash now carries its own permission.
+ *
+ * Billing used to open and fill the form only when it saw `?newInvoice=1`.
+ * The router started quoting that to `"1"`, the comparison stopped matching,
+ * and every bill raised from an appointment came up blank for days while the
+ * payload sat in sessionStorage unread. One intent, two channels, and the
+ * fragile one was in charge.
+ *
+ * So the payload says when it was written, and a recent one is acted on
+ * whatever the URL says. The freshness window is what stops an abandoned
+ * navigation popping a Create Invoice open on somebody's next visit to
+ * Billing.
+ */
+describe("a stash that opens the form by itself", () => {
+  const NOW = 1_765_000_000_000;
+  const stash = (over: Record<string, unknown> = {}) =>
+    JSON.stringify({
+      stashedAt: NOW,
+      patientId: "pat-1",
+      doctorId: "doc-1",
+      appointmentId: "apt-1",
+      ...over,
+    });
+
+  it("hands back the three ids when it was written moments ago", () => {
+    expect(readFreshBillingPrefill(stash(), NOW + 1_000)).toEqual({
+      patientId: "pat-1",
+      doctorId: "doc-1",
+      appointmentId: "apt-1",
+    });
+  });
+
+  it("ignores one left over from earlier", () => {
+    // Somebody pressed New Bill, changed their mind, and came back to Billing
+    // an hour later. That must not open a half-filled invoice on a patient
+    // they are no longer looking at.
+    expect(
+      readFreshBillingPrefill(stash(), NOW + BILLING_PREFILL_MAX_AGE_MS + 1),
+    ).toEqual({});
+  });
+
+  it("takes one right on the edge of the window", () => {
+    expect(
+      readFreshBillingPrefill(stash(), NOW + BILLING_PREFILL_MAX_AGE_MS),
+    ).not.toEqual({});
+  });
+
+  it("ignores one stamped in the future", () => {
+    // A clock that moved, not a fresh intent.
+    expect(readFreshBillingPrefill(stash(), NOW - 1)).toEqual({});
+  });
+
+  it("ignores one with no timestamp at all", () => {
+    // Nothing writes these any more. One that turns up was not written by a
+    // screen that knows the stash can now open a form on its own.
+    expect(
+      readFreshBillingPrefill(JSON.stringify({ patientId: "pat-1" }), NOW),
+    ).toEqual({});
+    expect(readFreshBillingPrefill(stash({ stashedAt: "soon" }), NOW)).toEqual(
+      {},
+    );
+    expect(
+      readFreshBillingPrefill(stash({ stashedAt: Number.NaN }), NOW),
+    ).toEqual({});
+  });
+
+  it("survives nothing, and rubbish", () => {
+    expect(readFreshBillingPrefill(null, NOW)).toEqual({});
+    expect(readFreshBillingPrefill("", NOW)).toEqual({});
+    expect(readFreshBillingPrefill("{not json", NOW)).toEqual({});
+    expect(readFreshBillingPrefill("[]", NOW)).toEqual({});
+  });
+
+  it("never lets the timestamp become a field on the bill", () => {
+    // Same rule as every other key: the three ids pass and nothing else does.
+    const fields = readFreshBillingPrefill(
+      stash({ services: ["Botox"], total: 5000 }),
+      NOW,
+    );
+    expect(Object.keys(fields).sort()).toEqual([
+      "appointmentId",
+      "doctorId",
+      "patientId",
+    ]);
+  });
+
+  it("says when a payload is worth opening the form for", () => {
+    expect(hasBillingPrefill({})).toBe(false);
+    expect(hasBillingPrefill(readFreshBillingPrefill(stash(), NOW))).toBe(true);
+    // A stash that carried only a stale timestamp opens nothing.
+    expect(
+      hasBillingPrefill(
+        readFreshBillingPrefill(
+          stash({ patientId: "", doctorId: "", appointmentId: "" }),
+          NOW,
+        ),
+      ),
+    ).toBe(false);
+  });
+
+  it("still reads a payload the old way where the flag is the gate", () => {
+    // readBillingPrefill has no freshness rule and is still used where the
+    // URL is doing the asking.
+    expect(readBillingPrefill(JSON.stringify({ patientId: "pat-1" }))).toEqual({
+      patientId: "pat-1",
+    });
+  });
+});
+
+describe("the one name for the stash", () => {
+  it("is the name all three screens use", () => {
+    // It was a bare string in three files. Renaming one would have broken the
+    // flow with nothing failing to compile.
+    expect(BILLING_PREFILL_KEY).toBe("billing_prefill");
+    for (const file of [
+      "src/pages/Billing.tsx",
+      "src/components/appointments/AppointmentDetailSheet.tsx",
+      "src/components/procedures/ProcedureDetailSheet.tsx",
+    ]) {
+      const src = readFileSync(file, "utf8");
+      expect(src, file).toContain("BILLING_PREFILL_KEY");
+      expect(
+        src.replace(/BILLING_PREFILL_KEY/g, ""),
+        `${file} still hard-codes the key`,
+      ).not.toContain('"billing_prefill"');
+    }
+  });
+
+  it("is read by Billing before the flag, and acted on without it", () => {
+    // The whole point. If this reverts to gating on the query string, the
+    // next thing that touches a URL takes billing from appointments down.
+    const src = readFileSync("src/pages/Billing.tsx", "utf8");
+    expect(src).toContain(
+      "readFreshBillingPrefill(sessionStorage.getItem(BILLING_PREFILL_KEY)",
+    );
+    expect(src).toContain("if (!stashed && !flagged) return;");
   });
 });

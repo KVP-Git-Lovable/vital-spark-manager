@@ -1,3 +1,4 @@
+import { BILLING_PREFILL_KEY } from "@/lib/billingPrefill";
 import { useState, useRef, useEffect, useMemo } from "react";
 import { useCanSeeBillingAmounts } from "@/hooks/useCanSeeBillingAmounts";
 import { numVal } from "@/lib/numberInput";
@@ -1104,8 +1105,11 @@ export function ProcedureDetailSheet({ procedureId, onClose, onSaved }: Procedur
     // installment payment plan are independent; staff picks "Recurring" billing
     // explicitly in Billing when a package needs to be split into payments.
     sessionStorage.setItem(
-      "billing_prefill",
+      BILLING_PREFILL_KEY,
       JSON.stringify({
+        // Billing opens the form on this stash alone, so it has to say when
+        // it was written - see billingPrefill.ts.
+        stashedAt: Date.now(),
         patientId: procedure.patient_id || "",
         doctorId: procedure.staff_id || "",
         appointmentId: (procedure as any).appointment_id || "",

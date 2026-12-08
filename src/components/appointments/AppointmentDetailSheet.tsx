@@ -1,3 +1,4 @@
+import { BILLING_PREFILL_KEY } from "@/lib/billingPrefill";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { DateInput } from "@/components/shared/DateInput";
 import { ViewPrescriptionButton } from "@/components/prescriptions/ViewPrescriptionButton";
@@ -995,8 +996,11 @@ export function AppointmentDetailSheet({ appointmentId, onClose, variant = "shee
     // staff picks "Recurring" billing explicitly in Billing when a package
     // needs to be split into payments.
     sessionStorage.setItem(
-      "billing_prefill",
+      BILLING_PREFILL_KEY,
       JSON.stringify({
+        // Billing opens the form on this stash alone, so it has to say when
+        // it was written - see billingPrefill.ts.
+        stashedAt: Date.now(),
         patientId: appointment?.patient_id || "",
         doctorId: appointment?.staff_id || "",
         appointmentId: appointmentId || "",

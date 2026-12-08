@@ -9,7 +9,11 @@ import { dateRangeFor } from "@/lib/listViews/engine";
 import { seedInvoiceLines } from "@/lib/invoiceEditSeed";
 import type { Json } from "@/integrations/supabase/types";
 import { stockDelta } from "@/lib/pharmaStockDelta";
-import { readBillingPrefill } from "@/lib/billingPrefill";
+import {
+  BILLING_PREFILL_KEY,
+  hasBillingPrefill,
+  readFreshBillingPrefill,
+} from "@/lib/billingPrefill";
 import { invoiceLineChanges } from "@/lib/invoiceLineChanges";
 import { pickAppointmentForInvoice, doctorForInvoice, type LinkableAppointment } from "@/lib/appointmentForInvoice";
 import { resolveInvoiceAppointmentId } from "@/lib/invoiceAppointmentLink";
@@ -1076,11 +1080,23 @@ const Billing = () => {
   // ("New Bill" / "Create Invoice" flow). Payload is stashed in sessionStorage
   // to avoid huge URLs.
   useEffect(() => {
-    if (searchParams.get("newInvoice") !== "1") return;
+    // Another route is asking for a specific invoice; that wins.
+    if (searchParams.get("viewInvoice")) return;
+
     // Only the patient, the doctor and the visit - never a line item. The rule
     // and the reasoning are in billingPrefill.ts.
-    const payload = readBillingPrefill(sessionStorage.getItem("billing_prefill"));
-    sessionStorage.removeItem("billing_prefill");
+    //
+    // Read BEFORE the flag is consulted, and acted on whether or not the flag
+    // is there. The flag used to be the gate, and when the router started
+    // quoting it to "1" every bill raised from an appointment came up blank
+    // while the stash sat in sessionStorage unread. The payload carries its
+    // own permission now; the flag is still honoured for the patient-record
+    // route, which sends no stash.
+    const payload = readFreshBillingPrefill(sessionStorage.getItem(BILLING_PREFILL_KEY), Date.now());
+    const stashed = hasBillingPrefill(payload);
+    const flagged = searchParams.get("newInvoice") === "1";
+    if (!stashed && !flagged) return;
+    sessionStorage.removeItem(BILLING_PREFILL_KEY);
 
     // Same reason as the route above: empty the form first, then fill it from
     // this appointment only.
@@ -1107,7 +1123,10 @@ const Billing = () => {
     // plan) explicitly, e.g. for a high-value package split into payments.
     setInvoiceDate(new Date());
     setOpen(true);
-    setSearchParams({}, { replace: true });
+    // Only when there is something in the URL to clear. Blanking the search
+    // on a stash-only arrival would throw away any other parameter the page
+    // was opened with.
+    if (flagged || queryPatientId) setSearchParams({}, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
 

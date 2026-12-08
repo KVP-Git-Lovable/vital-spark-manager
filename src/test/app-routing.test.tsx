@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 
 import { routeTree } from "@/routeTree.gen";
+import { getRouter } from "@/router";
 
 // Match routes without running loaders or rendering: loaders may need a server or
 // network the test run lacks, and jsdom never loads the stylesheets React waits on.
@@ -41,5 +42,28 @@ describe("App routing", () => {
       return id === rootRouteId || String(id).endsWith("/$");
     });
     expect(stranded).toEqual([]);
+  });
+
+  /**
+   * The real router, not one assembled here, writes an unquoted query.
+   *
+   * The serializer has its own tests. This one asks a different question:
+   * whether the application's own router is actually using it. The clinic
+   * could not book an appointment for a day because the answer to that
+   * question was no - navigate("/appointments?new=1") reached the address bar
+   * as ?new="1" and the page reading it never matched.
+   */
+  it("writes a query the pages can read back, through the app's own router", () => {
+    const router = getRouter();
+
+    const location = router.buildLocation({
+      to: "/appointments",
+      search: { new: "1", patient_id: "a8939c43-11cd-4176-abaa-40503053a009" },
+    } as never);
+
+    expect(location.searchStr).toBe("?new=1&patient_id=a8939c43-11cd-4176-abaa-40503053a009");
+    // What Appointments.tsx actually asks, spelled out: the comparison that
+    // was failing.
+    expect(new URLSearchParams(location.searchStr).get("new")).toBe("1");
   });
 });

@@ -1,6 +1,7 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 import { routeTree } from "./routeTree.gen";
+import { parseSearch, stringifySearch } from "./lib/searchSerializer";
 
 const makeQueryClient = () =>
   new QueryClient({
@@ -46,6 +47,12 @@ export const getRouter = () => {
     scrollRestoration: true,
     // Lets Query own freshness; set caching defaults on the QueryClient, not the router.
     defaultPreloadStaleTime: 0,
+    // A search value goes out exactly as it came in. The default serializer
+    // JSON-encodes anything that looks like JSON, so navigate("?new=1")
+    // arrived as new="1" and every reader comparing it to "1" failed - which
+    // is how booking an appointment stopped working. See searchSerializer.ts.
+    parseSearch,
+    stringifySearch,
   });
 
   return router;

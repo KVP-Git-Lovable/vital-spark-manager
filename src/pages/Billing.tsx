@@ -3076,7 +3076,7 @@ const Billing = () => {
                       <SelectItem value="none">Not linked</SelectItem>
                       {(createPatientAppointments as PickerAppointment[]).map((a) => (
                         <SelectItem key={a.id} value={a.id}>
-                          {format(new Date(a.start_time), "dd MMM yyyy, h:mm a")} · {visitLabel(a)}{a.status ? ` · ${a.status}` : ""}
+                          {format(new Date(a.start_time as string), "dd MMM yyyy, h:mm a")} · {visitLabel(a)}{a.status ? ` · ${a.status}` : ""}
                         </SelectItem>
                       ))}
                     </SelectContent>

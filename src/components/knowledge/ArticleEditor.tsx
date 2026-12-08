@@ -63,7 +63,7 @@ export function ArticleEditor({ article, cloneFrom, serviceId, start, onClose }:
    * one click away and nothing is lost.
    */
   const [patientOnly, setPatientOnly] = useState(start === "patient-summary");
-  const abort = useRef<AbortController>();
+  const abort = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => abort.current?.abort(), []);
   /**
    * Keep the patient section in view when the full article is revealed.

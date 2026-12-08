@@ -339,7 +339,7 @@ const PatientDetail = () => {
     queryFn: async () => {
       const procIds = procedures.map((p) => p.id);
       // Fetch prescriptions linked to procedures OR to survey responses for this patient
-      const queries = [];
+      const queries: any[] = [];
       if (procIds.length > 0) {
         queries.push(
           supabase

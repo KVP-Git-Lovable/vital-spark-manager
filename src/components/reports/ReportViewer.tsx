@@ -66,7 +66,7 @@ export function ReportViewer({ report, onEdit, onClose }: Props) {
         .from("dashboard_pins")
         .select("id")
         .eq("user_id", user.id)
-        .eq("report_id", report.id)
+        .eq("report_id", report.id as string)
         .maybeSingle();
       if (!cancelled) setIsPinned(!!data);
     })();

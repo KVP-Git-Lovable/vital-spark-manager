@@ -1161,7 +1161,7 @@ export function AppointmentDetailSheet({ appointmentId, onClose, variant = "shee
 
   const visitEvidence = useMemo(
     () => ({
-      hasInvoice: billsByAppointment.has(appointmentId),
+      hasInvoice: billsByAppointment.has(appointmentId as string),
       hasProcedure: (previousProcedures as { appointment_id?: string | null }[]).some(
         (p) => p.appointment_id === appointmentId,
       ),
@@ -1215,7 +1215,7 @@ export function AppointmentDetailSheet({ appointmentId, onClose, variant = "shee
         staff_id: editStaffId || appointment.staff_id || null,
         therapist_id: editTherapistIds[0] || appointment.therapist_id || null,
         therapist_ids: editTherapistIds.length ? editTherapistIds : therapistIdsOf(appointment as never),
-        service: editService || appointment.service || null,
+        service: (editService || appointment.service || null) as string,
         reason_for_consultation: editInvestigation.trim() || null,
         start_time: new Date(editStartTime).toISOString(),
         end_time: new Date(editEndTime).toISOString(),
@@ -1523,7 +1523,7 @@ export function AppointmentDetailSheet({ appointmentId, onClose, variant = "shee
                         and these are an after-the-visit action, not a booking
                         one. */}
                     <FollowupButtons
-                      patientId={patientId}
+                      patientId={patientId ?? undefined}
                       appointmentId={appointment.id}
                       patientPhone={patientPhone}
                       patient={appointment.patients}
@@ -2348,7 +2348,7 @@ export function AppointmentDetailSheet({ appointmentId, onClose, variant = "shee
                   />
                 </TabsContent>
                 <TabsContent value="ai-repo" className="p-6 mt-0">
-                  <AiRepository patientId={appointment.patient_id} patientName={patientName} />
+                  <AiRepository patientId={appointment.patient_id as string} patientName={patientName} />
                 </TabsContent>
               </Tabs>
             </>

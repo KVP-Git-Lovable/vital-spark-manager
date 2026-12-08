@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import type { JSX } from "react";
 import { Link, useNavigate, useParams } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";

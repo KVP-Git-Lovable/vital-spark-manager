@@ -1112,7 +1112,7 @@ const BASE_REPORTS: ReportConfig[] = [
       const byId = new Map((patients as FeedbackPatient[]).map((p) => [p.id, p]));
 
       return (rows as FeedbackRow[]).map((r) => {
-        const p = byId.get(r.patient_id) || byId.get(r.appointment?.patient_id);
+        const p = byId.get(r.patient_id as string) || byId.get(r.appointment?.patient_id as string);
         const name = [p?.first_name, p?.last_name].filter(Boolean).join(" ").trim();
         return {
           ...r,

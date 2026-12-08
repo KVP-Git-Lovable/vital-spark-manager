@@ -10,7 +10,10 @@ import { getRouter } from "@/router";
 // network the test run lacks, and jsdom never loads the stylesheets React waits on.
 describe("App routing", () => {
   it("matches a page for / instead of falling back to not found", () => {
-    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    const router = createRouter({
+      routeTree,
+      context: { queryClient: new QueryClient() },
+    });
 
     const matches = router.matchRoutes("/");
 
@@ -36,7 +39,10 @@ describe("App routing", () => {
     // an empty list, which is the failure mode it exists to prevent.
     expect(urls.length).toBeGreaterThan(20);
 
-    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    const router = createRouter({
+      routeTree,
+      context: { queryClient: new QueryClient() },
+    });
     const stranded = urls.filter((url) => {
       const id = router.matchRoutes(url).at(-1)?.routeId;
       return id === rootRouteId || String(id).endsWith("/$");
@@ -61,9 +67,25 @@ describe("App routing", () => {
       search: { new: "1", patient_id: "a8939c43-11cd-4176-abaa-40503053a009" },
     } as never);
 
-    expect(location.searchStr).toBe("?new=1&patient_id=a8939c43-11cd-4176-abaa-40503053a009");
+    expect(location.searchStr).toBe(
+      "?new=1&patient_id=a8939c43-11cd-4176-abaa-40503053a009",
+    );
     // What Appointments.tsx actually asks, spelled out: the comparison that
     // was failing.
     expect(new URLSearchParams(location.searchStr).get("new")).toBe("1");
+  });
+
+  /**
+   * Modules are fetched before the click, not after it.
+   *
+   * Every module is its own chunk, so with preloading off the first visit to
+   * one in a session is a download the user waits through while the screen
+   * still shows the module they left. The clinic reported exactly that.
+   *
+   * Asked of the application's own router, because this is one option in one
+   * file and nothing else would notice it being dropped.
+   */
+  it("preloads a module when somebody aims at it", () => {
+    expect(getRouter().options.defaultPreload).toBe("intent");
   });
 });

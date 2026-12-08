@@ -45,6 +45,23 @@ export const getRouter = () => {
     routeTree,
     context: { queryClient },
     scrollRestoration: true,
+    /**
+     * Start fetching a module the moment somebody aims at it.
+     *
+     * Each module is its own chunk - billing is 116 KB, appointments 128 KB,
+     * and they pull further chunks of their own for charts or PDF. With
+     * preloading off, none of that is asked for until the click, so every
+     * first visit to a module in a session is a download the clinic waits
+     * through while the screen still shows the module they left. That is the
+     * "it doesn't change to that module quickly" they reported.
+     *
+     * "intent" starts the fetch on hover or keyboard focus, so by the time
+     * the click lands the chunk is usually already there. It costs nothing
+     * when the guess is wrong: the chunk is cached for the rest of the
+     * session, and there are no route loaders here, so this fetches code and
+     * never data.
+     */
+    defaultPreload: "intent",
     // Lets Query own freshness; set caching defaults on the QueryClient, not the router.
     defaultPreloadStaleTime: 0,
     // A search value goes out exactly as it came in. The default serializer

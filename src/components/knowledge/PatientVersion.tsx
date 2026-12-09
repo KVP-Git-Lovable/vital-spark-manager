@@ -162,7 +162,7 @@ export function PatientVersion({
       });
       const { blob } = await handoutPdfFromHtml(html);
 
-      const path = handoutStoragePath(article.id, shownLanguage);
+      const path = handoutStoragePath(article.id, shownLanguage, article.title);
       const { error: uploadError } = await supabase.storage
         .from("handouts")
         .upload(path, blob, { contentType: "application/pdf", upsert: true });

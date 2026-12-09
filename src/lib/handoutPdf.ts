@@ -203,7 +203,29 @@ export async function handoutPdf(
  * Keyed by article and language, never by patient: the file is the article and
  * nothing else, so the same PDF serves every patient having that treatment and
  * the bucket can be public without publishing anything about anybody.
+ *
+ * ── Why the title is in the address ──
+ *
+ * WhatsApp names an attachment after the last part of its address, and the
+ * patient cannot rename it. Stored as `<article>/en.pdf`, every handout the
+ * clinic sent arrived on the patient's phone called "en.pdf". So the file is
+ * named after the article, and the language moves up into the folder.
+ *
+ * Always the article's ENGLISH title, reduced to plain letters: a storage
+ * address cannot carry Kannada, and a name the receptionist can read back
+ * over the phone is worth more than one in the patient's script.
  */
-export function handoutStoragePath(articleId: string, language: string): string {
-  return `${articleId}/${language}.pdf`;
+export function handoutStoragePath(articleId: string, language: string, title?: string | null): string {
+  return `${articleId}/${language}/${handoutFileName(title)}`;
+}
+
+/** A file name a phone will show as it is: letters, digits and hyphens. */
+export function handoutFileName(title?: string | null): string {
+  const plain = String(title ?? "")
+    .normalize("NFKD")
+    .replace(/[^A-Za-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80)
+    .replace(/-+$/, "");
+  return `${plain || "Patient-information"}.pdf`;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { handoutStoragePath, pdfPageSlices } from "./handoutPdf";
+import { handoutFileName, handoutStoragePath, pdfPageSlices } from "./handoutPdf";
 
 /**
  * Cutting one tall photograph of the handout into A4 pages.
@@ -70,8 +70,24 @@ describe("where the built handout is kept", () => {
   it("is keyed by article and language, never by patient", () => {
     // The bucket is public, because Twilio has to fetch the file itself. That
     // is only safe while the file is the article and nothing else.
-    expect(handoutStoragePath("a1b2", "kn")).toBe("a1b2/kn.pdf");
-    expect(handoutStoragePath("a1b2", "en")).toBe("a1b2/en.pdf");
+    expect(handoutStoragePath("a1b2", "kn", "Acne")).toBe("a1b2/kn/Acne.pdf");
+    expect(handoutStoragePath("a1b2", "en", "Acne")).toBe("a1b2/en/Acne.pdf");
+  });
+
+  it("names the file after the article, because that is what the patient's phone shows", () => {
+    // It used to arrive on WhatsApp as "en.pdf".
+    expect(handoutStoragePath("a1b2", "en", "FACE HAIR REDUCTION - All ages - All genders"))
+      .toBe("a1b2/en/FACE-HAIR-REDUCTION-All-ages-All-genders.pdf");
+  });
+
+  it("keeps the address to plain letters whatever the title holds", () => {
+    expect(handoutFileName("Caf\u00e9 / peel: 50% (new)")).toBe("Cafe-peel-50-new.pdf");
+    // Nothing usable left: still a file with a name, and still a PDF.
+    expect(handoutFileName("\u0CAE\u0CC1\u0C96")).toBe("Patient-information.pdf");
+    expect(handoutFileName(null)).toBe("Patient-information.pdf");
+    expect(handoutFileName("x".repeat(200))).toBe(`${"x".repeat(80)}.pdf`);
+    // Never a way out of the article's own folder.
+    expect(handoutStoragePath("a1b2", "en", "../../other")).toBe("a1b2/en/other.pdf");
   });
 
   it("gives two languages of one article two different files", () => {

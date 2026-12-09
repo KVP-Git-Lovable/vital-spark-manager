@@ -659,6 +659,23 @@ const PatientDetail = () => {
     }
   };
 
+  /**
+   * Write a note onto a photograph that is already in.
+   *
+   * Notes could only be typed while uploading, and the person who can say
+   * which photo is which - "left temple, 3rd session" - is rarely the person
+   * who uploaded it. Empty clears the note rather than storing a blank.
+   */
+  const savePhotoNote = async (photoId: string, note: string) => {
+    const { error } = await supabase
+      .from("patient_photos")
+      .update({ notes: note.trim() || null })
+      .eq("id", photoId);
+    if (error) throw error;
+    await queryClient.invalidateQueries({ queryKey: ["patient-photos", id] });
+    toast.success(note.trim() ? "Note saved" : "Note removed");
+  };
+
   const deletePhoto = async (photo: any) => {
     if (!confirm("Delete this photo?")) return;
     try {
@@ -1544,6 +1561,14 @@ const PatientDetail = () => {
                     <div className="p-2 md:p-3">
                       {photo.procedures?.service_name && <p className="text-xs text-muted-foreground truncate">{photo.procedures.service_name}</p>}
                       <p className="text-xs text-muted-foreground mt-0.5">{displayDate(photo.taken_at)}</p>
+                      {/* The note, which is the whole reason it is written:
+                          telling one hairline close-up from the next without
+                          opening either. Two lines, then it stops. */}
+                      {photo.notes && (
+                        <p className="mt-1 text-xs text-foreground/80 line-clamp-2" title={photo.notes}>
+                          {photo.notes}
+                        </p>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -2003,6 +2028,7 @@ const PatientDetail = () => {
         index={viewerIndex}
         onIndexChange={setViewerIndex}
         patientName={`${patient.first_name} ${patient.last_name}`}
+        onSaveNote={savePhotoNote}
       />
 
       <SkinTracker

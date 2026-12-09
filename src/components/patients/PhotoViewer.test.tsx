@@ -168,3 +168,154 @@ describe("PhotoViewer", () => {
     expect(screen.getByText(/Photo of Asha Rao/)).toBeInTheDocument();
   });
 });
+
+/**
+ * Writing which photo this is, after it is already in.
+ *
+ * The clinic asked for this because a hairline close-up looks like every
+ * other hairline close-up: "for many pics there will be so, in some nurses
+ * will write some notes on it, so that it will be easy to identify". The
+ * person who can say which is which is rarely the one who uploaded it, which
+ * is why it has to work on a photo that is already there.
+ */
+function NoteHarness({
+  start = 0,
+  photos = PHOTOS,
+  onSaveNote,
+}: {
+  start?: number | null;
+  photos?: ViewablePhoto[];
+  onSaveNote?: (id: string, note: string) => Promise<void>;
+}) {
+  const [index, setIndex] = useState<number | null>(start);
+  return (
+    <PhotoViewer
+      photos={photos}
+      index={index}
+      onIndexChange={setIndex}
+      patientName="Asha Rao"
+      {...(onSaveNote ? { onSaveNote } : {})}
+    />
+  );
+}
+
+describe("a note on a photo", () => {
+  it("is not offered at all on a screen that did not ask for it", () => {
+    // The appointment sheet shows the same viewer and was not part of this
+    // request. No handler, no note, nothing moved.
+    render(<NoteHarness />);
+    expect(screen.queryByText("Add a note")).toBeNull();
+  });
+
+  it("offers an empty photo somewhere to write", () => {
+    render(<NoteHarness onSaveNote={vi.fn()} />);
+    expect(screen.getByText("Add a note")).toBeTruthy();
+  });
+
+  it("shows the note already on the photo", () => {
+    const photos = [{ ...PHOTOS[0]!, notes: "left temple, 3rd session" }];
+    render(<NoteHarness photos={photos} onSaveNote={vi.fn()} />);
+    expect(screen.getByText("left temple, 3rd session")).toBeTruthy();
+  });
+
+  it("saves what was typed, against the photo on screen", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    render(<NoteHarness start={1} onSaveNote={save} />);
+    fireEvent.click(screen.getByText("Add a note"));
+    fireEvent.change(screen.getByLabelText("Note on this photo"), { target: { value: "  crown, before  " } });
+    fireEvent.click(screen.getByText("Save note"));
+    // Trimmed, and against photo b - the one being looked at, not the first.
+    await waitFor(() => expect(save).toHaveBeenCalledWith("b", "crown, before"));
+  });
+
+  it("opens with the note that is already there, so editing is not retyping", () => {
+    const photos = [{ ...PHOTOS[0]!, notes: "crown" }];
+    render(<NoteHarness photos={photos} onSaveNote={vi.fn()} />);
+    fireEvent.click(screen.getByText("crown"));
+    expect((screen.getByLabelText("Note on this photo") as HTMLTextAreaElement).value).toBe("crown");
+  });
+
+  it("keeps the text on screen when the save fails", async () => {
+    // A note that disappears as though it saved is worse than one that
+    // obviously did not.
+    const save = vi.fn().mockRejectedValue(new Error("offline"));
+    render(<NoteHarness onSaveNote={save} />);
+    fireEvent.click(screen.getByText("Add a note"));
+    fireEvent.change(screen.getByLabelText("Note on this photo"), { target: { value: "nape" } });
+    fireEvent.click(screen.getByText("Save note"));
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect((screen.getByLabelText("Note on this photo") as HTMLTextAreaElement).value).toBe("nape");
+  });
+
+  it("lets an empty note through, so one can be taken off again", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const photos = [{ ...PHOTOS[0]!, notes: "wrong note" }];
+    render(<NoteHarness photos={photos} onSaveNote={save} />);
+    fireEvent.click(screen.getByText("wrong note"));
+    fireEvent.change(screen.getByLabelText("Note on this photo"), { target: { value: "" } });
+    fireEvent.click(screen.getByText("Save note"));
+    await waitFor(() => expect(save).toHaveBeenCalledWith("a", ""));
+  });
+
+  it("does not let the arrow keys carry a half-typed note to another photo", () => {
+    // The viewer steps through the set on the arrow keys. While somebody is
+    // mid-sentence those belong to the caret.
+    render(<NoteHarness onSaveNote={vi.fn()} />);
+    fireEvent.click(screen.getByText("Add a note"));
+    fireEvent.change(screen.getByLabelText("Note on this photo"), { target: { value: "half a sen" } });
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(shownImage().src).toBe("https://cdn.test/a.jpg");
+    expect((screen.getByLabelText("Note on this photo") as HTMLTextAreaElement).value).toBe("half a sen");
+  });
+
+  it("does not let the chevrons do it either", () => {
+    render(<NoteHarness onSaveNote={vi.fn()} />);
+    fireEvent.click(screen.getByText("Add a note"));
+    expect((screen.getByLabelText("Next photo") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByLabelText("Previous photo") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("drops the draft when the photo changes underneath it", () => {
+    // The viewer is told which photo to show from outside. If the index moves
+    // while a draft is open, the draft must not sit there waiting to be saved
+    // against whichever photo is now on screen.
+    const save = vi.fn();
+    const { rerender } = render(
+      <PhotoViewer photos={PHOTOS} index={0} onIndexChange={() => {}} patientName="Asha Rao" onSaveNote={save} />,
+    );
+    fireEvent.click(screen.getByText("Add a note"));
+    fireEvent.change(screen.getByLabelText("Note on this photo"), { target: { value: "typed on A" } });
+    rerender(
+      <PhotoViewer photos={PHOTOS} index={2} onIndexChange={() => {}} patientName="Asha Rao" onSaveNote={save} />,
+    );
+    expect(screen.queryByLabelText("Note on this photo")).toBeNull();
+    expect(screen.getByText("Add a note")).toBeTruthy();
+  });
+
+  it("backs Escape out of the note instead of shutting the viewer", () => {
+    // One keystroke must not both close the note and close the viewer: the
+    // typed text would be gone with nothing to recover it from.
+    const closed = vi.fn();
+    render(
+      <PhotoViewer photos={PHOTOS} index={0} onIndexChange={closed} patientName="Asha Rao" onSaveNote={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByText("Add a note"));
+    fireEvent.change(screen.getByLabelText("Note on this photo"), { target: { value: "mid-sentence" } });
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(closed).not.toHaveBeenCalledWith(null);
+    expect(screen.queryByLabelText("Note on this photo")).toBeNull();
+    // Second Escape, with no note open, closes the viewer as it always did.
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(closed).toHaveBeenCalledWith(null);
+  });
+
+  it("cancels back to the photo without saving", () => {
+    const save = vi.fn();
+    render(<NoteHarness onSaveNote={save} />);
+    fireEvent.click(screen.getByText("Add a note"));
+    fireEvent.change(screen.getByLabelText("Note on this photo"), { target: { value: "never mind" } });
+    fireEvent.click(screen.getByText("Cancel"));
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.getByText("Add a note")).toBeTruthy();
+  });
+});

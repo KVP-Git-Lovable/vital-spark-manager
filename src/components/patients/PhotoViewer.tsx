@@ -5,12 +5,15 @@ import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight, Download, ImageOff, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { photoFileName } from "@/lib/photoDownload";
+import { PhotoNoteField } from "@/components/patients/PhotoNoteField";
 
 export interface ViewablePhoto {
   id: string;
   photo_url: string;
   taken_at?: string | null;
   procedures?: { service_name?: string | null } | null;
+  /** What somebody wrote on this photo to say which one it is. */
+  notes?: string | null;
 }
 
 interface PhotoViewerProps {
@@ -19,6 +22,11 @@ interface PhotoViewerProps {
   index: number | null;
   onIndexChange: (index: number | null) => void;
   patientName?: string;
+  /**
+   * Save a note against a photo. Omit it and the note section does not appear
+   * at all, so a screen that only shows photos is left exactly as it was.
+   */
+  onSaveNote?: (photoId: string, note: string) => Promise<void>;
 }
 
 /**
@@ -34,34 +42,45 @@ interface PhotoViewerProps {
  * arrow keys and the on-screen chevrons step through the same list the grid
  * shows, in the same order.
  */
-export function PhotoViewer({ photos, index, onIndexChange, patientName }: PhotoViewerProps) {
+export function PhotoViewer({ photos, index, onIndexChange, patientName, onSaveNote }: PhotoViewerProps) {
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
+  /** The note being typed, or null when nobody is typing one. */
+  const [draft, setDraft] = useState<string | null>(null);
+  const [savingNote, setSavingNote] = useState(false);
+  const editing = draft !== null;
   const open = index !== null && index >= 0 && index < photos.length;
   const photo = open ? photos[index] : null;
 
   const step = useCallback(
     (delta: number) => {
       if (index === null || photos.length === 0) return;
+      // Moving to the next photo while somebody is mid-sentence would throw
+      // the sentence away, so the whole set holds still until they are done.
+      if (editing) return;
       // Wraps, so the last photo's "next" is the first - with a handful of
       // photos that is friendlier than a dead-ended button.
       onIndexChange((index + delta + photos.length) % photos.length);
     },
-    [index, photos.length, onIndexChange],
+    [index, photos.length, onIndexChange, editing],
   );
 
   // A new photo deserves a fresh attempt at loading, even if the last one 404'd.
   useEffect(() => setFailed(false), [photo?.id]);
+  // ...and a closed note editor, so a draft cannot follow you to another photo.
+  useEffect(() => setDraft(null), [photo?.id]);
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
+      // While a note is open the arrows belong to the caret, not the gallery.
+      if (editing) return;
       if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); }
       if (e.key === "ArrowRight") { e.preventDefault(); step(1); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, step]);
+  }, [open, step, editing]);
 
   if (!photo) return null;
 
@@ -78,6 +97,14 @@ export function PhotoViewer({ photos, index, onIndexChange, patientName }: Photo
       {/* The dialog's own close button is dark-on-dark over a photo, so it gets a
           translucent chip here - it sits on the image, not on the card. */}
       <DialogContent
+        onEscapeKeyDown={(e) => {
+          // Escape backs out of the note first. Closing the viewer and losing
+          // what somebody had typed on the same keystroke is not a choice they
+          // were offered.
+          if (!editing) return;
+          e.preventDefault();
+          setDraft(null);
+        }}
         className="max-w-5xl w-[calc(100%-1.5rem)] p-0 gap-0 overflow-hidden
                    [&>button]:right-3 [&>button]:top-3 [&>button]:rounded-full [&>button]:bg-black/50
                    [&>button]:p-1.5 [&>button]:text-white [&>button]:opacity-100 [&>button]:hover:bg-black/70"
@@ -110,7 +137,8 @@ export function PhotoViewer({ photos, index, onIndexChange, patientName }: Photo
                 variant="secondary"
                 size="icon"
                 aria-label="Previous photo"
-                className="absolute left-3 top-1/2 -translate-y-1/2 h-9 w-9 rounded-full opacity-80 hover:opacity-100"
+                disabled={editing}
+                className="absolute left-3 top-1/2 -translate-y-1/2 h-9 w-9 rounded-full opacity-80 hover:opacity-100 disabled:opacity-30"
                 onClick={() => step(-1)}
               >
                 <ChevronLeft className="h-5 w-5" />
@@ -119,7 +147,8 @@ export function PhotoViewer({ photos, index, onIndexChange, patientName }: Photo
                 variant="secondary"
                 size="icon"
                 aria-label="Next photo"
-                className="absolute right-3 top-1/2 -translate-y-1/2 h-9 w-9 rounded-full opacity-80 hover:opacity-100"
+                disabled={editing}
+                className="absolute right-3 top-1/2 -translate-y-1/2 h-9 w-9 rounded-full opacity-80 hover:opacity-100 disabled:opacity-30"
                 onClick={() => step(1)}
               >
                 <ChevronRight className="h-5 w-5" />
@@ -127,6 +156,37 @@ export function PhotoViewer({ photos, index, onIndexChange, patientName }: Photo
             </>
           )}
         </div>
+
+        {/* The note.
+            Written after the photograph is in, which is the whole point: the
+            nurse who can say which one this is is rarely the person who
+            uploaded it. Kept out of the way until somebody wants it, and
+            absent entirely on screens that did not ask for it. */}
+        {onSaveNote && (
+          <div className="border-t px-4 py-3">
+            <PhotoNoteField
+              note={photo.notes}
+              draft={draft}
+              onDraftChange={setDraft}
+              saving={savingNote}
+              onSave={async (note) => {
+                setSavingNote(true);
+                try {
+                  await onSaveNote(photo.id, note);
+                  setDraft(null);
+                } catch (e) {
+                  // Left open with the text still in it: a note that failed to
+                  // save must not vanish as if it had.
+                  toast.error("Could not save the note", {
+                    description: e instanceof Error ? e.message : "Please try again",
+                  });
+                } finally {
+                  setSavingNote(false);
+                }
+              }}
+            />
+          </div>
+        )}
 
         <div className="flex items-center justify-between gap-3 border-t px-4 py-3">
           <div className="min-w-0">

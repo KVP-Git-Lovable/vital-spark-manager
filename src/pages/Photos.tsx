@@ -44,6 +44,7 @@ import { applyFilters as applyListFilters, type ListView } from "@/lib/listViews
 import { PHOTO_VIEW_FIELDS, DEFAULT_PHOTO_VIEW_COLUMNS } from "@/lib/listViews/photoFields";
 import { appointmentPatientName } from "@/lib/appointmentPatientName";
 import { hashImageFile } from "@/lib/photoHashImage";
+import { PhotoNoteField } from "@/components/patients/PhotoNoteField";
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 
@@ -55,6 +56,9 @@ const Photos = () => {
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
   const [viewPhoto, setViewPhoto] = useState<any>(null);
+  /** The note being typed in the view dialog, or null when nobody is typing. */
+  const [noteDraft, setNoteDraft] = useState<string | null>(null);
+  const [savingNote, setSavingNote] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const {
@@ -218,6 +222,21 @@ const Photos = () => {
     },
     onError: (e: Error) => toast.error(e.message),
   });
+
+  /**
+   * Label a photo that is already in, so the next person can tell which one it
+   * is. The same editor appears on a patient's record; both write this column.
+   */
+  const saveNote = async (photoId: string, note: string) => {
+    const { error } = await supabase
+      .from("patient_photos")
+      .update({ notes: note || null })
+      .eq("id", photoId);
+    if (error) throw error;
+    setViewPhoto((prev: any) => (prev && prev.id === photoId ? { ...prev, notes: note || null } : prev));
+    await queryClient.invalidateQueries({ queryKey: ["patient-photos"] });
+    toast.success(note ? "Note saved" : "Note removed");
+  };
 
   const resetForm = () => {
     setPatientId("");
@@ -469,7 +488,16 @@ const Photos = () => {
       )}
 
       {/* View Photo Dialog */}
-      <Dialog open={!!viewPhoto} onOpenChange={(o) => { if (!o) setViewPhoto(null); }}>
+      <Dialog
+        open={!!viewPhoto}
+        onOpenChange={(o) => {
+          if (!o) {
+            setViewPhoto(null);
+            // A half-typed note must not reappear on the next photo opened.
+            setNoteDraft(null);
+          }
+        }}
+      >
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle className="font-display">Photo Details</DialogTitle>
@@ -484,9 +512,29 @@ const Photos = () => {
               {viewPhoto.procedures?.service_name && (
                 <p className="text-sm text-muted-foreground">Procedure: <span className="text-foreground">{viewPhoto.procedures.service_name}</span></p>
               )}
-              {viewPhoto.notes && (
-                <div className="bg-muted/50 rounded-md p-3 text-sm">{viewPhoto.notes}</div>
-              )}
+              <div className="border-t pt-3">
+                <PhotoNoteField
+                  note={viewPhoto.notes}
+                  draft={noteDraft}
+                  onDraftChange={setNoteDraft}
+                  saving={savingNote}
+                  onSave={async (note) => {
+                    setSavingNote(true);
+                    try {
+                      await saveNote(viewPhoto.id, note);
+                      setNoteDraft(null);
+                    } catch (e) {
+                      // Kept open with the text still in it, so a note that
+                      // failed to save does not vanish as though it had.
+                      toast.error("Could not save the note", {
+                        description: e instanceof Error ? e.message : "Please try again",
+                      });
+                    } finally {
+                      setSavingNote(false);
+                    }
+                  }}
+                />
+              </div>
               <div className="flex justify-end">
                 <Button variant="destructive" size="sm" className="gap-1" onClick={() => deletePhoto.mutate(viewPhoto)} disabled={deletePhoto.isPending}>
                   <Trash2 className="h-3.5 w-3.5" /> {deletePhoto.isPending ? "Deleting..." : "Delete Photo"}

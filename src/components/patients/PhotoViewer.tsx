@@ -105,7 +105,12 @@ export function PhotoViewer({ photos, index, onIndexChange, patientName, onSaveN
           e.preventDefault();
           setDraft(null);
         }}
-        className="max-w-5xl w-[calc(100%-1.5rem)] p-0 gap-0 overflow-hidden
+        /* A column, not the dialog's default grid: the photo takes what is left
+           after the note and the caption, rather than shoving them off the bottom
+           of a short window. overflow-hidden only clips the corners now, because
+           nothing overflows any more - before, it also killed the scrolling the
+           base dialog provides, so a tall photo put the note out of reach. */
+        className="flex max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-5xl flex-col overflow-hidden p-0 gap-0
                    [&>button]:right-3 [&>button]:top-3 [&>button]:rounded-full [&>button]:bg-black/50
                    [&>button]:p-1.5 [&>button]:text-white [&>button]:opacity-100 [&>button]:hover:bg-black/70"
       >
@@ -115,7 +120,7 @@ export function PhotoViewer({ photos, index, onIndexChange, patientName, onSaveN
           {caption ? ` — ${caption}` : ""}
         </DialogTitle>
 
-        <div className="relative flex items-center justify-center bg-black/95 min-h-[50vh]">
+        <div className="relative flex min-h-[180px] items-center justify-center overflow-hidden bg-black/95">
           {failed ? (
             <div className="flex flex-col items-center gap-2 py-24 text-white/70">
               <ImageOff className="h-8 w-8" />
@@ -126,7 +131,15 @@ export function PhotoViewer({ photos, index, onIndexChange, patientName, onSaveN
               src={photo.photo_url}
               alt={caption || "Patient photo"}
               // Contained and never upscaled - see the note above.
-              className="max-h-[80vh] max-w-full w-auto object-contain"
+              // Capped against the window, not against the box around it: as a
+              // flex child, max-height:100% had nothing definite to resolve
+              // against, so a tall portrait rendered at its full height and the
+              // note below it was cut off with no way to scroll to it. What is
+              // subtracted is the strip underneath - about 89px at rest, 189
+              // with the note open - so the whole of it always stays on screen.
+              className={`max-w-full w-auto object-contain ${
+                editing ? "max-h-[calc(92dvh-13rem)]" : "max-h-[calc(92dvh-7rem)]"
+              }`}
               onError={() => setFailed(true)}
             />
           )}
@@ -157,13 +170,13 @@ export function PhotoViewer({ photos, index, onIndexChange, patientName, onSaveN
           )}
         </div>
 
-        {/* The note.
-            Written after the photograph is in, which is the whole point: the
-            nurse who can say which one this is is rarely the person who
-            uploaded it. Kept out of the way until somebody wants it, and
-            absent entirely on screens that did not ask for it. */}
-        {onSaveNote && (
-          <div className="border-t px-4 py-3">
+        {/* Everything under the photo, in one block: shrink-0 keeps it on screen
+            whatever shape the photo above it is. */}
+        <div className="shrink-0 space-y-2 border-t px-4 py-2.5">
+          {/* The note. Written after the photograph is in, which is the whole
+              point: the nurse who can say which one this is is rarely the person
+              who uploaded it. Absent on screens that did not ask for it. */}
+          {onSaveNote && (
             <PhotoNoteField
               note={photo.notes}
               draft={draft}
@@ -185,61 +198,61 @@ export function PhotoViewer({ photos, index, onIndexChange, patientName, onSaveN
                 }
               }}
             />
-          </div>
-        )}
+          )}
 
-        <div className="flex items-center justify-between gap-3 border-t px-4 py-3">
-          <div className="min-w-0">
-            <p className="truncate text-sm font-medium">{caption || "Photo"}</p>
-            {photos.length > 1 && (
-              <p className="text-xs text-muted-foreground">
-                {(index ?? 0) + 1} of {photos.length}
-              </p>
-            )}
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium">{caption || "Photo"}</p>
+              {photos.length > 1 && (
+                <p className="text-xs text-muted-foreground">
+                  {(index ?? 0) + 1} of {photos.length}
+                </p>
+              )}
+            </div>
+            {/* The photos are served from another origin, where the download
+                attribute on a plain link is ignored and the browser navigates
+                instead - which is why this used to be "Open original". Fetching
+                the bytes and saving the blob gets round that, because the blob
+                URL is this page's own. Reading them is already known to be
+                allowed: photoHashImage.ts fetches these same URLs to fingerprint
+                them. If it ever is not, the old behaviour is the fallback below,
+                so the button is never silently ignored. */}
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5 shrink-0"
+              disabled={saving}
+              onClick={async () => {
+                setSaving(true);
+                try {
+                  const response = await fetch(photo.photo_url);
+                  if (!response.ok) throw new Error(String(response.status));
+                  const blob = await response.blob();
+                  const href = URL.createObjectURL(blob);
+                  const link = document.createElement("a");
+                  link.href = href;
+                  link.download = photoFileName({
+                    patientName,
+                    takenAt: photo.taken_at,
+                    serviceName: photo.procedures?.service_name,
+                    url: photo.photo_url,
+                  });
+                  document.body.appendChild(link);
+                  link.click();
+                  link.remove();
+                  URL.revokeObjectURL(href);
+                } catch {
+                  toast.error("Could not download the photo - opening it instead.");
+                  window.open(photo.photo_url, "_blank", "noopener,noreferrer");
+                } finally {
+                  setSaving(false);
+                }
+              }}
+            >
+              {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+              {saving ? "Saving…" : "Download"}
+            </Button>
           </div>
-          {/* The photos are served from another origin, where the download
-              attribute on a plain link is ignored and the browser navigates
-              instead - which is why this used to be "Open original". Fetching
-              the bytes and saving the blob gets round that, because the blob
-              URL is this page's own. Reading them is already known to be
-              allowed: photoHashImage.ts fetches these same URLs to fingerprint
-              them. If it ever is not, the old behaviour is the fallback below,
-              so the button is never silently ignored. */}
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5 shrink-0"
-            disabled={saving}
-            onClick={async () => {
-              setSaving(true);
-              try {
-                const response = await fetch(photo.photo_url);
-                if (!response.ok) throw new Error(String(response.status));
-                const blob = await response.blob();
-                const href = URL.createObjectURL(blob);
-                const link = document.createElement("a");
-                link.href = href;
-                link.download = photoFileName({
-                  patientName,
-                  takenAt: photo.taken_at,
-                  serviceName: photo.procedures?.service_name,
-                  url: photo.photo_url,
-                });
-                document.body.appendChild(link);
-                link.click();
-                link.remove();
-                URL.revokeObjectURL(href);
-              } catch {
-                toast.error("Could not download the photo - opening it instead.");
-                window.open(photo.photo_url, "_blank", "noopener,noreferrer");
-              } finally {
-                setSaving(false);
-              }
-            }}
-          >
-            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-            {saving ? "Saving…" : "Download"}
-          </Button>
         </div>
       </DialogContent>
     </Dialog>

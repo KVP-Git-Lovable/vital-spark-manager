@@ -112,4 +112,83 @@ describe("usePhotoPreparation", () => {
     });
     expect(invoke).not.toHaveBeenCalled();
   });
+
+  const isFrame = (values: unknown) => !!values && typeof values === "object" && "box" in values;
+
+  it("does not call a photograph failed because another pass framed it first", async () => {
+    frameRows.mockReturnValue([]);
+    maskRows.mockReturnValue([]);
+    invoke.mockResolvedValue({ data: { boxes: { faceFound: false } }, error: null });
+    insert.mockImplementation(async (values: unknown) => (
+      isFrame(values) ? { error: { code: "23505", message: "duplicate frame" } } : { error: null }
+    ));
+
+    renderHook(() => usePhotoPreparation([
+      { id: "photo-1", area: "face", needsMask: true },
+    ]), { wrapper });
+
+    // The cover is still attempted, and what it found is what gets recorded.
+    await waitFor(() => expect(insert).toHaveBeenCalledWith(
+      expect.objectContaining({ photo_id: "photo-1", outcome: "no_face" })));
+    expect(insert).not.toHaveBeenCalledWith(expect.objectContaining({ outcome: "failed" }));
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("never writes a failure over a cover that has been drawn", async () => {
+    frameRows.mockReturnValue([]);
+    maskRows.mockReturnValue([]);
+    invoke.mockResolvedValue({ data: null, error: { message: "boom" } });
+    // The other pass has already written this photograph's row.
+    insert.mockImplementation(async (values: unknown) => (
+      isFrame(values) ? { error: null } : { error: { code: "23505", message: "duplicate photo" } }
+    ));
+    const neq = vi.fn(async () => ({ error: null }));
+    const eq = vi.fn(() => ({ neq }));
+    update.mockReturnValue({ eq });
+
+    renderHook(() => usePhotoPreparation([
+      { id: "photo-1", area: "face", needsMask: true },
+    ]), { wrapper });
+
+    await waitFor(() => expect(neq).toHaveBeenCalledWith("outcome", "masked"));
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ outcome: "failed", reason: "boom" }));
+    expect(eq).toHaveBeenCalledWith("photo_id", "photo-1");
+  });
+
+  it("records what a database refusal actually said", async () => {
+    frameRows.mockReturnValue([]);
+    maskRows.mockReturnValue([]);
+    // Not an Error: this is the shape the database client rejects with.
+    invoke.mockRejectedValue({ code: "42501", message: "permission denied for table x" });
+
+    renderHook(() => usePhotoPreparation([
+      { id: "photo-1", area: "face", needsMask: true },
+    ]), { wrapper });
+
+    await waitFor(() => expect(insert).toHaveBeenCalledWith(
+      expect.objectContaining({ outcome: "failed", reason: "permission denied for table x" })));
+  });
+
+  it("refreshes what is known even when the panel closed mid-pass", async () => {
+    frameRows.mockReturnValue([]);
+    maskRows.mockReturnValue([]);
+    let answer: (value: unknown) => void = () => {};
+    invoke.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+
+    const { unmount } = renderHook(() => usePhotoPreparation([
+      { id: "photo-1", area: "face", needsMask: true },
+    ]), { wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ) });
+
+    await waitFor(() => expect(invoke).toHaveBeenCalled());
+    unmount();
+    answer({ data: { boxes: { faceFound: false } }, error: null });
+
+    // Otherwise the next panel reads a cached "nothing prepared" and does it all again.
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["patient-photo-masks"] }));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["patient-photo-frames"] });
+  });
 });

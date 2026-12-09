@@ -183,7 +183,11 @@ export function usePhotoPreparation(photos: PhotoToPrepare[]) {
 
     void (async () => {
       for (const photo of wanted) {
-        if (cancelled) return;
+        // Stop taking on new photographs, but fall through to the refresh
+        // below. Leaving without it left the cached "nothing is prepared yet"
+        // answer in place for five minutes, so reopening the panel prepared
+        // the same photographs a second time.
+        if (cancelled) break;
         tried.current.add(photo.id);
         const state = byPhoto.get(photo.id) ?? EMPTY;
         try {
@@ -195,7 +199,7 @@ export function usePhotoPreparation(photos: PhotoToPrepare[]) {
           // A function can answer 200 with { error }, so both are checked -
           // the house convention for invoke in this app.
           if (error || data?.error) {
-            const reason = String(data?.error ?? error?.message ?? "").slice(0, 300);
+            const reason = String(data?.error ?? error?.message ?? "Unknown").slice(0, 300);
             if (state.frameOutcome === null) await recordFrame(photo, null, 0, "failed", reason);
             if (photo.needsMask) await recordMask(photo.id, { outcome: "failed", reason });
             continue;
@@ -209,7 +213,7 @@ export function usePhotoPreparation(photos: PhotoToPrepare[]) {
 
           if (photo.needsMask) await drawTheCover(photo.id, data);
         } catch (e) {
-          const reason = (e instanceof Error ? e.message : "Unknown").slice(0, 300);
+          const reason = reasonFor(e);
           // Recording a failure must not itself become an unhandled rejection.
           // Keep the other photographs moving, and leave a useful diagnostic
           // if the database refused the outcome as well.
@@ -224,9 +228,11 @@ export function usePhotoPreparation(photos: PhotoToPrepare[]) {
           }
         }
       }
-      if (cancelled) return;
+      // Even when the panel has closed: rows were written, and the next
+      // panel to open must read them rather than a stale empty answer.
       await qc.invalidateQueries({ queryKey: ["patient-photo-masks"] });
       await qc.invalidateQueries({ queryKey: ["patient-photo-frames"] });
+      if (cancelled) return;
       bump((n) => n + 1);
     })();
 
@@ -262,6 +268,19 @@ export function usePhotoPreparation(photos: PhotoToPrepare[]) {
   return { byPhoto, confirmNoFace };
 }
 
+/**
+ * What went wrong, in words somebody can act on.
+ *
+ * A database refusal is a plain object with a message, not an Error, and
+ * reading only Errors turned every one of them into "Unknown".
+ */
+function reasonFor(e: unknown): string {
+  const message = e instanceof Error
+    ? e.message
+    : (e as { message?: unknown } | null)?.message;
+  return (typeof message === "string" && message ? message : "Unknown").slice(0, 300);
+}
+
 async function recordMask(
   photoId: string,
   fields: {
@@ -284,10 +303,17 @@ async function recordMask(
   // photo_id is the table's only unique key. A duplicate means this is a
   // redraw of an existing row, which is the one case that needs an update.
   if (error.code !== "23505") throw error;
-  const { error: updateError } = await supabase
+  const update = supabase
     .from("patient_photo_masks")
     .update({ mask_recipe: MASK_RECIPE, ...fields } as never)
     .eq("photo_id", photoId);
+  // A failure is never written over a cover that was drawn. Two passes can
+  // reach the same photograph - a panel closed and reopened, two members of
+  // staff on the same service - and the slower one's "failed" used to land on
+  // top of the faster one's finished mask, hiding a photograph that was ready.
+  const { error: updateError } = fields.outcome === "failed"
+    ? await update.neq("outcome", "masked")
+    : await update;
   if (updateError) throw updateError;
 }
 
@@ -305,7 +331,10 @@ async function recordFrame(
       photo_id: photo.id, box, confidence, outcome,
       reason: reason ?? null, model: model ?? null, area: photo.area ?? null,
     } as never);
-  if (error) throw error;
+  // A duplicate means another pass framed this photograph first. That is the
+  // job done, not a failure - and treating it as one skipped the cover and
+  // marked a photograph that had just been masked as failed.
+  if (error && error.code !== "23505") throw error;
 }
 
 /** Draw the cover for one photograph and record what happened. */

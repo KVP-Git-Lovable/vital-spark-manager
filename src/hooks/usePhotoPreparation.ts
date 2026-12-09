@@ -103,7 +103,7 @@ export function usePhotoPreparation(photos: PhotoToPrepare[]) {
   const ids = useMemo(() => [...new Set(photos.map((p) => p.id))].sort(), [photos]);
   const key = ids.join(",");
 
-  const { data: maskRows = [] } = useQuery({
+  const { data: maskRows = [], isLoading: masksLoading } = useQuery({
     queryKey: ["patient-photo-masks", key],
     enabled: ids.length > 0,
     staleTime: 5 * 60 * 1000,
@@ -118,7 +118,7 @@ export function usePhotoPreparation(photos: PhotoToPrepare[]) {
     },
   });
 
-  const { data: frameRows = [] } = useQuery({
+  const { data: frameRows = [], isLoading: framesLoading } = useQuery({
     queryKey: ["patient-photo-frames", key],
     enabled: ids.length > 0,
     staleTime: 5 * 60 * 1000,
@@ -137,12 +137,14 @@ export function usePhotoPreparation(photos: PhotoToPrepare[]) {
     for (const id of ids) map.set(id, { ...EMPTY });
     for (const row of maskRows) {
       const at = map.get(row.photo_id) ?? { ...EMPTY };
-      // A copy drawn by an older recipe still has flat black bars burned into
-      // it, so it is treated as not drawn at all and made again.
-      const current = (row.mask_recipe ?? null) === MASK_RECIPE;
+      // Legacy rows predate mask_recipe. Keep their existing masked copy on
+      // screen while the pass below draws its replacement; hiding it until the
+      // redraw finishes makes photographs that were already available vanish.
+      const recipe = row.mask_recipe ?? null;
+      const usable = recipe === MASK_RECIPE || recipe === null;
       map.set(row.photo_id, {
         ...at,
-        maskedUrl: row.outcome === "masked" && current ? row.masked_url : null,
+        maskedUrl: row.outcome === "masked" && usable ? row.masked_url : null,
         maskOutcome: row.outcome,
         confirmedNoFace: !!row.confirmed_no_face_at,
       });
@@ -159,6 +161,10 @@ export function usePhotoPreparation(photos: PhotoToPrepare[]) {
   }, [ids, maskRows, frameRows]);
 
   useEffect(() => {
+    // Empty query data during the first render is not evidence that a photo
+    // has never been prepared. Wait for both saved-row reads before deciding,
+    // or every panel visit would repeat work that already has an outcome.
+    if (masksLoading || framesLoading) return;
     const wanted = photos.filter((p) => {
       if (tried.current.has(p.id)) return false;
       const state = byPhoto.get(p.id);
@@ -204,8 +210,18 @@ export function usePhotoPreparation(photos: PhotoToPrepare[]) {
           if (photo.needsMask) await drawTheCover(photo.id, data);
         } catch (e) {
           const reason = (e instanceof Error ? e.message : "Unknown").slice(0, 300);
-          if (state.frameOutcome === null) await recordFrame(photo, null, 0, "failed", reason);
-          if (photo.needsMask) await recordMask(photo.id, { outcome: "failed", reason });
+          // Recording a failure must not itself become an unhandled rejection.
+          // Keep the other photographs moving, and leave a useful diagnostic
+          // if the database refused the outcome as well.
+          const writes: Promise<void>[] = [];
+          if (state.frameOutcome === null) writes.push(recordFrame(photo, null, 0, "failed", reason));
+          if (photo.needsMask) writes.push(recordMask(photo.id, { outcome: "failed", reason }));
+          const results = await Promise.allSettled(writes);
+          for (const result of results) {
+            if (result.status === "rejected") {
+              console.error("Could not record the photo preparation outcome", result.reason);
+            }
+          }
         }
       }
       if (cancelled) return;
@@ -215,7 +231,7 @@ export function usePhotoPreparation(photos: PhotoToPrepare[]) {
     })();
 
     return () => { cancelled = true; };
-  }, [photos, byPhoto, maskRows, qc, key]);
+  }, [photos, byPhoto, maskRows, qc, key, masksLoading, framesLoading]);
 
   /**
    * Record that a clinician has looked at these photographs and found nobody
@@ -256,13 +272,23 @@ async function recordMask(
     model?: string | undefined;
   },
 ) {
-  // Upsert, because a copy drawn by an older recipe already has a row and the
-  // photo_id is the primary key. Without this the redraw would be uploaded to
-  // the bucket and then silently fail to be recorded.
-  await supabase
+  // Insert first, then update only when this photograph already has an
+  // outcome. PostgREST upserts require table-wide UPDATE privilege; separate
+  // calls work with the deliberate column-level grants and cannot be used to
+  // edit the clinician-confirmation columns.
+  const values = { photo_id: photoId, mask_recipe: MASK_RECIPE, ...fields };
+  const { error } = await supabase
     .from("patient_photo_masks")
-    .upsert({ photo_id: photoId, mask_recipe: MASK_RECIPE, ...fields } as never,
-      { onConflict: "photo_id" });
+    .insert(values as never);
+  if (!error) return;
+  // photo_id is the table's only unique key. A duplicate means this is a
+  // redraw of an existing row, which is the one case that needs an update.
+  if (error.code !== "23505") throw error;
+  const { error: updateError } = await supabase
+    .from("patient_photo_masks")
+    .update({ mask_recipe: MASK_RECIPE, ...fields } as never)
+    .eq("photo_id", photoId);
+  if (updateError) throw updateError;
 }
 
 async function recordFrame(
@@ -273,12 +299,13 @@ async function recordFrame(
   reason?: string | null,
   model?: string,
 ) {
-  await supabase
+  const { error } = await supabase
     .from("patient_photo_frames" as never)
     .insert({
       photo_id: photo.id, box, confidence, outcome,
       reason: reason ?? null, model: model ?? null, area: photo.area ?? null,
     } as never);
+  if (error) throw error;
 }
 
 /** Draw the cover for one photograph and record what happened. */

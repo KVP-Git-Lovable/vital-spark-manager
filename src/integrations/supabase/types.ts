@@ -4735,10 +4735,55 @@ export type Database = {
           },
         ]
       }
+      patient_photo_frames: {
+        Row: {
+          area: string | null
+          box: Json | null
+          confidence: number | null
+          created_at: string
+          model: string | null
+          outcome: string
+          photo_id: string
+          reason: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          area?: string | null
+          box?: Json | null
+          confidence?: number | null
+          created_at?: string
+          model?: string | null
+          outcome: string
+          photo_id: string
+          reason?: string | null
+        }
+        Update: {
+          area?: string | null
+          box?: Json | null
+          confidence?: number | null
+          created_at?: string
+          model?: string | null
+          outcome?: string
+          photo_id?: string
+          reason?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "patient_photo_frames_photo_id_fkey"
+            columns: ["photo_id"]
+            isOneToOne: true
+            referencedRelation: "patient_photos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       patient_photo_masks: {
         Row: {
           confidence: number | null
+          confirmed_no_face_at: string | null
+          confirmed_no_face_by: string | null
           created_at: string
+          mask_recipe: string | null
           masked_url: string | null
           model: string | null
           outcome: string
@@ -4748,7 +4793,10 @@ export type Database = {
         ComputedFields: never
         Insert: {
           confidence?: number | null
+          confirmed_no_face_at?: string | null
+          confirmed_no_face_by?: string | null
           created_at?: string
+          mask_recipe?: string | null
           masked_url?: string | null
           model?: string | null
           outcome: string
@@ -4757,7 +4805,10 @@ export type Database = {
         }
         Update: {
           confidence?: number | null
+          confirmed_no_face_at?: string | null
+          confirmed_no_face_by?: string | null
           created_at?: string
+          mask_recipe?: string | null
           masked_url?: string | null
           model?: string | null
           outcome?: string

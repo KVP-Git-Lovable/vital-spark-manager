@@ -17,3 +17,8 @@
 - [x] Add detailed named revision history with field changes.
 - [x] Add shared doctor votes/comments and open counts in master and matched appointment articles.
 - [x] Verify saved attachment/link, vote/comment readback, before/after history, inactive clone, Trash deletion and phone layout; nine rule tests passed. Real appointment checked excludes unrelated service articles; no existing appointment matches the currently published article for a positive appointment-feedback check.
+
+# Monitoring fixes
+- [x] Verify WhatsApp handout storage; existing bucket and access rules already cover the flow.
+- [x] Restore photo-preparation writes and keep legacy masked photos visible; live staff permission checks and regression tests passed without creating clinical records.
+- [x] Match retention filters to boolean report values; focused tests and a signed-in October report readback passed.

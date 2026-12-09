@@ -267,6 +267,20 @@
       "when": 1795520723371,
       "tag": "0037_restrict_trash_purge",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796808528617,
+      "tag": "0038_frame_the_treatment_area_and_blur_the_rest",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796808556928,
+      "tag": "0039_allow_photo_preparation_results_to_be_saved",
+      "breakpoints": true
     }
   ]
 }

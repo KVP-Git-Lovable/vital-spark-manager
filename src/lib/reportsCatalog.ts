@@ -1208,10 +1208,12 @@ const retentionReport: ReportConfig = {
     {
       key: "returned", label: "Came back", type: "select", field: "returned",
       options: [{ value: "Never", label: "Never came back" }, { value: "Yes", label: "Came back" }],
+      matches: (r, v) => r.returned === (v === "Yes"),
     },
     {
       key: "had_procedure", label: "Procedure that day", type: "select", field: "had_procedure",
       options: [{ value: "Yes", label: "Had a procedure" }, { value: "No", label: "Nothing done" }],
+      matches: (r, v) => r.had_procedure === (v === "Yes"),
     },
     { key: "doctor", label: "Doctor", type: "doctor", matches: (r, v) => String(r.doctor ?? "") === v },
   ],

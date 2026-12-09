@@ -226,6 +226,22 @@ describe("the report in the catalogue", () => {
       .replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
     expect(source).toContain('supabase.rpc("clinic_retention_conversion"');
   });
+
+  it("filters Came back against the boolean returned by the database", () => {
+    const filter = report!.filters.find((f) => f.key === "returned");
+    expect(filter!.matches!(row({ returned: false }), "Never")).toBe(true);
+    expect(filter!.matches!(row({ returned: true }), "Never")).toBe(false);
+    expect(filter!.matches!(row({ returned: true }), "Yes")).toBe(true);
+    expect(filter!.matches!(row({ returned: false }), "Yes")).toBe(false);
+  });
+
+  it("filters Procedure that day against the boolean returned by the database", () => {
+    const filter = report!.filters.find((f) => f.key === "had_procedure");
+    expect(filter!.matches!(row({ had_procedure: true }), "Yes")).toBe(true);
+    expect(filter!.matches!(row({ had_procedure: false }), "Yes")).toBe(false);
+    expect(filter!.matches!(row({ had_procedure: false }), "No")).toBe(true);
+    expect(filter!.matches!(row({ had_procedure: true }), "No")).toBe(false);
+  });
 });
 
 describe("the migration that stops it depending on the service field", () => {

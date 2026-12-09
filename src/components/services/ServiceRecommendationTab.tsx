@@ -21,6 +21,7 @@ import {
   type DisclosedPair, type PhotoCandidate,
 } from "@/lib/photoDisclosure";
 import { frameStyle, type NormalisedBox } from "@/lib/faceMask";
+import { CARD_PHOTO_BOX, MARK_PHOTO_BOX, resizedPhotoUrl } from "@/lib/storageImage";
 import { usePhotoPreparation, type PhotoState, type PhotoToPrepare } from "@/hooks/usePhotoPreparation";
 import { toast } from "sonner";
 
@@ -116,12 +117,18 @@ function CroppedImage({ src, frame, blur, className }: {
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   const style = natural ? frameStyle(frame, natural.w, natural.h) : null;
   const dim = blur ? "scale-110 blur-[6px]" : "";
+  // The small copy, which keeps the photograph's shape - so the proportions
+  // measured from it place the crop exactly where the original would. If
+  // storage ever refuses to make one, the original is still a photograph.
+  const [original, setOriginal] = useState(false);
+  const shown = original ? src : resizedPhotoUrl(src, CARD_PHOTO_BOX);
+  const fallBack = () => { if (!original && shown !== src) { setNatural(null); setOriginal(true); } };
 
   if (!style) {
     return (
       <span className={`relative block aspect-square overflow-hidden ${className ?? ""}`}>
         <img
-          src={src} alt="" aria-hidden loading="lazy"
+          src={shown} alt="" aria-hidden loading="lazy" onError={fallBack}
           onLoad={(e) => setNatural({
             w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight,
           })}
@@ -134,7 +141,7 @@ function CroppedImage({ src, frame, blur, className }: {
     <span className={`relative block overflow-hidden ${className ?? ""}`}
       style={{ aspectRatio: String(style.aspectRatio) }}>
       <img
-        src={src} alt="" aria-hidden loading="lazy"
+        src={shown} alt="" aria-hidden loading="lazy" onError={fallBack}
         className={`absolute max-w-none object-cover ${dim}`}
         style={{ width: style.width, height: style.height, left: style.left, top: style.top }}
       />
@@ -147,6 +154,8 @@ function PatientMark({ patient, photoUrl, tint, blur, label }: {
   patient: TopPatient; photoUrl: string | null; tint: string; blur: boolean; label: string;
 }) {
   const [failed, setFailed] = useState(false);
+  const [original, setOriginal] = useState(false);
+  const small = photoUrl && !original ? resizedPhotoUrl(photoUrl, MARK_PHOTO_BOX) : photoUrl;
   if (photoUrl && !failed) {
     return (
       <span className="relative block h-14 w-14 shrink-0 overflow-hidden rounded-xl ring-1 ring-border">
@@ -156,7 +165,8 @@ function PatientMark({ patient, photoUrl, tint, blur, label }: {
             confirmed photograph has already been looked at, and a hand was
             never the clinic's concern. See staffBlur in photoDisclosure.ts. */}
         <img
-          src={photoUrl} alt="" aria-hidden onError={() => setFailed(true)}
+          src={small ?? photoUrl} alt="" aria-hidden
+          onError={() => (!original && small !== photoUrl ? setOriginal(true) : setFailed(true))}
           className={`h-full w-full object-cover ${blur ? "scale-110 blur-[6px]" : ""}`}
         />
         {blur && <span className="absolute inset-0 bg-foreground/5" />}

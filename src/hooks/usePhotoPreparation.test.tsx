@@ -191,4 +191,59 @@ describe("usePhotoPreparation", () => {
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["patient-photo-masks"] }));
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["patient-photo-frames"] });
   });
+
+  const five = ["a", "b", "c", "d", "e"].map((id) => ({ id, area: "hand", needsMask: false }));
+
+  it("prepares a few photographs side by side, not one after another", async () => {
+    frameRows.mockReturnValue([]);
+    maskRows.mockReturnValue([]);
+    const answers: Array<(value: unknown) => void> = [];
+    invoke.mockImplementation(() => new Promise((resolve) => { answers.push(resolve); }));
+
+    renderHook(() => usePhotoPreparation(five), { wrapper });
+
+    // Three in flight at once, and no more: a reception computer is not asked
+    // to hold ten model calls and ten canvases in the same breath.
+    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(3));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(invoke).toHaveBeenCalledTimes(3);
+
+    // One finishing lets the next one start.
+    answers[0]?.({ data: { boxes: {} }, error: null });
+    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(4));
+  });
+
+  it("shows each photograph as it is finished, without waiting for the rest", async () => {
+    frameRows.mockReturnValue([]);
+    maskRows.mockReturnValue([]);
+    const answers: Array<(value: unknown) => void> = [];
+    invoke.mockImplementation(() => new Promise((resolve) => { answers.push(resolve); }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+
+    renderHook(() => usePhotoPreparation(five), { wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ) });
+
+    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(3));
+    expect(invalidate).not.toHaveBeenCalled();
+    answers[0]?.({ data: { boxes: {} }, error: null });
+
+    // Four are still outstanding, and the screen is refreshed anyway.
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["patient-photo-frames"] }));
+    expect(invoke.mock.calls.length).toBeLessThan(5);
+  });
+
+  it("asks about each photograph once, however often the screen refreshes", async () => {
+    frameRows.mockReturnValue([]);
+    maskRows.mockReturnValue([]);
+    invoke.mockResolvedValue({ data: { boxes: {} }, error: null });
+
+    renderHook(() => usePhotoPreparation(five), { wrapper });
+
+    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(5));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(invoke).toHaveBeenCalledTimes(5);
+    expect(new Set(invoke.mock.calls.map((c) => (c[1] as { body: { photo_id: string } }).body.photo_id)).size).toBe(5);
+  });
 });

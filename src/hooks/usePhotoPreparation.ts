@@ -42,6 +42,15 @@ const SUPABASE_URL = import.meta.env["VITE_SUPABASE_URL"];
  */
 const PER_PASS = 12;
 
+/**
+ * How many photographs are prepared at once.
+ *
+ * Three. One at a time made a first visit wait two minutes; all ten at once
+ * would put ten model calls and ten full-size canvases on a reception desk
+ * computer in the same breath.
+ */
+const SIDE_BY_SIDE = 3;
+
 /** What the panel needs prepared, per photograph. */
 export interface PhotoToPrepare {
   id: string;
@@ -160,6 +169,42 @@ export function usePhotoPreparation(photos: PhotoToPrepare[]) {
     return map;
   }, [ids, maskRows, frameRows]);
 
+  /**
+   * The photographs waiting their turn, and how many are being worked on.
+   *
+   * Refs, because the work must outlive a re-render. This used to be a loop
+   * inside the effect, one photograph at a time, refreshing the screen only
+   * when the whole pass was over: ten photographs at about twelve seconds
+   * each left a panel with nothing on it for two minutes. Now a few run side
+   * by side and each pair appears as soon as its own two halves are done.
+   */
+  const queue = useRef<Array<{ photo: PhotoToPrepare; state: PhotoState }>>([]);
+  const working = useRef(0);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
+
+  const pump = useCallback(() => {
+    while (alive.current && working.current < SIDE_BY_SIDE) {
+      const next = queue.current.shift();
+      if (!next) return;
+      working.current += 1;
+      void prepareOne(next.photo, next.state).finally(async () => {
+        working.current -= 1;
+        // Even when the panel has closed: a row was written, and the next
+        // panel to open must read it rather than a stale empty answer -
+        // which is how the same photograph came to be prepared twice.
+        await qc.invalidateQueries({ queryKey: ["patient-photo-masks"] });
+        await qc.invalidateQueries({ queryKey: ["patient-photo-frames"] });
+        if (!alive.current) return;
+        bump((n) => n + 1);
+        pump();
+      });
+    }
+  }, [qc]);
+
   useEffect(() => {
     // Empty query data during the first render is not evidence that a photo
     // has never been prepared. Wait for both saved-row reads before deciding,
@@ -179,65 +224,14 @@ export function usePhotoPreparation(photos: PhotoToPrepare[]) {
     }).slice(0, PER_PASS);
     if (!wanted.length) return;
 
-    let cancelled = false;
-
-    void (async () => {
-      for (const photo of wanted) {
-        // Stop taking on new photographs, but fall through to the refresh
-        // below. Leaving without it left the cached "nothing is prepared yet"
-        // answer in place for five minutes, so reopening the panel prepared
-        // the same photographs a second time.
-        if (cancelled) break;
-        tried.current.add(photo.id);
-        const state = byPhoto.get(photo.id) ?? EMPTY;
-        try {
-          // One call answers both questions, so a photograph that needs a
-          // frame AND a cover costs one call, not two.
-          const { data, error } = await supabase.functions.invoke("photo-face-boxes", {
-            body: { photo_id: photo.id, area: photo.area ?? "" },
-          });
-          // A function can answer 200 with { error }, so both are checked -
-          // the house convention for invoke in this app.
-          if (error || data?.error) {
-            const reason = String(data?.error ?? error?.message ?? "Unknown").slice(0, 300);
-            if (state.frameOutcome === null) await recordFrame(photo, null, 0, "failed", reason);
-            if (photo.needsMask) await recordMask(photo.id, { outcome: "failed", reason });
-            continue;
-          }
-
-          if (state.frameOutcome === null) {
-            const framed = parseAreaBox(data?.boxes);
-            await recordFrame(photo, framed?.box ?? null, framed?.confidence ?? null,
-              framed ? "framed" : "not_found", null, data?.model);
-          }
-
-          if (photo.needsMask) await drawTheCover(photo.id, data);
-        } catch (e) {
-          const reason = reasonFor(e);
-          // Recording a failure must not itself become an unhandled rejection.
-          // Keep the other photographs moving, and leave a useful diagnostic
-          // if the database refused the outcome as well.
-          const writes: Promise<void>[] = [];
-          if (state.frameOutcome === null) writes.push(recordFrame(photo, null, 0, "failed", reason));
-          if (photo.needsMask) writes.push(recordMask(photo.id, { outcome: "failed", reason }));
-          const results = await Promise.allSettled(writes);
-          for (const result of results) {
-            if (result.status === "rejected") {
-              console.error("Could not record the photo preparation outcome", result.reason);
-            }
-          }
-        }
-      }
-      // Even when the panel has closed: rows were written, and the next
-      // panel to open must read them rather than a stale empty answer.
-      await qc.invalidateQueries({ queryKey: ["patient-photo-masks"] });
-      await qc.invalidateQueries({ queryKey: ["patient-photo-frames"] });
-      if (cancelled) return;
-      bump((n) => n + 1);
-    })();
-
-    return () => { cancelled = true; };
-  }, [photos, byPhoto, maskRows, qc, key, masksLoading, framesLoading]);
+    for (const photo of wanted) {
+      // Marked here, before any of it starts, so the refresh after each
+      // photograph cannot queue the ones still waiting a second time.
+      tried.current.add(photo.id);
+      queue.current.push({ photo, state: byPhoto.get(photo.id) ?? EMPTY });
+    }
+    pump();
+  }, [photos, byPhoto, maskRows, masksLoading, framesLoading, pump]);
 
   /**
    * Record that a clinician has looked at these photographs and found nobody
@@ -266,6 +260,51 @@ export function usePhotoPreparation(photos: PhotoToPrepare[]) {
   }, [qc]);
 
   return { byPhoto, confirmNoFace };
+}
+
+/**
+ * Frame one photograph and, where it is a face, draw its cover.
+ *
+ * Never rejects: whatever goes wrong is written down as the outcome, so the
+ * photographs beside it keep moving.
+ */
+async function prepareOne(photo: PhotoToPrepare, state: PhotoState): Promise<void> {
+  try {
+    // One call answers both questions, so a photograph that needs a frame
+    // AND a cover costs one call, not two.
+    const { data, error } = await supabase.functions.invoke("photo-face-boxes", {
+      body: { photo_id: photo.id, area: photo.area ?? "" },
+    });
+    // A function can answer 200 with { error }, so both are checked - the
+    // house convention for invoke in this app.
+    if (error || data?.error) {
+      const reason = String(data?.error ?? error?.message ?? "Unknown").slice(0, 300);
+      if (state.frameOutcome === null) await recordFrame(photo, null, 0, "failed", reason);
+      if (photo.needsMask) await recordMask(photo.id, { outcome: "failed", reason });
+      return;
+    }
+
+    if (state.frameOutcome === null) {
+      const framed = parseAreaBox(data?.boxes);
+      await recordFrame(photo, framed?.box ?? null, framed?.confidence ?? null,
+        framed ? "framed" : "not_found", null, data?.model);
+    }
+
+    if (photo.needsMask) await drawTheCover(photo.id, data);
+  } catch (e) {
+    const reason = reasonFor(e);
+    // Recording a failure must not itself become an unhandled rejection.
+    // Leave a useful diagnostic if the database refused the outcome as well.
+    const writes: Promise<void>[] = [];
+    if (state.frameOutcome === null) writes.push(recordFrame(photo, null, 0, "failed", reason));
+    if (photo.needsMask) writes.push(recordMask(photo.id, { outcome: "failed", reason }));
+    const results = await Promise.allSettled(writes);
+    for (const result of results) {
+      if (result.status === "rejected") {
+        console.error("Could not record the photo preparation outcome", result.reason);
+      }
+    }
+  }
 }
 
 /**

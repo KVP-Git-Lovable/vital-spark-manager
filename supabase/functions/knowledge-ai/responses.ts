@@ -48,7 +48,7 @@ export function createResponsesCall(
     ...(webSearch ? { tools: { web_search: provider.tools.webSearch({}) } } : {}),
     stopWhen: stepCountIs(5),
     maxRetries: 0,
-    output: Output.object({ schema: jsonSchema(schema) }),
+    output: Output.object({ schema: jsonSchema(schema as Parameters<typeof jsonSchema>[0]) }),
     // AI SDK 6 lacks `instructions`: rename this key to `system` there.
     ...(instructions ? { system: instructions } : {}),
     messages,

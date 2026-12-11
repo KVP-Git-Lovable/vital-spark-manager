@@ -15,7 +15,7 @@ const ICONS: Record<string, any> = {
   patient_feedback: Star,
 };
 
-const CATEGORY_ORDER = ["Patients", "Operations", "Finance", "Marketing"] as const;
+const CATEGORY_ORDER = ["Patients", "Operations", "People", "Finance", "Marketing"] as const;
 
 const Reports = () => {
   const grouped = CATEGORY_ORDER.map((cat) => ({

@@ -26,6 +26,12 @@ import { collectionCards, modesOf, paymentModeLabel, PAYMENT_BUCKETS } from "@/l
 import { npsBreakdown, npsCategory, ratingLabel } from "@/lib/feedbackScores";
 import { referralKind, referringDoctorName } from "@/lib/patientReferral";
 import { contactsByDoctorKey, doctorNameKey } from "@/lib/referralDoctorName";
+import { hoursWorked } from "@/lib/attendance";
+import { isoToIst } from "@/lib/istTime";
+import {
+  attendanceCards, attendanceFootnotes, countsAsLate, leaveCards, minutesLate,
+  type AttendanceReportRow, type LeaveReportRow,
+} from "@/lib/attendanceReport";
 
 /** Written by the Feedback tab when an appointment has no patient attached. */
 const NO_PATIENT_ID = "00000000-0000-0000-0000-000000000000";
@@ -92,7 +98,7 @@ export interface ReportConfig {
   key: string;
   title: string;
   description: string;
-  category: "Patients" | "Operations" | "Finance" | "Marketing";
+  category: "Patients" | "Operations" | "Finance" | "Marketing" | "People";
   /**
    * Keep it off the /reports catalogue page. For a report that is reached
    * from its own place in the menu - All Feedbacks lives under Feedback,
@@ -1330,7 +1336,217 @@ const allFeedbacks: ReportConfig = {
   },
 };
 
-export const REPORTS: ReportConfig[] = [...BASE_REPORTS, retentionReport, allFeedbacks];
+/** A person as the attendance and leave embeds return them. */
+interface EmbeddedStaff {
+  first_name?: string | null;
+  last_name?: string | null;
+  role?: string | null;
+  work_start_time?: string | null;
+  work_end_time?: string | null;
+}
+
+/** One attendance row as PostgREST returns it, before the fetcher flattens it. */
+interface RawAttendanceRow {
+  date?: string | null;
+  check_in_time?: string | null;
+  check_out_time?: string | null;
+  status?: string | null;
+  staff?: EmbeddedStaff | null;
+}
+
+/** One leave row as PostgREST returns it, with both of its people embedded. */
+interface RawLeaveRow {
+  staff?: EmbeddedStaff | null;
+  approver?: EmbeddedStaff | null;
+  leave_type?: { name?: string | null } | null;
+}
+
+/** "First Last", or nothing when there is no person. */
+function embeddedStaffName(p: EmbeddedStaff | null | undefined): string | null {
+  return [p?.first_name, p?.last_name].filter(Boolean).join(" ").trim() || null;
+}
+
+/**
+ * Attendance: who came in, when they left, and how long that was.
+ *
+ * The hours are worked out here rather than in the columns, so the figure the
+ * table shows, the figure the cards add up and the figure that lands in Excel
+ * are the one number. Same for lateness.
+ *
+ * `staff` is embedded by name even though attendance_records reaches it only
+ * once today: the next column someone adds that points at staff would break a
+ * bare embed in the live clinic, and naming it costs nothing.
+ */
+const attendanceReport: ReportConfig = {
+  key: "attendance",
+  title: "Attendance",
+  description:
+    "Every check-in and check-out, with hours worked and how it compared with that person's shift.",
+  category: "People",
+  defaultSort: { key: "date", dir: "desc" },
+  columns: [
+    { key: "staff_name", label: "Staff", sortable: true },
+    { key: "role", label: "Role", sortable: true },
+    { key: "date", label: "Date", sortable: true, type: "date" },
+    { key: "check_in_ist", label: "Check In", sortable: true },
+    { key: "check_out_ist", label: "Check Out", sortable: true },
+    { key: "hours", label: "Hours", sortable: true, type: "number" },
+    { key: "shift", label: "Shift", sortable: true },
+    { key: "late_label", label: "Late By", sortable: true },
+    { key: "status", label: "Status", sortable: true, type: "badge" },
+  ],
+  filters: [
+    { key: "dateRange", label: "Date", type: "dateRange", serverDateField: "date" },
+    {
+      key: "completeness",
+      label: "Day",
+      type: "select",
+      field: "completeness",
+      options: [
+        { value: "Complete", label: "Complete" },
+        { value: "No check-out", label: "No check-out" },
+      ],
+    },
+    {
+      key: "punctuality",
+      label: "Punctuality",
+      type: "select",
+      field: "punctuality",
+      options: [
+        { value: "Late", label: "Late" },
+        { value: "On time", label: "On time" },
+      ],
+    },
+  ],
+  searchFields: ["staff_name", "role"],
+  fetcher: async ({ from, to }) => {
+    const rows = await fetchAll((s, e) => {
+      let q = supabase
+        .from("attendance_records")
+        .select(
+          "id, date, check_in_time, check_out_time, status, " +
+            "staff:staff!attendance_records_staff_id_fkey(first_name, last_name, role, work_start_time, work_end_time)",
+        )
+        .order("date", { ascending: false })
+        .range(s, e);
+      if (from) q = q.gte("date", from.slice(0, 10));
+      if (to) q = q.lte("date", to.slice(0, 10));
+      return q;
+    });
+    return (rows as RawAttendanceRow[]).map((r) => {
+      const staff = r.staff ?? {};
+      const hours = hoursWorked(r.check_in_time, r.check_out_time);
+      const late = minutesLate(r.check_in_time, staff.work_start_time);
+      const inIst = isoToIst(r.check_in_time);
+      const outIst = isoToIst(r.check_out_time);
+      return {
+        ...r,
+        staff_name: embeddedStaffName(staff) ?? "—",
+        role: staff.role ?? null,
+        check_in_ist: inIst?.time ?? null,
+        check_out_ist: outIst?.time ?? null,
+        hours,
+        shift: staff.work_start_time
+          ? `${String(staff.work_start_time).slice(0, 5)}–${String(staff.work_end_time ?? "").slice(0, 5)}`
+          : null,
+        late_by: late,
+        // Signed minutes read badly in a column; "12m late" and "17m early" do
+        // not. The number itself stays on the row for the cards to count.
+        late_label:
+          late === null ? null : late > 0 ? `${late}m late` : late < 0 ? `${-late}m early` : "on time",
+        // The same rule the card counts by, so filtering to Late can never
+        // show a different number of rows from the figure above the table.
+        punctuality: late === null ? null : countsAsLate(late) ? "Late" : "On time",
+        completeness: r.check_out_time ? "Complete" : "No check-out",
+      };
+    });
+  },
+  summary: (rows) => attendanceCards(rows as AttendanceReportRow[]),
+  footnotes: (rows) => attendanceFootnotes(rows as AttendanceReportRow[]),
+  chart: {
+    title: "Hours by person",
+    valueLabel: "Hours",
+    orientation: "horizontal",
+    build: (rows) => {
+      const by = new Map<string, number>();
+      for (const r of rows as AttendanceReportRow[]) {
+        if (typeof r.hours !== "number") continue;
+        const name = r.staff_name || "—";
+        by.set(name, (by.get(name) ?? 0) + r.hours);
+      }
+      return [...by.entries()]
+        .map(([label, value]) => ({ label, value: Math.round(value * 10) / 10 }))
+        .sort((a, b) => b.value - a.value);
+    },
+  },
+};
+
+/**
+ * Leave applications.
+ *
+ * leave_applications reaches staff TWICE - staff_id and approved_by - so both
+ * embeds name their foreign key. A bare `staff(` here would be refused by
+ * PostgREST in the live clinic the moment it ran.
+ */
+const leaveReport: ReportConfig = {
+  key: "leave",
+  title: "Leave",
+  description: "Every leave application, the days it covers and where it has got to.",
+  category: "People",
+  defaultSort: { key: "start_date", dir: "desc" },
+  columns: [
+    { key: "staff_name", label: "Staff", sortable: true },
+    { key: "leave_type", label: "Type", sortable: true },
+    { key: "start_date", label: "From", sortable: true, type: "date" },
+    { key: "end_date", label: "To", sortable: true, type: "date" },
+    { key: "days", label: "Days", sortable: true, type: "number" },
+    { key: "half_session", label: "Half Day", sortable: true },
+    { key: "status", label: "Status", sortable: true, type: "badge" },
+    { key: "approved_by_name", label: "Decided By", sortable: true },
+    { key: "reason", label: "Reason" },
+  ],
+  filters: [
+    { key: "dateRange", label: "Leave Starting", type: "dateRange", serverDateField: "start_date" },
+    {
+      key: "status",
+      label: "Status",
+      type: "select",
+      field: "status",
+      options: ["Pending", "Approved", "Rejected", "Cancelled"].map((v) => ({ value: v, label: v })),
+    },
+  ],
+  searchFields: ["staff_name", "leave_type", "reason"],
+  fetcher: async ({ from, to }) => {
+    const rows = await fetchAll((s, e) => {
+      let q = supabase
+        .from("leave_applications")
+        .select(
+          "id, start_date, end_date, days, reason, status, half_session, created_at, " +
+            "staff:staff!leave_applications_staff_id_fkey(first_name, last_name, role), " +
+            "approver:staff!leave_applications_approved_by_fkey(first_name, last_name), " +
+            "leave_type:leave_types!leave_applications_leave_type_id_fkey(name)",
+        )
+        .order("start_date", { ascending: false })
+        .range(s, e);
+      if (from) q = q.gte("start_date", from.slice(0, 10));
+      if (to) q = q.lte("start_date", to.slice(0, 10));
+      return q;
+    });
+    return (rows as RawLeaveRow[]).map((r) => ({
+      ...r,
+      staff_name: embeddedStaffName(r.staff) ?? "—",
+      role: r.staff?.role ?? null,
+      approved_by_name: embeddedStaffName(r.approver),
+      leave_type: r.leave_type?.name ?? null,
+    }));
+  },
+  summary: (rows) => leaveCards(rows as LeaveReportRow[]),
+};
+
+// allFeedbacks stays last: feedbackCaseDecision.test.ts reads this line to
+// check the original report is still offered, and the catalogue groups by
+// category rather than by position, so the order here costs nothing.
+export const REPORTS: ReportConfig[] = [...BASE_REPORTS, retentionReport, attendanceReport, leaveReport, allFeedbacks];
 
 export function getReport(key: string) {
   return REPORTS.find((r) => r.key === key);

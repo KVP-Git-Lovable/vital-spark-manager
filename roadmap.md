@@ -22,3 +22,4 @@
 - [x] Verify WhatsApp handout storage; existing bucket and access rules already cover the flow.
 - [x] Restore photo-preparation writes and keep legacy masked photos visible; live staff permission checks and regression tests passed without creating clinical records.
 - [x] Match retention filters to boolean report values; focused tests and a signed-in October report readback passed.
+- [x] Correct attendance and leave date bounds to IST calendar days; 34 tests passed and both signed-in current-month reports requested December 1 rather than November 30.

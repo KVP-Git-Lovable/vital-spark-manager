@@ -1429,8 +1429,9 @@ const attendanceReport: ReportConfig = {
         )
         .order("date", { ascending: false })
         .range(s, e);
-      if (from) q = q.gte("date", from.slice(0, 10));
-      if (to) q = q.lte("date", to.slice(0, 10));
+      // DATE columns store clinic calendar days, not the UTC date of an instant.
+      if (from) q = q.gte("date", isoToIst(from)?.date ?? from.slice(0, 10));
+      if (to) q = q.lte("date", isoToIst(to)?.date ?? to.slice(0, 10));
       return q;
     });
     return (rows as RawAttendanceRow[]).map((r) => {
@@ -1528,8 +1529,8 @@ const leaveReport: ReportConfig = {
         )
         .order("start_date", { ascending: false })
         .range(s, e);
-      if (from) q = q.gte("start_date", from.slice(0, 10));
-      if (to) q = q.lte("start_date", to.slice(0, 10));
+      if (from) q = q.gte("start_date", isoToIst(from)?.date ?? from.slice(0, 10));
+      if (to) q = q.lte("start_date", isoToIst(to)?.date ?? to.slice(0, 10));
       return q;
     });
     return (rows as RawLeaveRow[]).map((r) => ({

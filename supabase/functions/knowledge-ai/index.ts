@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
-import { createResponsesCall, PATIENT_SUMMARY_SCHEMA } from "./responses.ts";
+import { createResponsesCall, PATIENT_SUMMARY_SCHEMA } from "../_shared/knowledge-responses.ts";
 import { generateKnowledgeImage } from "./image-request.ts";
 import { getLovableAiGatewayResponseHeaders } from "./run-id.ts";
 
@@ -47,7 +47,7 @@ Deno.serve(async (req) => {
     // A separate branch rather than another field on the article draft, because
     // it is a different job with a different safety rule: the draft RESEARCHES,
     // this one only REPHRASES. Its whole input is clinical text a doctor has
-    // already approved, and web_search is off (see responses.ts), so it cannot
+    // already approved, and web_search is off (see _shared/knowledge-responses.ts), so it cannot
     // introduce a claim nobody has reviewed into the one version of the article
     // written to be handed straight to a patient.
     const patient = Patient.safeParse(body);

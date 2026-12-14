@@ -276,7 +276,7 @@ describe("where the gate is applied", () => {
     // unreviewed clinical claim in the one version written for a patient.
     const src = read("supabase/functions/knowledge-ai/index.ts");
     expect(src).toContain("webSearch: false");
-    const responses = read("supabase/functions/knowledge-ai/responses.ts");
+    const responses = read("supabase/functions/_shared/knowledge-responses.ts");
     expect(responses).toMatch(/webSearch \? \{ tools:/);
   });
 });

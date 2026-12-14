@@ -1,3 +1,15 @@
+/**
+ * The Responses gateway both knowledge functions call.
+ *
+ * It lives in _shared, and must stay here. It began inside knowledge-ai and
+ * knowledge-translate imported it as "../knowledge-ai/responses.ts" - which
+ * typechecks, reads fine, and cannot be deployed: the deploy bundles a
+ * function's own directory plus _shared, never a SIBLING FUNCTION's directory.
+ * So knowledge-translate stayed at 404 while every other function answered,
+ * and the clinic's Translate buttons failed with "Failed to fetch".
+ *
+ * Anything two functions share goes here, not into one of them.
+ */
 import { createOpenAI } from "npm:@ai-sdk/openai@3";
 import { streamText, Output, jsonSchema, stepCountIs, type ModelMessage } from "npm:ai@6";
 

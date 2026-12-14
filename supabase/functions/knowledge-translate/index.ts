@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
-import { createResponsesCall } from "../knowledge-ai/responses.ts";
+import { createResponsesCall } from "../_shared/knowledge-responses.ts";
 
 /**
  * The patient version of a knowledge article, in the patient's own language.

@@ -22,7 +22,7 @@ export function SubmitApprovalDialog({
 }) {
   const qc = useQueryClient();
   const { staffProfile } = useAuth();
-  const { approvers } = useJourneyStaff();
+  const { approvers, nameOf } = useJourneyStaff();
   const [approverId, setApproverId] = useState("");
   const [notes, setNotes] = useState("");
 
@@ -66,6 +66,15 @@ export function SubmitApprovalDialog({
           <div className="space-y-4">
             <div className="space-y-1.5 rounded-lg border p-3 text-sm">
               <p className="font-medium">{journey.name}</p>
+              {/* Who is asking. The approver's own list already names the
+                  submitter; this says it on the way out too, so the person
+                  sending knows whose name goes on the request - and the
+                  creator cannot appear in the Approver list below, because
+                  nobody approves their own journey while somebody else can. */}
+              <p className="text-muted-foreground">
+                Created by: {nameOf(journey.created_by)}
+                {journey.created_by && journey.created_by === staffProfile?.id ? " (you)" : ""}
+              </p>
               <p className="text-muted-foreground">Audience: {audienceSummary(journey.audience_config)}</p>
               <p className="text-muted-foreground">Schedule: {journey.schedule ? summarizeSchedule(journey.schedule) : "Runs as soon as it is activated"}</p>
               <p className="text-muted-foreground">

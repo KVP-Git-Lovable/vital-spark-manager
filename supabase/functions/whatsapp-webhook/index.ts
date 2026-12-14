@@ -2,6 +2,7 @@
 // Optimized: returns TwiML <Response/> immediately, processes everything in background.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { isCampaignCategory, isFirstReplyToMarketing, marketingReplyText, mentionsOffer } from "../_shared/marketing-reply.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -198,6 +199,8 @@ async function sendWhatsAppReply(toPhone: string, body: string): Promise<string 
 
 const GREETING_RE = /^(hi+|hey+|hello+|helo+|yo|hola|namaste|namaskar|good\s*(morning|afternoon|evening|night)|gm|ga|ge|gn|start|hii|hiii)[\s!.,?]*$/i;
 
+const CLINIC_PHONES_TEXT = "+91 96201 23030 / +91 63607 53030";
+
 const CLINIC_CALL_MESSAGE =
   "To modify or cancel your booking, please call us on +91 96201 23030 / +91 63607 53030.\nThe Skin Clinic, Mangalore";
 
@@ -220,6 +223,23 @@ function detectButtonIntent(text: string): "modify" | "cancel" | "confirm" | nul
   if (t === "i want to cancel" || t === "want to cancel" || t === "cancel") return "cancel";
   if (t === "confirm" || t === "i confirm" || t === "yes confirm") return "confirm";
   return null;
+}
+
+/** The newest Marketing/Utility template a journey sent to this patient's number (null when none). */
+async function findRecentCampaign(sb: any, phone: string): Promise<{ sentAt: string; patientId: string | null } | null> {
+  const last = phone.replace(/\D/g, "").slice(-10);
+  const { data: onNumber } = await sb.from("patients").select("id").eq("phone_last10", last);
+  const ids = ((onNumber as any[] | null) ?? []).map((p) => p.id);
+  if (!ids.length) return null;
+  const { data: sent } = await sb.from("comms_journey_message_log")
+    .select("template_id, sent_at, patient_id").in("patient_id", ids).eq("channel", "whatsapp").not("template_id", "is", null)
+    .order("sent_at", { ascending: false }).limit(1);
+  const newest = ((sent as any[] | null) ?? [])[0];
+  if (!newest) return null;
+  // Only the newest journey message counts: a later non-campaign message means the offer is old news.
+  const { data: t } = await sb.from("comms_whatsapp_templates").select("category").eq("id", newest.template_id).maybeSingle();
+  if (!t || !isCampaignCategory((t as any).category)) return null;
+  return { sentAt: newest.sent_at, patientId: newest.patient_id };
 }
 
 // ---------- Background processor ----------
@@ -251,6 +271,33 @@ async function processMessage(opts: { fromRaw: string; userBody: string; message
         .limit(20),
     ]);
     log("parallel_loaded");
+
+    // A reply to a Marketing or Utility template, or any message about the birthday month, an offer, discount or
+    // coupon from a registered patient, gets one fixed answer. Appointment buttons (Confirm / Modify / Cancel)
+    // and ordinary booking messages are left alone.
+    if (!(detectButtonIntent(buttonText || "") || detectButtonIntent(userBody))) {
+      try {
+        let offerReply = !!patient && mentionsOffer(userBody);
+        let offerPatientId: string | null = patient?.id ?? null;
+        if (!offerReply) {
+          const camp = await findRecentCampaign(sb, phone);
+          if (camp) {
+            const { count } = await sb.from("whatsapp_conversations").select("id", { count: "exact", head: true })
+              .eq("phone", phone).eq("direction", "inbound").gt("created_at", camp.sentAt).neq("message_sid", messageSid);
+            if (isFirstReplyToMarketing(camp.sentAt, count ?? 0)) { offerReply = true; offerPatientId = patient?.id ?? camp.patientId; }
+          }
+        }
+        if (offerReply) {
+          const oText = marketingReplyText(CLINIC_PHONES_TEXT);
+          const oSid = await sendWhatsAppReply(phone, oText);
+          await sb.from("whatsapp_conversations").insert({ patient_id: offerPatientId, phone, direction: "outbound", role: "assistant", content: oText, message_sid: oSid });
+          log("done_offer_reply");
+          return;
+        }
+      } catch (e) {
+        console.error("[whatsapp-webhook] offer reply check failed:", e instanceof Error ? e.message : e);
+      }
+    }
 
     // The bot is switched off. Confirm keeps its acknowledgement; every other
     // button or free-text message receives only the clinic call instruction.

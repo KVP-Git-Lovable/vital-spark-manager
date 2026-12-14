@@ -112,6 +112,7 @@ import { Route as AppCommunicationsJourneysIdIndexRouteImport } from './routes/_
 import { Route as AppCommunicationsJourneysIdAnalyticsRouteImport } from './routes/_app/communications/journeys/$id/analytics'
 import { Route as AppCommunicationsJourneysIdFailuresRouteImport } from './routes/_app/communications/journeys/$id/failures'
 import { Route as AppCommunicationsMetaAdsIndexRouteImport } from './routes/_app/communications/meta/ads/index'
+import { Route as AppCommunicationsWhatsappTemplateIdRouteImport } from './routes/_app/communications/whatsapp/template/$id'
 import { Route as AppCommunicationsMetaAdsIdPerformanceRouteImport } from './routes/_app/communications/meta/ads/$id/performance'
 
 const AppRoute = AppRouteImport.update({
@@ -647,6 +648,12 @@ const AppCommunicationsMetaAdsIndexRoute =
     path: '/communications/meta/ads/',
     getParentRoute: () => AppRoute,
   } as any)
+const AppCommunicationsWhatsappTemplateIdRoute =
+  AppCommunicationsWhatsappTemplateIdRouteImport.update({
+    id: '/communications/whatsapp/template/$id',
+    path: '/communications/whatsapp/template/$id',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppCommunicationsMetaAdsIdPerformanceRoute =
   AppCommunicationsMetaAdsIdPerformanceRouteImport.update({
     id: '/communications/meta/ads/$id/performance',
@@ -755,6 +762,7 @@ export interface FileRoutesByFullPath {
   '/surveys/$id/': typeof AppSurveysIdIndexRoute
   '/communications/journeys/$id/analytics': typeof AppCommunicationsJourneysIdAnalyticsRoute
   '/communications/journeys/$id/failures': typeof AppCommunicationsJourneysIdFailuresRoute
+  '/communications/whatsapp/template/$id': typeof AppCommunicationsWhatsappTemplateIdRoute
   '/communications/journeys/$id/': typeof AppCommunicationsJourneysIdIndexRoute
   '/communications/meta/ads/': typeof AppCommunicationsMetaAdsIndexRoute
   '/communications/meta/ads/$id/performance': typeof AppCommunicationsMetaAdsIdPerformanceRoute
@@ -859,6 +867,7 @@ export interface FileRoutesByTo {
   '/surveys/$id': typeof AppSurveysIdIndexRoute
   '/communications/journeys/$id/analytics': typeof AppCommunicationsJourneysIdAnalyticsRoute
   '/communications/journeys/$id/failures': typeof AppCommunicationsJourneysIdFailuresRoute
+  '/communications/whatsapp/template/$id': typeof AppCommunicationsWhatsappTemplateIdRoute
   '/communications/journeys/$id': typeof AppCommunicationsJourneysIdIndexRoute
   '/communications/meta/ads': typeof AppCommunicationsMetaAdsIndexRoute
   '/communications/meta/ads/$id/performance': typeof AppCommunicationsMetaAdsIdPerformanceRoute
@@ -966,6 +975,7 @@ export interface FileRoutesById {
   '/_app/surveys/$id/': typeof AppSurveysIdIndexRoute
   '/_app/communications/journeys/$id/analytics': typeof AppCommunicationsJourneysIdAnalyticsRoute
   '/_app/communications/journeys/$id/failures': typeof AppCommunicationsJourneysIdFailuresRoute
+  '/_app/communications/whatsapp/template/$id': typeof AppCommunicationsWhatsappTemplateIdRoute
   '/_app/communications/journeys/$id/': typeof AppCommunicationsJourneysIdIndexRoute
   '/_app/communications/meta/ads/': typeof AppCommunicationsMetaAdsIndexRoute
   '/_app/communications/meta/ads/$id/performance': typeof AppCommunicationsMetaAdsIdPerformanceRoute
@@ -1073,6 +1083,7 @@ export interface FileRouteTypes {
     | '/surveys/$id/'
     | '/communications/journeys/$id/analytics'
     | '/communications/journeys/$id/failures'
+    | '/communications/whatsapp/template/$id'
     | '/communications/journeys/$id/'
     | '/communications/meta/ads/'
     | '/communications/meta/ads/$id/performance'
@@ -1177,6 +1188,7 @@ export interface FileRouteTypes {
     | '/surveys/$id'
     | '/communications/journeys/$id/analytics'
     | '/communications/journeys/$id/failures'
+    | '/communications/whatsapp/template/$id'
     | '/communications/journeys/$id'
     | '/communications/meta/ads'
     | '/communications/meta/ads/$id/performance'
@@ -1283,6 +1295,7 @@ export interface FileRouteTypes {
     | '/_app/surveys/$id/'
     | '/_app/communications/journeys/$id/analytics'
     | '/_app/communications/journeys/$id/failures'
+    | '/_app/communications/whatsapp/template/$id'
     | '/_app/communications/journeys/$id/'
     | '/_app/communications/meta/ads/'
     | '/_app/communications/meta/ads/$id/performance'
@@ -2028,6 +2041,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCommunicationsMetaAdsIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/communications/whatsapp/template/$id': {
+      id: '/_app/communications/whatsapp/template/$id'
+      path: '/communications/whatsapp/template/$id'
+      fullPath: '/communications/whatsapp/template/$id'
+      preLoaderRoute: typeof AppCommunicationsWhatsappTemplateIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/communications/meta/ads/$id/performance': {
       id: '/_app/communications/meta/ads/$id/performance'
       path: '/communications/meta/ads/$id/performance'
@@ -2121,6 +2141,7 @@ interface AppRouteChildren {
   AppSurveysIdIndexRoute: typeof AppSurveysIdIndexRoute
   AppCommunicationsJourneysIdAnalyticsRoute: typeof AppCommunicationsJourneysIdAnalyticsRoute
   AppCommunicationsJourneysIdFailuresRoute: typeof AppCommunicationsJourneysIdFailuresRoute
+  AppCommunicationsWhatsappTemplateIdRoute: typeof AppCommunicationsWhatsappTemplateIdRoute
   AppCommunicationsJourneysIdIndexRoute: typeof AppCommunicationsJourneysIdIndexRoute
   AppCommunicationsMetaAdsIndexRoute: typeof AppCommunicationsMetaAdsIndexRoute
   AppCommunicationsMetaAdsIdPerformanceRoute: typeof AppCommunicationsMetaAdsIdPerformanceRoute
@@ -2213,6 +2234,8 @@ const AppRouteChildren: AppRouteChildren = {
     AppCommunicationsJourneysIdAnalyticsRoute,
   AppCommunicationsJourneysIdFailuresRoute:
     AppCommunicationsJourneysIdFailuresRoute,
+  AppCommunicationsWhatsappTemplateIdRoute:
+    AppCommunicationsWhatsappTemplateIdRoute,
   AppCommunicationsJourneysIdIndexRoute: AppCommunicationsJourneysIdIndexRoute,
   AppCommunicationsMetaAdsIndexRoute: AppCommunicationsMetaAdsIndexRoute,
   AppCommunicationsMetaAdsIdPerformanceRoute:

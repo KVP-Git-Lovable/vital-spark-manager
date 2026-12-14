@@ -4,6 +4,7 @@ import { loginPathFor } from "@/lib/loginRedirect";
 import { AppSidebar } from "./AppSidebar";
 import { Search, User, LogOut, CalendarCheck } from "lucide-react";
 import { NotificationsBell } from "@/components/layout/NotificationsBell";
+import { MyDayStatus } from "@/components/attendance/MyDayStatus";
 import { ClinicNotes } from "@/components/layout/ClinicNotes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -122,6 +123,11 @@ export function AppLayout({ children }: AppLayoutProps) {
             </div>
             <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
               {/* Only ever visible when a new build is genuinely waiting. */}
+
+              {/* The working day. It was a full-width card on the dashboard
+                  and is a single control here, which also puts it on every
+                  page rather than only the one people land on. */}
+              <MyDayStatus />
 
               <ClinicNotes />
 

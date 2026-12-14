@@ -31,7 +31,6 @@ import { appointmentPatientName, appointmentPatientInitialsText } from "@/lib/ap
 import { appointmentStatusLabel, showsAsBilled, BILLED_BADGE_CLASSES } from "@/lib/appointmentStatus";
 import { useLiveAppointments } from "@/hooks/useLiveAppointments";
 import { useCanSeeBillingAmounts } from "@/hooks/useCanSeeBillingAmounts";
-import { MyDayCard } from "@/components/attendance/MyDayCard";
 import { MyDashboard } from "@/components/dashboard/MyDashboard";
 import { useAuth } from "@/hooks/useAuth";
 import { dashboardScope } from "@/lib/dashboardScope";
@@ -594,7 +593,6 @@ const ClinicDashboard = () => {
           somebody does when they sit down, and it used to be three
           navigations away under Employees > Attendance. Renders nothing for
           an account with no staff record. */}
-      <MyDayCard />
 
       {(apptError || invoiceError) && (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3">

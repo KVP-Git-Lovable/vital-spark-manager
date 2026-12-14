@@ -7,7 +7,6 @@ import { ArrowRight, CalendarCheck, Clock, Stethoscope } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useMyAttendanceToday } from "@/hooks/useMyAttendanceToday";
-import { MyDayCard } from "@/components/attendance/MyDayCard";
 import { therapistIdsOf } from "@/lib/appointmentTherapist";
 import { appointmentPatientName, appointmentPatientInitialsText } from "@/lib/appointmentPatientName";
 import { appointmentStatusLabel, showsAsBilled, BILLED_BADGE_CLASSES } from "@/lib/appointmentStatus";
@@ -94,7 +93,6 @@ export function MyDashboard({ withAppointments }: Props) {
         <p className="page-subtitle">{format(new Date(), "EEEE, d MMMM yyyy")}</p>
       </div>
 
-      <MyDayCard />
 
       {withAppointments && (
         <motion.section

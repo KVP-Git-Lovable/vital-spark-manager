@@ -19,10 +19,12 @@ import { MODULE_KEYS } from "./modules";
 
 const LEAVE = () => readFileSync("src/pages/LeaveManagement.tsx", "utf8").replace(/^\s*\/\/.*$/gm, "");
 const PAGE = () => readFileSync("src/pages/Attendance.tsx", "utf8");
-/** Comments stripped: the card's own header explains why it does NOT mount
+/** The day control, which moved from a card on the dashboard to the header -
+ *  where it is now on EVERY page, so reading-only matters more, not less.
+ *  Comments stripped: its own header explains why it does NOT mount
  *  useMyAttendanceDay, and a plain search would find that sentence. */
 const CARD = () =>
-  readFileSync("src/components/attendance/MyDayCard.tsx", "utf8")
+  readFileSync("src/components/attendance/MyDayStatus.tsx", "utf8")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/^\s*\/\/.*$/gm, "");
 const MIGRATION = "supabase/migrations/20261113120000_apply_for_your_own_leave.sql";
@@ -168,8 +170,8 @@ describe("my own attendance history", () => {
   });
 });
 
-describe("the dashboard card", () => {
-  it("no longer mounts the acting hook", () => {
+describe("the day control in the header", () => {
+  it("reads the day, never acts on it", () => {
     const src = CARD();
     expect(src).toContain("useMyAttendanceToday");
     expect(src).not.toContain("useMyAttendanceDay");

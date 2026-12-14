@@ -63,10 +63,12 @@ Deno.serve(async (req) => {
         .filter((r) => r.is_active !== false && APPROVER_ROLE.test((r.user_roles_config as { name?: string } | null)?.name ?? ""))
         .map((r) => r.id as string);
       if (!eligible.includes(approverId)) return json({ error: "That person cannot approve journeys" }, 400);
-      // Self-approval is only a fallback for a clinic with no other admin or manager to ask.
-      if (approverId === me && eligible.some((id) => id !== me)) {
-        return json({ error: "Choose someone other than yourself to approve" }, 400);
-      }
+      // Self-approval used to be refused whenever somebody else could have
+      // been asked, so a campaign always had a second reader. The clinic
+      // asked for their own name back in the picker and confirmed it, so any
+      // eligible admin or manager may now be named, including the submitter.
+      // approver_id and approved_at still record who decided it, which is
+      // what makes a self-approval visible afterwards rather than invisible.
 
       validateAudienceConfig(journey.audience_config);
       const problems = validateCanvas(parseCanvas(journey.canvas_data));

@@ -37,9 +37,24 @@ export function SubmitApprovalDialog({
   const noAudience = !journey?.audience_config?.segments?.length;
   const others = approvers.filter((a) => a.id !== staffProfile?.id);
   const me = approvers.find((a) => a.id === staffProfile?.id);
-  // With no other admin or manager, the submitter (if eligible) may approve their own journey.
   const selfOnly = others.length === 0 && !!me;
-  const options = (selfOnly ? [me!] : others).map((a) => ({ id: a.id, name: `${a.name} · ${a.roleName}${a.id === staffProfile?.id ? " (you)" : ""}` }));
+  /**
+   * Every eligible admin or manager, the submitter included.
+   *
+   * This used to hide the submitter, so that a journey always had a second
+   * pair of eyes on it. The clinic asked twice for their own name back and
+   * that is their call to make, so self-approval is allowed outright now and
+   * the edge function was changed to match - the two have to agree, or
+   * picking yourself would be offered here and refused on submit.
+   *
+   * It is still marked "(you)", because approving your own marketing campaign
+   * to every patient should at least be a deliberate choice rather than an
+   * accident of the list order.
+   */
+  const options = approvers.map((a) => ({
+    id: a.id,
+    name: `${a.name} · ${a.roleName}${a.id === staffProfile?.id ? " (you)" : ""}`,
+  }));
 
   const submit = useMutation({
     mutationFn: () => invokeJourneyActions({ action: "submit-for-approval", journey_id: journey!.id, approver_id: approverId, notes }),

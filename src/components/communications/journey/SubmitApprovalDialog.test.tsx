@@ -1,23 +1,28 @@
 // @ts-nocheck -- typechecking paused for this test during the TanStack Start upgrade
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SubmitApprovalDialog } from "./SubmitApprovalDialog";
 
 /**
  * Who is asking, and who may say yes.
  *
- * The clinic asked for the creator's name on this dialog, having looked for
- * it in the Approver list and not found it. It is not there for a reason:
- * nobody approves their own journey while somebody else could, and the edge
- * function refuses it as well ("Choose someone other than yourself to
- * approve"), so a dropdown that offered it would only produce a rejected
- * submit. Naming the creator says the same thing the other way round.
+ * The summary names the creator, and the Approver list now offers every
+ * eligible admin or manager INCLUDING them. It did not: a journey always had
+ * to go to somebody else, so that a campaign reaching every patient had a
+ * second reader. The clinic asked twice for their own name in that list and
+ * confirmed it, so the rule went - here and in the edge function together,
+ * since an option this side that the server refuses is worse than no option.
  *
- * Both halves are pinned here - the name appearing, and the self-exclusion -
- * because removing the second to "fix" the first would hand one admin the
- * power to send a marketing campaign to every patient unreviewed.
+ * What these hold now is that the creator is named, that they appear in the
+ * list, and that the entry says "(you)" - the last one so that approving
+ * your own marketing campaign stays a deliberate act.
  */
+/** cmdk, behind SearchableSelect, measures itself; jsdom has no ResizeObserver. */
+class RO { observe() {} unobserve() {} disconnect() {} }
+(globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= RO;
+(Element.prototype as { scrollIntoView?: () => void }).scrollIntoView ??= () => {};
+
 const STAFF = [
   { id: "suyog", name: "Suyog Hegde", roleName: "Admin" },
   { id: "vindhya", name: "Dr Vindhya Pai", roleName: "Admin" },
@@ -82,11 +87,22 @@ describe("SubmitApprovalDialog", () => {
     expect(screen.getByText(/Created by: —/)).toBeInTheDocument();
   });
 
-  it("keeps the creator out of the approver list while others can approve", () => {
-    // The whole point. The edge function rejects a self-approval anyway, so
-    // offering it here would only produce a failed submit.
+  it("offers the creator as an approver, alongside everybody else", () => {
+    // The clinic asked for this twice and it is their call. It only works
+    // because the edge function was changed to match: it used to refuse a
+    // self-approval whenever somebody else could have been asked, so an
+    // option here without that change would be offered and then rejected.
     draw();
-    expect(screen.queryByText(/Suyog Hegde · Admin/)).toBeNull();
+    fireEvent.click(screen.getByText("Select an approver"));
+    expect(screen.getByText(/Suyog Hegde · Admin \(you\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Dr Vindhya Pai · Admin/)).toBeInTheDocument();
+    expect(screen.getByText(/Swathi · Manager/)).toBeInTheDocument();
+  });
+
+  it("marks the creator as (you), so self-approval is never an accident", () => {
+    draw();
+    fireEvent.click(screen.getByText("Select an approver"));
+    expect(screen.getByText(/Suyog Hegde · Admin \(you\)/)).toBeInTheDocument();
   });
 
   it("offers the creator only when there is nobody else to ask", () => {

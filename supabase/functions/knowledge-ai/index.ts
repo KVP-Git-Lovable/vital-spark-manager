@@ -3,7 +3,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import { createResponsesCall, PATIENT_SUMMARY_SCHEMA } from "../_shared/knowledge-responses.ts";
 import { generateKnowledgeImage } from "./image-request.ts";
-import { getLovableAiGatewayResponseHeaders } from "./run-id.ts";
+import { getLovableAiGatewayResponseHeaders } from "../_shared/run-id.ts";
 
 const Body = z.object({ service_id: z.string().uuid(), category_id: z.string().uuid(), gender: z.enum(["both", "female", "male", "other"]), age_rule: z.enum(["all_ages", "custom_range"]), min_age: z.number().int().min(0).max(150).nullable(), max_age: z.number().int().min(0).max(150).nullable(), current: z.object({ title: z.string().max(300), summary: z.string().max(4000), clinical_protocol: z.string().max(30000), contraindications: z.string().max(30000), pre_post_care: z.string().max(30000), complications_management: z.string().max(30000), sources: z.string().max(15000), is_critical: z.boolean() }).nullable() });
 const Patient = z.object({ action: z.literal("patient_summary"), article: z.object({ title: z.string().max(300), summary: z.string().max(4000), clinical_protocol: z.string().max(30000), contraindications: z.string().max(30000), pre_post_care: z.string().max(30000), complications_management: z.string().max(30000) }) });

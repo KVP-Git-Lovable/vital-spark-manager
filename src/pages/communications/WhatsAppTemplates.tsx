@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
-import { Link } from "@/lib/router-compat";
+import { Link, useNavigate } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { ArrowLeft, Copy, Download, FileText, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowLeft, Copy, Download, Eye, FileText, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -36,6 +36,7 @@ const statusStyle: Record<string, string> = {
 
 export default function WhatsAppTemplates() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const { staffProfile } = useAuth();
   const [status, setStatus] = useState("all");
   const [category, setCategory] = useState("all");
@@ -235,6 +236,9 @@ export default function WhatsAppTemplates() {
                     </TableCell>
                     <TableCell className="align-top">
                       <div className="flex justify-end gap-1">
+                        <Button variant="ghost" size="icon" title="View and send a test" onClick={() => navigate(`/communications/whatsapp/template/${t.id}`)}>
+                          <Eye className="h-4 w-4" />
+                        </Button>
                         {t.twilio_content_sid && (
                           <Button variant="ghost" size="icon" title="Refresh status" onClick={() => refreshOne.mutate(t.id)} disabled={refreshOne.isPending}>
                             <RefreshCw className="h-4 w-4" />

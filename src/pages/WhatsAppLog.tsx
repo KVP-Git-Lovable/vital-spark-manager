@@ -1,10 +1,18 @@
 import { useState } from "react";
+import { useSearchParams } from "@/lib/router-compat";
 import { WhatsAppDeliveryLog } from "@/components/shared/WhatsAppDeliveryLog";
 import { WhatsAppConversations } from "@/components/shared/WhatsAppConversations";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export default function WhatsAppLog() {
   const [unread, setUnread] = useState(0);
+  // ?phone= arrives from a delivery row elsewhere in the app - a patient's
+  // record, say - which already knows whose conversation is wanted. It opens
+  // on Conversations rather than Delivery, because somebody who clicked a
+  // message wants the thread, not the list they just came from.
+  const [params] = useSearchParams();
+  const wantedPhone = params.get("phone");
+  const [tab, setTab] = useState(wantedPhone ? "conversations" : "delivery");
 
   return (
     <div className="space-y-4">
@@ -12,7 +20,7 @@ export default function WhatsAppLog() {
         <h1 className="text-2xl font-bold">WhatsApp Delivery</h1>
         <p className="text-sm text-muted-foreground">Appointment confirmations sent to patients and whether they arrived.</p>
       </div>
-      <Tabs defaultValue="delivery">
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="delivery">Delivery</TabsTrigger>
           <TabsTrigger value="conversations" className="gap-1.5">
@@ -33,7 +41,7 @@ export default function WhatsAppLog() {
             is in front - otherwise the badge only appears once somebody has
             already gone looking, which is the thing it exists to save. */}
         <TabsContent value="conversations" forceMount className="data-[state=inactive]:hidden">
-          <WhatsAppConversations onUnreadCountChange={setUnread} />
+          <WhatsAppConversations onUnreadCountChange={setUnread} initialPhone={wantedPhone} />
         </TabsContent>
       </Tabs>
     </div>

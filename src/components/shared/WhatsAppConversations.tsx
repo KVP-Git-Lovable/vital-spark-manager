@@ -17,6 +17,7 @@ import { sanitizeTerm } from "@/lib/fuzzySearch";
 import { replyWindow } from "@/lib/whatsappReplyWindow";
 import { CONVERSATION_POLL_MS } from "@/lib/whatsappAutoSync";
 import { isThreadUnread, unreadCount, READ_BASELINE_PHONE } from "@/lib/whatsappUnread";
+import { nextThreadSelection } from "@/lib/comms/threadSelection";
 import { edgeFunctionErrorMessage } from "@/lib/edgeFunctionError";
 import {
   deliveryNote,
@@ -70,9 +71,18 @@ function applyDateRange<T>(query: T, start?: Date, end?: Date, column = "created
 interface WhatsAppConversationsProps {
   /** Lets the page show the count beside its Conversations tab. */
   onUnreadCountChange?: (count: number) => void;
+  /**
+   * Open this number's thread instead of the newest one.
+   *
+   * For arriving from somewhere that already knows which conversation is
+   * wanted - a delivery row on a patient's record, say. It is honoured once,
+   * not pinned: the moment somebody picks another thread the choice is
+   * theirs, and a later re-render must not drag them back.
+   */
+  initialPhone?: string | null;
 }
 
-export function WhatsAppConversations({ onUnreadCountChange }: WhatsAppConversationsProps = {}) {
+export function WhatsAppConversations({ onUnreadCountChange, initialPhone }: WhatsAppConversationsProps = {}) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search.trim());
@@ -83,7 +93,9 @@ export function WhatsAppConversations({ onUnreadCountChange }: WhatsAppConversat
   const [preset, setPreset] = useState("all");
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
-  const [selectedPhone, setSelectedPhone] = useState<string | null>(null);
+  const [selectedPhone, setSelectedPhone] = useState<string | null>(initialPhone ?? null);
+  /** Whether the number we were sent to has been honoured yet. */
+  const honouredInitial = useRef(false);
   const threadEndRef = useRef<HTMLDivElement>(null);
 
   const range = useMemo(
@@ -224,10 +236,19 @@ export function WhatsAppConversations({ onUnreadCountChange }: WhatsAppConversat
   }, [queryClient]);
 
   useEffect(() => {
-    if (!selectedPhone || !summariesWithCounts.some((item) => item.phone === selectedPhone)) {
-      setSelectedPhone(summariesWithCounts[0]?.phone ?? null);
-    }
-  }, [selectedPhone, summariesWithCounts]);
+    // The decision itself lives in nextThreadSelection, where it is tested:
+    // getting the loading gap wrong opens somebody else's conversation and
+    // looks exactly like success.
+    const next = nextThreadSelection({
+      current: selectedPhone,
+      available: summariesWithCounts.map((item) => item.phone),
+      wanted: initialPhone,
+      honoured: honouredInitial.current,
+    });
+    honouredInitial.current = next.honoured;
+    if (next.wait) return;
+    if (next.phone !== selectedPhone) setSelectedPhone(next.phone);
+  }, [selectedPhone, summariesWithCounts, initialPhone]);
 
   const selectedSummary = summariesWithCounts.find((item) => item.phone === selectedPhone) ?? null;
 

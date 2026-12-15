@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { Link } from "@/lib/router-compat";
+import { Link, useNavigate } from "@/lib/router-compat";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { format } from "date-fns";
@@ -45,6 +45,18 @@ export function StatusBadge({ status }: { status: string }) {
 type Filter = "all" | "problem";
 
 export function WhatsAppDeliveryLog({ patientId }: { patientId?: string }) {
+  const navigate = useNavigate();
+  /**
+   * A delivery row is one message in a conversation, so clicking it opens
+   * that conversation - on /whatsapp-log, which owns threads, unread marks
+   * and the reply window, rather than anywhere this log happens to be
+   * embedded. Nothing is sent from here.
+   */
+  const openThread = (phone: string | null | undefined) => {
+    if (!phone) return;
+    navigate(`/whatsapp-log?phone=${encodeURIComponent(phone)}`);
+  };
+
   const qc = useQueryClient();
   // Everything, wherever this card is shown. It used to open the WhatsApp
   // Delivery page narrowed to the failures, on the reasoning that the page
@@ -196,12 +208,32 @@ export function WhatsAppDeliveryLog({ patientId }: { patientId?: string }) {
               </TableHeader>
               <TableBody>
                 {rows.map((r) => (
-                  <TableRow key={r.message_sid}>
+                  <TableRow
+                    key={r.message_sid}
+                    data-testid="whatsapp-delivery-row"
+                    className={r.phone ? "cursor-pointer" : undefined}
+                    title={r.phone ? "Open this conversation" : undefined}
+                    tabIndex={r.phone ? 0 : undefined}
+                    role={r.phone ? "link" : undefined}
+                    onClick={() => openThread(r.phone)}
+                    onKeyDown={(e) => {
+                      // A row that only answers the mouse is unreachable for
+                      // anyone working down the table on the keyboard.
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        openThread(r.phone);
+                      }
+                    }}
+                  >
                     <TableCell className="whitespace-nowrap">{format(new Date(r.sent_at), "dd MMM yyyy, hh:mm a")}</TableCell>
                     {!patientId && (
                       <TableCell>
                         {r.patient_id && r.patients ? (
-                          <Link className="text-primary hover:underline" to={`/patients/${r.patient_id}`}>
+                          <Link
+                            className="text-primary hover:underline"
+                            to={`/patients/${r.patient_id}`}
+                            onClick={(e) => e.stopPropagation()}
+                          >
                             {r.patients.first_name} {r.patients.last_name}
                           </Link>
                         ) : <span className="text-muted-foreground">Unknown</span>}

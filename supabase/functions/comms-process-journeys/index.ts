@@ -319,7 +319,7 @@ Deno.serve(async (req) => {
       const patients = await patientsById(admin, enrollments);
       for (const row of enrollments) {
         const patient = patients.get(row.patient_id);
-        const enrollment = { ...row, patients: patient ? { ...patient, phone_e164: toE164IN(patient.phone) } : null };
+        const enrollment: Row = { ...row, patients: patient ? { ...patient, phone_e164: toE164IN(patient.phone) } : null };
         processed++;
         try {
           await processEnrollment(admin, journey.id, canvas, enrollment, supabaseUrl);

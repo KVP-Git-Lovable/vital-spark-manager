@@ -8,6 +8,31 @@ const APPROVER_ROLE = /admin|manager/i;
 
 type Body = Record<string, unknown>;
 
+/** Wake the sender without making activation wait for a whole WhatsApp batch. The processor keeps
+ * queuing follow-on passes until no immediate work remains, and its recovery schedule handles later
+ * retries or a worker that was interrupted. */
+function startJourneyRunner() {
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const cronSecret = Deno.env.get("LOVABLE_CRON_SECRET");
+  if (!supabaseUrl || !cronSecret) return false;
+
+  const work = fetch(`${supabaseUrl}/functions/v1/comms-process-journeys`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${cronSecret}` },
+  }).then(async (response) => {
+    if (!response.ok) console.error("comms-journey-actions: immediate run failed", response.status, await response.text());
+  }).catch((e) => console.error("comms-journey-actions: could not trigger an immediate run", e instanceof Error ? e.message : e));
+
+  // @ts-ignore - EdgeRuntime is provided by Supabase Edge Runtime
+  if (typeof EdgeRuntime !== "undefined" && EdgeRuntime.waitUntil) {
+    // @ts-ignore - EdgeRuntime is provided by Supabase Edge Runtime
+    EdgeRuntime.waitUntil(work);
+  } else {
+    work.catch(() => undefined);
+  }
+  return true;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -135,16 +160,9 @@ Deno.serve(async (req) => {
       const { error } = await admin.from(JOURNEYS).update({ status: "active" }).eq("id", journey.id);
       if (error) throw new Error(error.message);
 
-      // Run the first batch now instead of waiting for the next scheduled tick.
-      const cronSecret = Deno.env.get("LOVABLE_CRON_SECRET");
-      if (cronSecret) {
-        fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/comms-process-journeys`, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${cronSecret}` },
-        }).catch((e) => console.error("comms-journey-actions: could not trigger an immediate run", e instanceof Error ? e.message : e));
-      }
-
-      return json({ ok: true, enrolled: patients.length });
+      // Wake the sender now. It processes every immediate batch, not only the first fifty patients.
+      const runnerStarted = startJourneyRunner();
+      return json({ ok: true, enrolled: patients.length, runner_started: runnerStarted });
     }
 
     if (action === "pause" || action === "resume") {
@@ -158,7 +176,8 @@ Deno.serve(async (req) => {
         .update({ status: action === "pause" ? "paused" : "active" })
         .eq("id", journey.id);
       if (error) throw new Error(error.message);
-      return json({ ok: true });
+      const runnerStarted = action === "resume" ? startJourneyRunner() : false;
+      return json({ ok: true, runner_started: runnerStarted });
     }
 
     return json({ error: "Unknown action" }, 400);

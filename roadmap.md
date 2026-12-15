@@ -23,3 +23,9 @@
 - [x] Restore photo-preparation writes and keep legacy masked photos visible; live staff permission checks and regression tests passed without creating clinical records.
 - [x] Match retention filters to boolean report values; focused tests and a signed-in October report readback passed.
 - [x] Correct attendance and leave date bounds to IST calendar days; 34 tests passed and both signed-in current-month reports requested December 1 rather than November 30.
+
+# Journey activation
+- [x] Start sending immediately on activation and resume, without requiring a journey schedule.
+- [x] Continue through every immediate audience batch and canvas step, with atomic claims against overlapping workers.
+- [x] Preserve delivery tracking and retries, with a five-minute managed recovery schedule.
+- [x] Verify focused tests, deployment, schedule and safe live authentication without sending real patient messages.

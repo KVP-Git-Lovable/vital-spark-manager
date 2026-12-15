@@ -1359,6 +1359,8 @@ export type Database = {
           journey_id: string
           next_action_at: string | null
           patient_id: string
+          processing_token: string | null
+          processing_until: string | null
           retry_count: number
           status: string
         }
@@ -1370,6 +1372,8 @@ export type Database = {
           journey_id: string
           next_action_at?: string | null
           patient_id: string
+          processing_token?: string | null
+          processing_until?: string | null
           retry_count?: number
           status?: string
         }
@@ -1380,6 +1384,8 @@ export type Database = {
           journey_id?: string
           next_action_at?: string | null
           patient_id?: string
+          processing_token?: string | null
+          processing_until?: string | null
           retry_count?: number
           status?: string
         }
@@ -10159,6 +10165,27 @@ export type Database = {
           service: string
           totals: Json
         }[]
+      }
+      comms_claim_journey_enrollments: {
+        Args: { p_journey_id: string; p_limit: number; p_status: string }
+        Returns: {
+          current_node_id: string | null
+          enrolled_at: string
+          id: string
+          journey_id: string
+          next_action_at: string | null
+          patient_id: string
+          processing_token: string | null
+          processing_until: string | null
+          retry_count: number
+          status: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "comms_journey_enrollments"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       create_patient_portal_token: {
         Args: {

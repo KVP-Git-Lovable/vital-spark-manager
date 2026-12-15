@@ -1,17 +1,17 @@
-// The Journey execution engine. Cron-polled (Bearer LOVABLE_CRON_SECRET, see _shared/cron-auth.ts,
-// same posture as meta-token-refresh) and also triggered once, immediately, right after
-// comms-journey-actions activates a journey, so the first batch doesn't wait for the next tick.
+// The Journey execution engine. Activation wakes it immediately and each non-empty pass queues
+// another pass, so an audience larger than one batch keeps moving without waiting for a schedule.
+// A managed background schedule is the recovery path for retries, delays and interrupted workers.
 //
 // Each pass: enrol any audience newly due from a comms_journey_schedules row, then walk every
 // comms_journey_enrollments row that's due (next_action_at <= now()) one node forward through its
-// journey's canvas_data graph. There's no queue - just a polling sweep plus a status-webhook
-// fast-path (comms-whatsapp-status-webhook) for messages.
+// journey's canvas_data graph. A status-webhook fast-path records Twilio delivery updates.
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import { resolveAudience } from "../_shared/comms-audience.ts";
 import { computeNextRun } from "../_shared/comms-schedule.ts";
 import { sendWhatsAppTemplate, resolveTemplateVariables } from "../_shared/comms-whatsapp-send.ts";
 import { toE164IN } from "../_shared/comms-phone.ts";
+import { journeyRetryState, shouldContinueJourneyRun, MAX_RETRIES, RETRY_BACKOFF_MS } from "../_shared/comms-journey-run-state.ts";
 import {
   parseCanvas,
   nodeById,
@@ -29,8 +29,6 @@ const corsHeaders = {
 };
 
 const BATCH_SIZE = 50;
-const MAX_RETRIES = 3;
-const RETRY_BACKOFF_MS = 5 * 60_000;
 // If Twilio's status callback never arrives, don't leave a patient stuck forever.
 const PENDING_DELIVERY_SAFETY_MS = 24 * 3_600_000;
 
@@ -63,12 +61,36 @@ async function runScheduleSweep(admin: SupabaseClient) {
   }
 }
 
-async function completeEnrollment(admin: SupabaseClient, id: string) {
-  await admin.from("comms_journey_enrollments").update({ status: "completed" }).eq("id", id);
+/** Every worker write is guarded by its claim token. A slow, superseded worker cannot move a row
+ * that a later worker has already claimed. Clearing the lease also makes the row visible to retries. */
+async function updateClaimed(admin: SupabaseClient, enrollment: Row, values: Row) {
+  const { error } = await admin
+    .from("comms_journey_enrollments")
+    .update({ ...values, processing_token: null, processing_until: null })
+    .eq("id", enrollment.id)
+    .eq("processing_token", enrollment.processing_token);
+  if (error) throw new Error(error.message);
 }
 
-async function advanceTo(admin: SupabaseClient, enrollmentId: string, nodeId: string) {
-  await admin.from("comms_journey_enrollments").update({ current_node_id: nodeId, next_action_at: new Date().toISOString() }).eq("id", enrollmentId);
+async function completeEnrollment(admin: SupabaseClient, enrollment: Row) {
+  await updateClaimed(admin, enrollment, { status: "completed" });
+}
+
+async function advanceTo(admin: SupabaseClient, enrollment: Row, nodeId: string, nextActionAt = new Date()) {
+  await updateClaimed(admin, enrollment, {
+    status: "active",
+    current_node_id: nodeId,
+    next_action_at: nextActionAt.toISOString(),
+  });
+}
+
+async function retryOrFail(admin: SupabaseClient, enrollment: Row, retryStatus: "active" | "pending_delivery" = "active") {
+  const retry = journeyRetryState(enrollment.retry_count || 0);
+  await updateClaimed(admin, enrollment, {
+    status: retry.terminal ? "failed" : retryStatus,
+    retry_count: retry.retries,
+    next_action_at: retry.nextActionAt ?? enrollment.next_action_at,
+  });
 }
 
 async function processMessageNode(admin: SupabaseClient, journeyId: string, node: JourneyNode, enrollment: Row, supabaseUrl: string) {
@@ -77,7 +99,7 @@ async function processMessageNode(admin: SupabaseClient, journeyId: string, node
   const templateId = node.data.template_id as string | undefined;
 
   const fail = async (message: string) => {
-    await admin.from("comms_journey_message_log").upsert(
+    const { error: logError } = await admin.from("comms_journey_message_log").upsert(
       {
         journey_id: journeyId, enrollment_id: enrollment.id, patient_id: enrollment.patient_id,
         node_id: node.id, channel: "whatsapp", template_id: templateId ?? null,
@@ -85,20 +107,40 @@ async function processMessageNode(admin: SupabaseClient, journeyId: string, node
       },
       { onConflict: "enrollment_id,node_id,channel" },
     );
-    await admin.from("comms_journey_enrollments").update({ status: "failed" }).eq("id", enrollment.id);
+    if (logError) throw new Error(logError.message);
+    await updateClaimed(admin, enrollment, { status: "failed" });
   };
 
   if (!phone) return fail("No usable phone number for this patient");
   if (!templateId) return fail("Message step has no template selected");
 
-  const { data: tpl } = await admin.from("comms_whatsapp_templates").select("twilio_content_sid").eq("id", templateId).maybeSingle();
+  const { data: tpl, error: templateError } = await admin.from("comms_whatsapp_templates").select("twilio_content_sid").eq("id", templateId).maybeSingle();
+  if (templateError) throw new Error(templateError.message);
   if (!tpl?.twilio_content_sid) return fail("Template is not synced with Twilio yet");
+
+  // A queued row exists before the external call, so the logs show an attempted send even if the
+  // provider request fails. The same row is updated with the provider SID and every later status.
+  const { error: queuedError } = await admin.from("comms_journey_message_log").upsert(
+    {
+      journey_id: journeyId, enrollment_id: enrollment.id, patient_id: enrollment.patient_id,
+      node_id: node.id, channel: "whatsapp", template_id: templateId,
+      status: "queued", twilio_message_sid: null, delivery_status: null,
+      error_code: null, error_message: null, sent_at: new Date().toISOString(),
+    },
+    { onConflict: "enrollment_id,node_id,channel" },
+  );
+  if (queuedError) throw new Error(queuedError.message);
 
   const contentVariables = resolveTemplateVariables(node.data.variables as Record<string, string> | undefined, patient || {});
   const statusCallbackUrl = `${supabaseUrl}/functions/v1/comms-whatsapp-status-webhook`;
-  const result = await sendWhatsAppTemplate({ phoneE164: phone, twilioContentSid: tpl.twilio_content_sid, contentVariables, statusCallbackUrl });
+  let result: Awaited<ReturnType<typeof sendWhatsAppTemplate>>;
+  try {
+    result = await sendWhatsAppTemplate({ phoneE164: phone, twilioContentSid: tpl.twilio_content_sid, contentVariables, statusCallbackUrl });
+  } catch (e) {
+    result = { ok: false, error: e instanceof Error ? e.message : "WhatsApp provider request failed" };
+  }
 
-  await admin.from("comms_journey_message_log").upsert(
+  const { error: logError } = await admin.from("comms_journey_message_log").upsert(
     {
       journey_id: journeyId, enrollment_id: enrollment.id, patient_id: enrollment.patient_id,
       node_id: node.id, channel: "whatsapp", template_id: templateId,
@@ -107,26 +149,20 @@ async function processMessageNode(admin: SupabaseClient, journeyId: string, node
     },
     { onConflict: "enrollment_id,node_id,channel" },
   );
+  if (logError) throw new Error(logError.message);
 
   if (!result.ok) {
-    const retries = (enrollment.retry_count || 0) + 1;
-    if (retries >= MAX_RETRIES) {
-      await admin.from("comms_journey_enrollments").update({ status: "failed", retry_count: retries }).eq("id", enrollment.id);
-    } else {
-      await admin
-        .from("comms_journey_enrollments")
-        .update({ retry_count: retries, next_action_at: new Date(Date.now() + RETRY_BACKOFF_MS).toISOString() })
-        .eq("id", enrollment.id);
-    }
+    await retryOrFail(admin, enrollment);
     return;
   }
 
   // Normally comms-whatsapp-status-webhook advances this the moment Twilio confirms delivery/read.
   // next_action_at here is only the safety net if that callback never shows up.
-  await admin
-    .from("comms_journey_enrollments")
-    .update({ status: "pending_delivery", retry_count: 0, next_action_at: new Date(Date.now() + PENDING_DELIVERY_SAFETY_MS).toISOString() })
-    .eq("id", enrollment.id);
+  await updateClaimed(admin, enrollment, {
+    status: "pending_delivery",
+    retry_count: 0,
+    next_action_at: new Date(Date.now() + PENDING_DELIVERY_SAFETY_MS).toISOString(),
+  });
 }
 
 async function processDecisionNode(admin: SupabaseClient, canvas: CanvasData, node: JourneyNode, enrollment: Row) {
@@ -153,19 +189,19 @@ async function processDecisionNode(admin: SupabaseClient, canvas: CanvasData, no
     }
   }
   const next = nextNodeId(canvas, node.id, matched ? "yes" : "no");
-  if (next) await advanceTo(admin, enrollment.id, next);
-  else await completeEnrollment(admin, enrollment.id);
+  if (next) await advanceTo(admin, enrollment, next);
+  else await completeEnrollment(admin, enrollment);
 }
 
 async function processEnrollment(admin: SupabaseClient, journeyId: string, canvas: CanvasData, enrollment: Row, supabaseUrl: string) {
   const node = nodeById(canvas, enrollment.current_node_id) ?? findEntry(canvas);
-  if (!node) return completeEnrollment(admin, enrollment.id);
+  if (!node) return completeEnrollment(admin, enrollment);
 
   switch (node.type) {
     case "entry": {
       const next = nextNodeId(canvas, node.id);
-      if (next) await advanceTo(admin, enrollment.id, next);
-      else await completeEnrollment(admin, enrollment.id);
+      if (next) await advanceTo(admin, enrollment, next);
+      else await completeEnrollment(admin, enrollment);
       return;
     }
     case "message":
@@ -173,49 +209,78 @@ async function processEnrollment(admin: SupabaseClient, journeyId: string, canva
     case "delay": {
       const ms = Number(node.data.duration || 0) * DELAY_UNIT_MS[node.data.unit || "hours"];
       const next = nextNodeId(canvas, node.id);
-      if (!next) return completeEnrollment(admin, enrollment.id);
-      await admin
-        .from("comms_journey_enrollments")
-        .update({ current_node_id: next, next_action_at: new Date(Date.now() + ms).toISOString() })
-        .eq("id", enrollment.id);
+      if (!next) return completeEnrollment(admin, enrollment);
+      await advanceTo(admin, enrollment, next, new Date(Date.now() + ms));
       return;
     }
     case "decision":
       return processDecisionNode(admin, canvas, node, enrollment);
     case "exit":
     default:
-      return completeEnrollment(admin, enrollment.id);
+      return completeEnrollment(admin, enrollment);
   }
 }
 
-/** Anything still parked "pending_delivery" past its safety window: resolve it from the log we have. */
-async function revivePendingDeliveries(admin: SupabaseClient, journeyId: string, canvas: CanvasData) {
-  const { data: stale } = await admin
-    .from("comms_journey_enrollments")
-    .select("id, current_node_id")
-    .eq("journey_id", journeyId)
-    .eq("status", "pending_delivery")
-    .lte("next_action_at", new Date().toISOString())
-    .limit(200);
+async function claimEnrollments(admin: SupabaseClient, journeyId: string, status: "active" | "pending_delivery", limit: number) {
+  const { data, error } = await admin.rpc("comms_claim_journey_enrollments", {
+    p_journey_id: journeyId,
+    p_status: status,
+    p_limit: limit,
+  });
+  if (error) throw new Error(error.message);
+  return (data || []) as Row[];
+}
 
-  for (const enrollment of stale || []) {
-    const { data: log } = await admin
-      .from("comms_journey_message_log")
-      .select("status, delivery_status")
-      .eq("enrollment_id", enrollment.id)
-      .eq("node_id", enrollment.current_node_id)
-      .maybeSingle();
-    const s = String(log?.status || "").toLowerCase();
-    const d = String(log?.delivery_status || "").toLowerCase();
-    if (s === "failed" || d === "failed" || s === "undelivered" || d === "undelivered") {
-      await admin.from("comms_journey_enrollments").update({ status: "failed" }).eq("id", enrollment.id);
-      continue;
-    }
-    // Delivered/read/sent, or the callback genuinely never arrived - either way, move on rather
-    // than leaving the patient stuck forever.
-    const next = nextNodeId(canvas, enrollment.current_node_id);
-    if (next) await advanceTo(admin, enrollment.id, next);
-    else await completeEnrollment(admin, enrollment.id);
+async function patientsById(admin: SupabaseClient, enrollments: Row[]) {
+  const ids = [...new Set(enrollments.map((e) => e.patient_id as string))];
+  if (!ids.length) return new Map<string, Row>();
+  const { data, error } = await admin.from("patients").select("id, first_name, last_name, phone, last_visit_date").in("id", ids);
+  if (error) throw new Error(error.message);
+  return new Map((data || []).map((patient) => [patient.id, patient as Row]));
+}
+
+/** Resolve one claimed pending-delivery row from the latest callback state we have. */
+async function revivePendingDelivery(admin: SupabaseClient, canvas: CanvasData, enrollment: Row) {
+  const { data: log } = await admin
+    .from("comms_journey_message_log")
+    .select("status, delivery_status")
+    .eq("enrollment_id", enrollment.id)
+    .eq("node_id", enrollment.current_node_id)
+    .maybeSingle();
+  const s = String(log?.status || "").toLowerCase();
+  const d = String(log?.delivery_status || "").toLowerCase();
+  if (s === "failed" || d === "failed" || s === "undelivered" || d === "undelivered") {
+    await updateClaimed(admin, enrollment, { status: "failed" });
+    return;
+  }
+  // Delivered/read/sent, or the callback genuinely never arrived - either way, move on rather
+  // than leaving the patient stuck forever.
+  const next = nextNodeId(canvas, enrollment.current_node_id);
+  if (next) await advanceTo(admin, enrollment, next);
+  else await completeEnrollment(admin, enrollment);
+}
+
+function queueContinuation(supabaseUrl: string) {
+  const cronSecret = Deno.env.get("LOVABLE_CRON_SECRET");
+  if (!cronSecret) {
+    console.error("comms-process-journeys: cannot continue because LOVABLE_CRON_SECRET is not configured");
+    return;
+  }
+  const work = fetch(`${supabaseUrl}/functions/v1/comms-process-journeys`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${cronSecret}` },
+  }).then(async (response) => {
+    if (!response.ok) console.error("comms-process-journeys: continuation failed", response.status, await response.text());
+  }).catch((e) => console.error("comms-process-journeys: continuation request failed", e instanceof Error ? e.message : e));
+
+  // Keep the follow-up request alive after this response. The scheduled recovery pass remains the
+  // backstop if the isolate is stopped before the follow-up completes.
+  // @ts-ignore - EdgeRuntime is provided by Supabase Edge Runtime
+  if (typeof EdgeRuntime !== "undefined" && EdgeRuntime.waitUntil) {
+    // @ts-ignore - EdgeRuntime is provided by Supabase Edge Runtime
+    EdgeRuntime.waitUntil(work);
+  } else {
+    work.catch(() => undefined);
   }
 }
 
@@ -230,30 +295,47 @@ Deno.serve(async (req) => {
   try {
     await runScheduleSweep(admin);
 
-    const { data: journeys } = await admin.from("comms_journeys").select("id, canvas_data").eq("status", "active");
+    const { data: journeys, error: journeysError } = await admin.from("comms_journeys").select("id, canvas_data").eq("status", "active").order("id");
+    if (journeysError) throw new Error(journeysError.message);
     let processed = 0;
+    let failed = 0;
 
     for (const journey of journeys || []) {
       const canvas = parseCanvas(journey.canvas_data);
-      await revivePendingDeliveries(admin, journey.id, canvas);
 
-      const { data: enrollments } = await admin
-        .from("comms_journey_enrollments")
-        .select("*, patients(id, first_name, last_name, phone, last_visit_date)")
-        .eq("journey_id", journey.id)
-        .eq("status", "active")
-        .lte("next_action_at", new Date().toISOString())
-        .limit(BATCH_SIZE);
-
-      for (const row of enrollments || []) {
-        const patient = row.patients as Row | null;
-        const enrollment = { ...row, patients: patient ? { ...patient, phone_e164: toE164IN(patient.phone) } : null };
-        await processEnrollment(admin, journey.id, canvas, enrollment, supabaseUrl);
+      const stale = await claimEnrollments(admin, journey.id, "pending_delivery", 200);
+      for (const enrollment of stale) {
         processed++;
+        try {
+          await revivePendingDelivery(admin, canvas, enrollment);
+        } catch (e) {
+          failed++;
+          console.error("comms-process-journeys: pending-delivery recovery failed", enrollment.id, e instanceof Error ? e.message : e);
+          await retryOrFail(admin, enrollment, "pending_delivery").catch((retryError) => console.error("comms-process-journeys: could not release recovery claim", retryError));
+        }
+      }
+
+      const enrollments = await claimEnrollments(admin, journey.id, "active", BATCH_SIZE);
+      const patients = await patientsById(admin, enrollments);
+      for (const row of enrollments) {
+        const patient = patients.get(row.patient_id);
+        const enrollment = { ...row, patients: patient ? { ...patient, phone_e164: toE164IN(patient.phone) } : null };
+        processed++;
+        try {
+          await processEnrollment(admin, journey.id, canvas, enrollment, supabaseUrl);
+        } catch (e) {
+          failed++;
+          console.error("comms-process-journeys: enrollment failed", enrollment.id, e instanceof Error ? e.message : e);
+          await retryOrFail(admin, enrollment).catch((retryError) => console.error("comms-process-journeys: could not release enrollment claim", retryError));
+        }
       }
     }
 
-    return new Response(JSON.stringify({ ok: true, processed }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    // Any work done can expose more immediate work: another audience batch, or the next canvas node.
+    // An empty pass stops the chain; future retries/delays are covered by the recovery schedule.
+    if (shouldContinueJourneyRun(processed)) queueContinuation(supabaseUrl);
+
+    return new Response(JSON.stringify({ ok: true, processed, failed, continuation_queued: shouldContinueJourneyRun(processed) }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   } catch (e) {
     console.error("comms-process-journeys failed", e instanceof Error ? e.message : e);
     return new Response(JSON.stringify({ error: e instanceof Error ? e.message : "Unexpected error" }), {

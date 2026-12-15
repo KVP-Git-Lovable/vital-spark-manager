@@ -281,6 +281,13 @@
       "when": 1796808556928,
       "tag": "0039_allow_photo_preparation_results_to_be_saved",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797310053184,
+      "tag": "0040_make_journey_sending_continuous",
+      "breakpoints": true
     }
   ]
 }

@@ -88,6 +88,7 @@ import { Route as AppTaxMasterIndexRouteImport } from './routes/_app/tax-master/
 import { Route as AppTaxMasterIdRouteImport } from './routes/_app/tax-master/$id'
 import { Route as AppValidationRulesIndexRouteImport } from './routes/_app/validation-rules/index'
 import { Route as AppValidationRulesIdRouteImport } from './routes/_app/validation-rules/$id'
+import { Route as ApiPublicCommsJourneyRunnerRouteImport } from './routes/api/public/comms-journey-runner'
 import { Route as KnowledgeIdPatientRouteImport } from './routes/knowledge/$id/patient'
 import { Route as PortalDashboardIndexRouteImport } from './routes/portal/dashboard/index'
 import { Route as PortalDashboardTabRouteImport } from './routes/portal/dashboard/$tab'
@@ -512,6 +513,12 @@ const AppValidationRulesIdRoute = AppValidationRulesIdRouteImport.update({
   path: '/validation-rules/$id',
   getParentRoute: () => AppRoute,
 } as any)
+const ApiPublicCommsJourneyRunnerRoute =
+  ApiPublicCommsJourneyRunnerRouteImport.update({
+    id: '/api/public/comms-journey-runner',
+    path: '/api/public/comms-journey-runner',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const KnowledgeIdPatientRoute = KnowledgeIdPatientRouteImport.update({
   id: '/knowledge/$id/patient',
   path: '/knowledge/$id/patient',
@@ -726,6 +733,7 @@ export interface FileRoutesByFullPath {
   '/surveys/new': typeof AppSurveysNewRoute
   '/tax-master/$id': typeof AppTaxMasterIdRoute
   '/validation-rules/$id': typeof AppValidationRulesIdRoute
+  '/api/public/comms-journey-runner': typeof ApiPublicCommsJourneyRunnerRoute
   '/knowledge/$id/patient': typeof KnowledgeIdPatientRoute
   '/portal/dashboard/$tab': typeof PortalDashboardTabRoute
   '/shop/product/$id': typeof ShopProductIdRoute
@@ -831,6 +839,7 @@ export interface FileRoutesByTo {
   '/surveys/new': typeof AppSurveysNewRoute
   '/tax-master/$id': typeof AppTaxMasterIdRoute
   '/validation-rules/$id': typeof AppValidationRulesIdRoute
+  '/api/public/comms-journey-runner': typeof ApiPublicCommsJourneyRunnerRoute
   '/knowledge/$id/patient': typeof KnowledgeIdPatientRoute
   '/portal/dashboard/$tab': typeof PortalDashboardTabRoute
   '/shop/product/$id': typeof ShopProductIdRoute
@@ -939,6 +948,7 @@ export interface FileRoutesById {
   '/_app/surveys/new': typeof AppSurveysNewRoute
   '/_app/tax-master/$id': typeof AppTaxMasterIdRoute
   '/_app/validation-rules/$id': typeof AppValidationRulesIdRoute
+  '/api/public/comms-journey-runner': typeof ApiPublicCommsJourneyRunnerRoute
   '/knowledge/$id/patient': typeof KnowledgeIdPatientRoute
   '/portal/dashboard/$tab': typeof PortalDashboardTabRoute
   '/shop/product/$id': typeof ShopProductIdRoute
@@ -1047,6 +1057,7 @@ export interface FileRouteTypes {
     | '/surveys/new'
     | '/tax-master/$id'
     | '/validation-rules/$id'
+    | '/api/public/comms-journey-runner'
     | '/knowledge/$id/patient'
     | '/portal/dashboard/$tab'
     | '/shop/product/$id'
@@ -1152,6 +1163,7 @@ export interface FileRouteTypes {
     | '/surveys/new'
     | '/tax-master/$id'
     | '/validation-rules/$id'
+    | '/api/public/comms-journey-runner'
     | '/knowledge/$id/patient'
     | '/portal/dashboard/$tab'
     | '/shop/product/$id'
@@ -1259,6 +1271,7 @@ export interface FileRouteTypes {
     | '/_app/surveys/new'
     | '/_app/tax-master/$id'
     | '/_app/validation-rules/$id'
+    | '/api/public/comms-journey-runner'
     | '/knowledge/$id/patient'
     | '/portal/dashboard/$tab'
     | '/shop/product/$id'
@@ -1313,6 +1326,7 @@ export interface RootRouteChildren {
   PortalLoginRoute: typeof PortalLoginRoute
   PortalIndexRoute: typeof PortalIndexRoute
   DotlovableOauthConsentRoute: typeof DotlovableOauthConsentRoute
+  ApiPublicCommsJourneyRunnerRoute: typeof ApiPublicCommsJourneyRunnerRoute
   KnowledgeIdPatientRoute: typeof KnowledgeIdPatientRoute
   PortalDashboardTabRoute: typeof PortalDashboardTabRoute
   PortalDashboardIndexRoute: typeof PortalDashboardIndexRoute
@@ -1873,6 +1887,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppValidationRulesIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/api/public/comms-journey-runner': {
+      id: '/api/public/comms-journey-runner'
+      path: '/api/public/comms-journey-runner'
+      fullPath: '/api/public/comms-journey-runner'
+      preLoaderRoute: typeof ApiPublicCommsJourneyRunnerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/knowledge/$id/patient': {
       id: '/knowledge/$id/patient'
       path: '/knowledge/$id/patient'
@@ -2274,6 +2295,7 @@ const rootRouteChildren: RootRouteChildren = {
   PortalLoginRoute: PortalLoginRoute,
   PortalIndexRoute: PortalIndexRoute,
   DotlovableOauthConsentRoute: DotlovableOauthConsentRoute,
+  ApiPublicCommsJourneyRunnerRoute: ApiPublicCommsJourneyRunnerRoute,
   KnowledgeIdPatientRoute: KnowledgeIdPatientRoute,
   PortalDashboardTabRoute: PortalDashboardTabRoute,
   PortalDashboardIndexRoute: PortalDashboardIndexRoute,

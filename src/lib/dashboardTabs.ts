@@ -23,6 +23,7 @@ export const DASHBOARD_WIDGETS = [
   { key: "pending_invoices", label: "Pending Invoices" },
   { key: "revenue_by_service", label: "Revenue by Service" },
   { key: "appointment_trend", label: "Appointment Trend" },
+  { key: "attendance_trend", label: "Attendance Trend" },
 ];
 
 /** Dashboards are defined here (driven from the prompt), never edited in the UI. */
@@ -43,6 +44,7 @@ export const DEFAULT_DASHBOARDS: DashboardTab[] = [
       "charts",
       "revenue_by_service",
       "appointment_trend",
+      "attendance_trend",
     ],
   },
   {
@@ -58,7 +60,7 @@ export const DEFAULT_DASHBOARDS: DashboardTab[] = [
   {
     id: "team360",
     name: "Team 360",
-    widgets: ["staff_present", "staff_hours", "staff_late", "staff_missing_checkout"],
+    widgets: ["staff_present", "staff_hours", "staff_late", "staff_missing_checkout", "attendance_trend"],
   },
 ];
 

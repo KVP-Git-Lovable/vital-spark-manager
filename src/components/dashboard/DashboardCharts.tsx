@@ -57,6 +57,7 @@ interface ChartData {
   revenueByDate: { date: string; paid: number; invoiced: number }[];
   revenueByService?: NameValue[];
   appointmentsByDate?: { date: string; completed: number }[];
+  attendanceByDate?: { date: string; present: number; late: number }[];
 }
 
 interface Props {
@@ -66,6 +67,7 @@ interface Props {
   onChartClick: (type: string, key?: string) => void;
   showRevenueByService?: boolean;
   showAppointmentTrend?: boolean;
+  showAttendanceTrend?: boolean;
   /** False hides every revenue / payment-mode chart (billing-amounts permission). */
   showMoney?: boolean;
   /** Queries still in flight. Skeletons instead of "No data", and nothing hides. */
@@ -244,7 +246,7 @@ function HorizontalBarCard({
   );
 }
 
-export function DashboardCharts({ data, feedback, onChartClick, showRevenueByService, showAppointmentTrend, showMoney = true, loading }: Props) {
+export function DashboardCharts({ data, feedback, onChartClick, showRevenueByService, showAppointmentTrend, showAttendanceTrend, showMoney = true, loading }: Props) {
   const isMobile = useIsMobile();
   const { formatMoney, formatNumber } = useMoneyFormat();
   const money = (v: number, n: string) => [formatMoney(Number(v)), n] as [string, string];
@@ -286,6 +288,36 @@ export function DashboardCharts({ data, feedback, onChartClick, showRevenueBySer
       </ResponsiveContainer>
     </ChartCard>
   );
+
+  // Row 1 — Attendance Trend (conditional)
+  // Counted off each check-in, so the x-axis is the same one the other trends
+  // use: a single day reads as arrivals by hour, a month as headcount per day.
+  if (showAttendanceTrend && show(!data.attendanceByDate || data.attendanceByDate.every((d) => d.present === 0))) {
+    cards.push(
+      <ChartCard
+        key="attendance_trend"
+        title="Attendance Trend"
+        delay={nextDelay()}
+        loading={loading}
+        onClick={() => onChartClick("attendance_trend")}
+      >
+        <ResponsiveContainer width="100%" height={220}>
+          <LineChart data={data.attendanceByDate || []}>
+            <CartesianGrid className="stroke-muted" />
+            <XAxis dataKey="date" tick={{ fontSize: 11 }} />
+            <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+            <Tooltip />
+            <Legend wrapperStyle={{ fontSize: 11 }} formatter={(value) => <span className="text-muted-foreground">{value}</span>} />
+            <Line type="monotone" dataKey="present" name="Checked in" stroke="hsl(var(--primary))" strokeWidth={2} dot={{ r: 3 }} />
+            {/* Late is drawn dashed and in the warning token rather than a
+                second solid line: it is a subset of the one above it, and two
+                equal-weight lines invite reading them as separate totals. */}
+            <Line type="monotone" dataKey="late" name="Late" stroke="hsl(var(--warning))" strokeWidth={2} strokeDasharray="4 4" dot={{ r: 2 }} />
+          </LineChart>
+        </ResponsiveContainer>
+      </ChartCard>
+    );
+  }
 
   // Row 1 — Appointment Trend (conditional)
   if (showAppointmentTrend && show(!data.appointmentsByDate || data.appointmentsByDate.every((d) => d.completed === 0))) {

@@ -19,6 +19,10 @@ const ATTENDANCE = [
   "staff_hours",
   "staff_late",
   "staff_missing_checkout",
+  // The clinic asked for a GRAPH, not tiles. If this key ever drops off the
+  // dashboard the chart silently stops rendering, with nothing to show why -
+  // which is exactly how the tiles went missing in the first place.
+  "attendance_trend",
 ];
 
 describe("dashboard widgets", () => {

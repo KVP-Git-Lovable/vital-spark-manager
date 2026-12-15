@@ -4,14 +4,15 @@ import { DASHBOARD_WIDGETS, DEFAULT_DASHBOARDS } from "./dashboardTabs";
 /**
  * A widget that exists and is on no dashboard is invisible.
  *
- * That is exactly what happened to attendance: "Staff Present" was written,
- * registered, and listed only on Team 360 - so the clinic, who live on Clinic
- * 360, asked twice why their attendance cards were missing and there was
- * nothing on screen to suggest an answer. Nothing failed; it simply was not
- * there.
+ * That is how "Staff Present" went unnoticed: written, registered, and listed
+ * only on Team 360, while the clinic live on Clinic 360. Nothing failed; it
+ * simply was not there, and there was nothing on screen to suggest why.
  *
- * Two cheap checks close that: the keys a dashboard names must be real, and
- * the clinic's own dashboard must carry the attendance set.
+ * Attendance has since been taken off the clinic's dashboard altogether - the
+ * tiles first, then the graph - because the page was crowded and they wanted
+ * it back the way it was. The attendance REPORT at /reports is where those
+ * figures live now. What is pinned below is that the dashboard stays clear of
+ * them, and that no dashboard names a widget that does not exist.
  */
 const KEYS = new Set(DASHBOARD_WIDGETS.map((w) => w.key));
 
@@ -24,26 +25,23 @@ describe("dashboard widgets", () => {
     expect(unknown, unknown.join("\n")).toEqual([]);
   });
 
-  it("puts the attendance GRAPH on the dashboard the clinic actually uses", () => {
-    // A graph, not tiles: the tiles were built first, were not what was
-    // asked for, and were removed. This is the thing that has to be there.
+  it("keeps the clinic dashboard clear of attendance entirely", () => {
+    // Tiles and graph alike. They were added, looked at, and asked for
+    // removal; putting either back is a decision, not a tidy-up.
     const clinic = DEFAULT_DASHBOARDS.find((d) => d.id === "dr360");
     expect(clinic, "Clinic 360 Dashboard is missing").toBeTruthy();
-    expect(clinic!.widgets, "attendance_trend is not on Clinic 360").toContain("attendance_trend");
-  });
-
-  it("keeps the clinic dashboard free of attendance tiles", () => {
-    // They asked for the graph instead, having found the page crowded.
-    const clinic = DEFAULT_DASHBOARDS.find((d) => d.id === "dr360")!;
-    for (const tile of ["staff_present", "staff_hours", "staff_late", "staff_missing_checkout"]) {
-      expect(clinic.widgets, `${tile} is back on Clinic 360`).not.toContain(tile);
+    for (const key of [
+      "staff_present", "staff_hours", "staff_late", "staff_missing_checkout", "attendance_trend",
+    ]) {
+      expect(clinic!.widgets, `${key} is back on Clinic 360`).not.toContain(key);
     }
   });
 
   it("leaves Team 360 its own Staff Present tile, which predates all this", () => {
+    // Never part of what was asked to go: it was there before, on its own
+    // dashboard, and was not deleted on the way past.
     const team = DEFAULT_DASHBOARDS.find((d) => d.id === "team360")!;
     expect(team.widgets).toContain("staff_present");
-    expect(team.widgets).toContain("attendance_trend");
   });
 
   it("gives every registered widget a label, since that is what a chooser shows", () => {

@@ -4,7 +4,7 @@ import { useState, useMemo, useEffect } from "react";
 import { Users, Calendar, IndianRupee, UserCheck, Clock, Receipt, ClipboardList, AlertCircle, Megaphone, Pin, PinOff } from "lucide-react";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { isoToIst } from "@/lib/istTime";
-import { attendanceDashboardStats, countsAsLate, minutesLate } from "@/lib/attendanceReport";
+import { attendanceDashboardStats } from "@/lib/attendanceReport";
 import { DashboardFilters, DATE_RANGE_OPTIONS } from "@/components/dashboard/DashboardFilters";
 import { DashboardCharts } from "@/components/dashboard/DashboardCharts";
 import { PinnedReports } from "@/components/dashboard/PinnedReports";
@@ -480,35 +480,13 @@ const ClinicDashboard = () => {
       completed: completedByBucket[k],
     }));
 
-    // Attendance Trend - the same buckets again, so every trend on this page
-    // reads against one x-axis. Counted off check_in_time, so a single day
-    // becomes arrivals by hour (when the clinic actually came in) and a month
-    // becomes headcount per day, from one rule rather than two charts.
-    const presentByBucket: Record<string, number> = {};
-    const lateByBucket: Record<string, number> = {};
-    Object.keys(paidByBucket).forEach((k) => { presentByBucket[k] = 0; lateByBucket[k] = 0; });
-    (todayAttendance as any[]).forEach((a) => {
-      if (!a.check_in_time) return;
-      const k = bucketKey(new Date(a.check_in_time));
-      if (presentByBucket[k] === undefined) return;
-      presentByBucket[k] += 1;
-      // The clinic's own grace, against each person's own shift - the same
-      // rule the tiles above count by.
-      if (countsAsLate(minutesLate(a.check_in_time, a.staff?.work_start_time))) lateByBucket[k] += 1;
-    });
-    const attendanceByDate = Object.keys(presentByBucket).map((k) => ({
-      date: labelByBucket[k],
-      present: presentByBucket[k],
-      late: lateByBucket[k],
-    }));
-
     const revenueByService = Object.entries(serviceRevenue)
       .map(([name, value]) => ({ name, value: Math.round(value) }))
       .filter((d) => d.value > 0)
       .sort((a, b) => b.value - a.value)
       .slice(0, 10);
 
-    return { appointmentStatus, appointmentsByDr, revenueByDr, revenueByPaymentMode, revenueByDate, revenueByService, appointmentsByDate, attendanceByDate };
+    return { appointmentStatus, appointmentsByDr, revenueByDr, revenueByPaymentMode, revenueByDate, revenueByService, appointmentsByDate };
   }, [filtered, filteredInvoices, billedApptIds, start, end, todayAttendance]);
 
   // The same npsBreakdown the Patient Feedback report reads, so the card and the
@@ -750,7 +728,6 @@ const ClinicDashboard = () => {
           onChartClick={handleChartClick}
           showRevenueByService={shows("revenue_by_service")}
           showAppointmentTrend={shows("appointment_trend")}
-          showAttendanceTrend={shows("attendance_trend")}
           showMoney={canSeeBilling}
           loading={chartsLoading}
         />

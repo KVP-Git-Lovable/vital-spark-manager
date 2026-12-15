@@ -10,12 +10,13 @@ import {
   useRouter,
   useLinkProps,
   Link as TSLink,
-  Navigate as TSNavigate,
   Outlet as TSOutlet,
 } from "@tanstack/react-router";
 import {
   useMemo,
   useCallback,
+  useEffect,
+  useRef,
   forwardRef,
   type ComponentProps,
   type CSSProperties,
@@ -164,16 +165,20 @@ export const Link = forwardRef<HTMLAnchorElement, LinkProps>(function Link(
 // ---------- Navigate ----------
 
 export function Navigate({ to, replace, state }: { to: string; replace?: boolean; state?: unknown }) {
-  const { pathname, search, hash } = parseTo(to);
-  return (
-    <TSNavigate
-      to={pathname as never}
-      {...(search ? { search: search as never } : {})}
-      {...(hash ? { hash } : {})}
-      {...(state !== undefined ? { state: state as never } : {})}
-      {...(replace !== undefined ? { replace } : {})}
-    />
-  );
+  const navigate = useNavigate();
+  const lastTarget = useRef<string | null>(null);
+
+  // TanStack's Navigate uses a layout effect. During the initial authenticated
+  // app render that can restart the navigation before the next route commits,
+  // leaving the loading screen up with the renderer stuck at full CPU. Defer the
+  // same navigation to an effect, and only run it once for each destination.
+  useEffect(() => {
+    if (lastTarget.current === to) return;
+    lastTarget.current = to;
+    navigate(to, { replace, state });
+  }, [navigate, to, replace, state]);
+
+  return null;
 }
 
 // ---------- Outlet ----------

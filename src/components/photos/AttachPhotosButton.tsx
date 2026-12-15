@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { attachmentStoragePath } from "@/lib/attachmentPath";
 import { uploadFailureMessage, uploadSuccessMessage, type FailedUpload } from "@/lib/uploadSummary";
 import { hashImageFile } from "@/lib/photoHashImage";
+import { shrinkForUpload } from "@/lib/shrinkPhoto";
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 
@@ -55,8 +56,14 @@ export function AttachPhotosButton({ patientId, appointmentId, procedureId, size
         // path used: in a loop several files land in the same millisecond and
         // Supabase rejects the duplicate key. The URL keeps the
         // /patient-photos/ prefix the delete paths split on.
-        const filePath = attachmentStoragePath(patientId, file.name, index);
-        const { error: uploadError } = await supabase.storage.from("patient-photos").upload(filePath, file);
+        // Shrunk first, so a phone full of 4 MB camera files does not become
+        // a minute of waiting per photo on the clinic's uplink. The original
+        // comes straight back when nothing can be gained.
+        const { file: toUpload } = await shrinkForUpload(file);
+        const filePath = attachmentStoragePath(patientId, toUpload.name, index);
+        const { error: uploadError } = await supabase.storage
+          .from("patient-photos")
+          .upload(filePath, toUpload, { contentType: toUpload.type || undefined });
         if (uploadError) throw uploadError;
 
         const photoUrl = `${SUPABASE_URL}/storage/v1/object/public/patient-photos/${filePath}`;
@@ -64,7 +71,7 @@ export function AttachPhotosButton({ patientId, appointmentId, procedureId, size
         // from a copy of itself - see src/lib/photoHash.ts. Never allowed to
         // fail an upload: an image the browser cannot decode saves with a null
         // and the backfill in Settings picks it up afterwards.
-        const phash = await hashImageFile(file);
+        const phash = await hashImageFile(toUpload);
         const { error } = await supabase.from("patient_photos").insert({
           patient_id: patientId,
           appointment_id: appointmentId || null,

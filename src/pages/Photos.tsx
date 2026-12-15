@@ -44,6 +44,8 @@ import { applyFilters as applyListFilters, type ListView } from "@/lib/listViews
 import { PHOTO_VIEW_FIELDS, DEFAULT_PHOTO_VIEW_COLUMNS } from "@/lib/listViews/photoFields";
 import { appointmentPatientName } from "@/lib/appointmentPatientName";
 import { hashImageFile } from "@/lib/photoHashImage";
+import { shrinkForUpload } from "@/lib/shrinkPhoto";
+import { fileExtension } from "@/lib/attachmentPath";
 import { PhotoNoteField } from "@/components/patients/PhotoNoteField";
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
@@ -171,19 +173,25 @@ const Photos = () => {
     mutationFn: async () => {
       if (!selectedFile || !patientId) throw new Error("Select a patient and photo");
 
-      const ext = selectedFile.name.split(".").pop();
-      const fileName = `${patientId}/${Date.now()}.${ext}`;
+      // Smaller before it goes anywhere: a 6.7 MB camera file is a minute-long
+      // single request on the clinic's uplink, which is both the wait and the
+      // retry. Returns the original untouched when it cannot help.
+      const { file: toUpload } = await shrinkForUpload(selectedFile);
+
+      // fileExtension rather than split(".").pop(): a camera file can arrive
+      // with no extension at all, and that produced a key ending in a bare dot.
+      const fileName = `${patientId}/${Date.now()}.${fileExtension(toUpload.name)}`;
 
       const { error: uploadError } = await supabase.storage
         .from("patient-photos")
-        .upload(fileName, selectedFile);
+        .upload(fileName, toUpload, { contentType: toUpload.type || undefined });
       if (uploadError) throw uploadError;
 
       const photoUrl = `${SUPABASE_URL}/storage/v1/object/public/patient-photos/${fileName}`;
 
       // Fingerprint it on the way in, so Photos search can find this picture
       // again from a copy. A decode failure is not an upload failure.
-      const phash = await hashImageFile(selectedFile);
+      const phash = await hashImageFile(toUpload);
 
       const { error } = await supabase.from("patient_photos").insert({
         patient_id: patientId,

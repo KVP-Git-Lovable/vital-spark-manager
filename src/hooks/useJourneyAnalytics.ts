@@ -24,7 +24,13 @@ async function fetchAllPaged<T>(build: (from: number, to: number) => PromiseLike
   return out;
 }
 
-export function useJourneyAnalytics(journeyId: string, range: { from: Date; to: Date } | undefined, live: boolean) {
+export function useJourneyAnalytics(
+  journeyId: string,
+  range: { from: Date; to: Date } | undefined,
+  live: boolean,
+  /** The services this journey offers; revenue counts only these when given. */
+  offerServiceIds: string[] = [],
+) {
   const refetchInterval = live ? 5000 : false;
 
   const messages = useQuery({
@@ -76,7 +82,7 @@ export function useJourneyAnalytics(journeyId: string, range: { from: Date; to: 
         const chunk = patientIds.slice(i, i + 200);
         const [a, inv] = await Promise.all([
           supabase.from("appointments").select("patient_id, created_at").in("patient_id", chunk),
-          supabase.from("invoices").select("patient_id, created_at, paid_amount").in("patient_id", chunk),
+          supabase.from("invoices").select("patient_id, created_at, paid_amount, total_amount, line_items").in("patient_id", chunk),
         ]);
         if (a.error) throw a.error;
         if (inv.error) throw inv.error;
@@ -87,6 +93,8 @@ export function useJourneyAnalytics(journeyId: string, range: { from: Date; to: 
     },
   });
 
+  // Joined, so a new array of the same ids does not redo the whole thing.
+  const offerIdsKey = offerServiceIds.join(",");
   const result = useMemo(
     () =>
       computeJourneyAnalytics({
@@ -94,9 +102,10 @@ export function useJourneyAnalytics(journeyId: string, range: { from: Date; to: 
         enrollments: enrollments.data ?? [],
         appointments: conversions.data?.appointments ?? [],
         invoices: conversions.data?.invoices ?? [],
+        offerServiceIds: offerIdsKey ? offerIdsKey.split(",") : [],
         range,
       }),
-    [messages.data, enrollments.data, conversions.data, range]
+    [messages.data, enrollments.data, conversions.data, range, offerIdsKey]
   );
 
   return { ...result, isLoading: messages.isLoading || enrollments.isLoading, isError: messages.isError || enrollments.isError };

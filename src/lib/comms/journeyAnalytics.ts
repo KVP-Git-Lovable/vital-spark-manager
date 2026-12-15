@@ -1,3 +1,4 @@
+import { offerRevenueOf } from "@/lib/comms/offerRevenue";
 // Pure analytics maths for the Journey Analytics page. No React, no database: the page feeds in rows.
 // Dates are bucketed in IST (the clinic's timezone) rather than the viewer's browser time.
 
@@ -28,6 +29,10 @@ export interface AnalyticsInvoice {
   patient_id: string | null;
   created_at: string;
   paid_amount: number | null;
+  /** Needed to scale an offer line by the share of the bill that was paid. */
+  total_amount?: number | string | null;
+  /** Carries service_id per line, which is how an offer is recognised. */
+  line_items?: unknown;
 }
 
 export interface AnalyticsInput {
@@ -35,6 +40,16 @@ export interface AnalyticsInput {
   enrollments: AnalyticsEnrollment[];
   appointments: AnalyticsAppointment[];
   invoices: AnalyticsInvoice[];
+  /**
+   * The services this journey is actually selling.
+   *
+   * Given any, revenue counts ONLY those lines - so a birthday campaign
+   * offering a Hydrafacial stops counting the consultation a messaged patient
+   * happened to pay for the same afternoon. Left empty, every paid invoice
+   * counts as before, and `offerTracked` says which of the two you are
+   * looking at so the screen can label it honestly.
+   */
+  offerServiceIds?: string[];
   range?: { from: Date; to: Date };
 }
 
@@ -85,6 +100,8 @@ export interface JourneyAnalyticsResult {
     bookings: number;
     conversionRate: number;
     revenue: number;
+    /** True when revenue counts only the journey's offer services. */
+    offerTracked: boolean;
     avgInvoiceValue: number;
     revenuePerPatient: number;
     messagesSent: number;
@@ -158,9 +175,13 @@ export function computeJourneyAnalytics(input: AnalyticsInput): JourneyAnalytics
       bookingTimes.push({ person: a.patient_id, t });
     }
   }
+  const offerServiceIds = input.offerServiceIds ?? [];
+  const offerTracked = offerServiceIds.length > 0;
   const paid: { person: string; t: number; amount: number }[] = [];
   for (const inv of input.invoices) {
-    const amount = Number(inv.paid_amount || 0);
+    // With an offer named, only the offer's own lines count; without one this
+    // stays the whole paid invoice, as it always was.
+    const amount = offerTracked ? offerRevenueOf(inv, offerServiceIds) : Number(inv.paid_amount || 0);
     if (!inv.patient_id || amount <= 0 || !reached.has(inv.patient_id)) continue;
     const t = new Date(inv.created_at).getTime();
     if (t >= firstSent.get(inv.patient_id)!) paid.push({ person: inv.patient_id, t, amount });
@@ -257,6 +278,7 @@ export function computeJourneyAnalytics(input: AnalyticsInput): JourneyAnalytics
       bookings: bookingTimes.length,
       conversionRate: pct(bookedPeople.size, entered),
       revenue,
+      offerTracked,
       avgInvoiceValue: paid.length ? revenue / paid.length : 0,
       revenuePerPatient: payingPeople.size ? revenue / payingPeople.size : 0,
       messagesSent: messages.length,

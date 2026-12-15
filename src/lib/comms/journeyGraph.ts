@@ -15,6 +15,14 @@ export interface JourneyNodeData {
   template_body?: string;
   /** "1" -> clinic token name, overriding the template's own variable_map */
   variables?: Record<string, string>;
+  /**
+   * The services this message is offering.
+   *
+   * Journey analytics counts revenue from these lines only. Without it the
+   * Revenue Generated tile adds up every paid invoice from anyone messaged,
+   * which reads as the campaign's doing and usually is not.
+   */
+  offer_service_ids?: string[];
   // delay
   duration?: number;
   unit?: DelayUnit;

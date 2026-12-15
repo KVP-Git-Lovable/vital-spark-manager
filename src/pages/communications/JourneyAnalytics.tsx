@@ -3,6 +3,7 @@ import type { JSX } from "react";
 import { Link, useNavigate, useParams } from "@/lib/router-compat";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
+import { parseCanvas } from "@/lib/comms/journeyGraph";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -61,7 +62,18 @@ export default function JourneyAnalytics() {
     queryFn: async () => (await supabase.from("comms_journeys").select("*").eq("id", id).maybeSingle()).data,
   });
   const isActive = journey?.status === "active";
-  const ja = useJourneyAnalytics(id, range, isActive);
+  // What this journey is selling, taken from its message nodes. Revenue below
+  // counts only these services, so a consultation a messaged patient happened
+  // to pay for does not read as the campaign's doing.
+  const offerServiceIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const n of parseCanvas(journey?.canvas_data).nodes) {
+      if (n.type !== "message") continue;
+      for (const sid of (n.data?.offer_service_ids as string[] | undefined) ?? []) if (sid) ids.add(sid);
+    }
+    return Array.from(ids).sort();
+  }, [journey?.canvas_data]);
+  const ja = useJourneyAnalytics(id, range, isActive, offerServiceIds);
   const k = ja.kpis;
 
   const toggle = useMutation({
@@ -180,7 +192,20 @@ export default function JourneyAnalytics() {
           <KpiTile label="Click Rate" untracked icon={<MousePointer className="h-4 w-4" />} />
           <KpiTile label="Reply Rate" untracked icon={<MessageSquare className="h-4 w-4" />} />
           <KpiTile label="Conversion Rate" value={`${k.conversionRate.toFixed(2)}%`} icon={<Target className="h-4 w-4" />} hint="Patients who booked an appointment after their first message" />
-          <KpiTile label="Revenue Generated" value={inr(k.revenue)} accent="text-success" icon={<DollarSign className="h-4 w-4" />} hint="Paid invoices after the first message" />
+          <KpiTile
+            label="Revenue Generated"
+            value={inr(k.revenue)}
+            accent="text-success"
+            icon={<DollarSign className="h-4 w-4" />}
+            // Which question the figure answers, on the tile. Without an offer
+            // service it is every paid invoice, which reads as the campaign's
+            // doing and is not.
+            hint={
+              k.offerTracked
+                ? "Only this journey's offer services, after the first message"
+                : "Every paid invoice after the first message — set the offer service on the message step to count only the offer"
+            }
+          />
           <KpiTile label="Appointments Booked" value={num(k.bookings)} icon={<CalendarCheck className="h-4 w-4" />} />
           <KpiTile label="Avg Invoice Value" value={inr(k.avgInvoiceValue)} />
           <KpiTile label="Opted Out" untracked />

@@ -13,6 +13,9 @@ import {
   type JourneyNodeData,
 } from "@/lib/comms/journeyGraph";
 import { VARIABLE_GROUPS } from "@/lib/comms/templateVariables";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { Checkbox } from "@/components/ui/checkbox";
 
 export interface ApprovedTemplate {
   id: string;
@@ -23,6 +26,20 @@ export interface ApprovedTemplate {
 }
 
 const allTokens = VARIABLE_GROUPS.flatMap((g) => g.variables);
+
+/** Every service, for the offer picker. Cached: the list barely moves. */
+function useServiceOptions() {
+  const { data = [] } = useQuery({
+    queryKey: ["journey-offer-services"],
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("services").select("id, name").order("name");
+      if (error) throw error;
+      return (data ?? []) as { id: string; name: string }[];
+    },
+  });
+  return data;
+}
 
 export function NodePropertyPanel({
   node,
@@ -38,6 +55,7 @@ export function NodePropertyPanel({
   onDelete: () => void;
 }) {
   const d = node.data;
+  const services = useServiceOptions();
   const placeholders = d.template_body ? Array.from(new Set(Array.from(d.template_body.matchAll(/\{\{(\d+)\}\}/g)).map((m) => m[1]))) : [];
 
   const pickTemplate = (id: string) => {
@@ -116,6 +134,44 @@ export function NodePropertyPanel({
                     {!d.variables?.[n] && <p className="mt-1 text-xs text-destructive">Required — a blank would be sent otherwise.</p>}
                   </div>
                 ))}
+
+                {/* What this message is selling.
+                    Journey analytics counts revenue from these services only.
+                    Without it the Revenue Generated tile adds up every paid
+                    invoice from anyone messaged - which for the birthday
+                    campaign was two consultations and no Hydrafacial. */}
+                <div>
+                  <Label className="text-xs">Offer services</Label>
+                  <p className="mb-1.5 mt-0.5 text-[11px] text-muted-foreground">
+                    Revenue on the analytics screen counts only these. Leave empty and every paid
+                    invoice from a messaged patient is counted instead.
+                  </p>
+                  <div className="max-h-44 space-y-1 overflow-y-auto rounded-md border p-2">
+                    {services.length === 0 && (
+                      <p className="p-1 text-xs text-muted-foreground">No services found.</p>
+                    )}
+                    {services.map((svc) => {
+                      const chosen = (d.offer_service_ids ?? []).includes(svc.id);
+                      return (
+                        <label key={svc.id} className="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 text-xs hover:bg-muted/60">
+                          <Checkbox
+                            checked={chosen}
+                            disabled={readOnly}
+                            onCheckedChange={(v) => {
+                              const current = d.offer_service_ids ?? [];
+                              onChange({
+                                offer_service_ids: v === true
+                                  ? [...current, svc.id]
+                                  : current.filter((x) => x !== svc.id),
+                              });
+                            }}
+                          />
+                          <span className="min-w-0 truncate">{svc.name}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             )}
           </>

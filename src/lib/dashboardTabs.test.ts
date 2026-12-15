@@ -14,16 +14,6 @@ import { DASHBOARD_WIDGETS, DEFAULT_DASHBOARDS } from "./dashboardTabs";
  * the clinic's own dashboard must carry the attendance set.
  */
 const KEYS = new Set(DASHBOARD_WIDGETS.map((w) => w.key));
-const ATTENDANCE = [
-  "staff_present",
-  "staff_hours",
-  "staff_late",
-  "staff_missing_checkout",
-  // The clinic asked for a GRAPH, not tiles. If this key ever drops off the
-  // dashboard the chart silently stops rendering, with nothing to show why -
-  // which is exactly how the tiles went missing in the first place.
-  "attendance_trend",
-];
 
 describe("dashboard widgets", () => {
   it("names only widgets that exist", () => {
@@ -34,17 +24,26 @@ describe("dashboard widgets", () => {
     expect(unknown, unknown.join("\n")).toEqual([]);
   });
 
-  it("puts the attendance cards on the dashboard the clinic actually uses", () => {
+  it("puts the attendance GRAPH on the dashboard the clinic actually uses", () => {
+    // A graph, not tiles: the tiles were built first, were not what was
+    // asked for, and were removed. This is the thing that has to be there.
     const clinic = DEFAULT_DASHBOARDS.find((d) => d.id === "dr360");
     expect(clinic, "Clinic 360 Dashboard is missing").toBeTruthy();
-    for (const key of ATTENDANCE) {
-      expect(clinic!.widgets, `${key} is not on Clinic 360`).toContain(key);
+    expect(clinic!.widgets, "attendance_trend is not on Clinic 360").toContain("attendance_trend");
+  });
+
+  it("keeps the clinic dashboard free of attendance tiles", () => {
+    // They asked for the graph instead, having found the page crowded.
+    const clinic = DEFAULT_DASHBOARDS.find((d) => d.id === "dr360")!;
+    for (const tile of ["staff_present", "staff_hours", "staff_late", "staff_missing_checkout"]) {
+      expect(clinic.widgets, `${tile} is back on Clinic 360`).not.toContain(tile);
     }
   });
 
-  it("keeps them on Team 360 as well, where they started", () => {
-    const team = DEFAULT_DASHBOARDS.find((d) => d.id === "team360");
-    for (const key of ATTENDANCE) expect(team!.widgets).toContain(key);
+  it("leaves Team 360 its own Staff Present tile, which predates all this", () => {
+    const team = DEFAULT_DASHBOARDS.find((d) => d.id === "team360")!;
+    expect(team.widgets).toContain("staff_present");
+    expect(team.widgets).toContain("attendance_trend");
   });
 
   it("gives every registered widget a label, since that is what a chooser shows", () => {

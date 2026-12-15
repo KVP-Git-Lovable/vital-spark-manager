@@ -1,12 +1,10 @@
 import { Button } from "@/components/ui/button";
 import { AppLoadingScreen } from "@/components/shared/AppLoadingScreen";
 import { useState, useMemo, useEffect } from "react";
-import { Users, Calendar, IndianRupee, UserCheck, Clock, Receipt, ClipboardList, AlertCircle, Megaphone, Pin, PinOff, AlarmClock, LogOut } from "lucide-react";
+import { Users, Calendar, IndianRupee, UserCheck, Clock, Receipt, ClipboardList, AlertCircle, Megaphone, Pin, PinOff } from "lucide-react";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { isoToIst } from "@/lib/istTime";
-import {
-  attendanceDashboardStats, countsAsLate, formatHours, minutesLate, LATE_GRACE_MINUTES,
-} from "@/lib/attendanceReport";
+import { attendanceDashboardStats, countsAsLate, minutesLate } from "@/lib/attendanceReport";
 import { DashboardFilters, DATE_RANGE_OPTIONS } from "@/components/dashboard/DashboardFilters";
 import { DashboardCharts } from "@/components/dashboard/DashboardCharts";
 import { PinnedReports } from "@/components/dashboard/PinnedReports";
@@ -727,56 +725,6 @@ const ClinicDashboard = () => {
         {shows("staff_present") && (
           <div className="cursor-pointer h-full" onClick={() => navigate("/reports/attendance")}>
             <StatCard title="Staff Present" value={`${checkedInStaff}`} change={dateLabel} changeType="neutral" icon={UserCheck} iconColor="bg-warning/10 text-warning" delay={0.24} loading={attendanceLoading} />
-          </div>
-        )}
-        {shows("staff_hours") && (
-          <div className="cursor-pointer h-full" onClick={() => navigate("/reports/attendance")}>
-            <StatCard
-              title="Hours Worked"
-              value={formatHours(attendance.hours)}
-              // Said on the tile, because a total that quietly leaves out a
-              // ninth of the days is worse than no total at all.
-              change={
-                attendance.stillWorking > 0
-                  ? `${dateLabel} · ${attendance.stillWorking} still working`
-                  : attendance.missingCheckout > 0
-                    ? `${dateLabel} · excludes ${attendance.missingCheckout} with no check-out`
-                    : dateLabel
-              }
-              changeType="neutral"
-              icon={Clock}
-              iconColor="bg-info/10 text-info"
-              delay={0.26}
-              loading={attendanceLoading}
-            />
-          </div>
-        )}
-        {shows("staff_late") && (
-          <div className="cursor-pointer h-full" onClick={() => navigate("/reports/attendance")}>
-            <StatCard
-              title="Late Arrivals"
-              value={`${attendance.late}`}
-              change={`over ${LATE_GRACE_MINUTES} min past their own shift`}
-              changeType="neutral"
-              icon={AlarmClock}
-              iconColor="bg-warning/10 text-warning"
-              delay={0.28}
-              loading={attendanceLoading}
-            />
-          </div>
-        )}
-        {shows("staff_missing_checkout") && (
-          <div className="cursor-pointer h-full" onClick={() => navigate("/reports/attendance")}>
-            <StatCard
-              title="Missing Check-out"
-              value={`${attendance.missingCheckout}`}
-              change={`${dateLabel} · hours that can never be counted`}
-              changeType={attendance.missingCheckout > 0 ? "negative" : "positive"}
-              icon={LogOut}
-              iconColor="bg-destructive/10 text-destructive"
-              delay={0.3}
-              loading={attendanceLoading}
-            />
           </div>
         )}
         {shows("active_campaigns") && (

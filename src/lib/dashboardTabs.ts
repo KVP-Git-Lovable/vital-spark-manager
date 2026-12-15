@@ -11,9 +11,6 @@ export const DASHBOARD_WIDGETS = [
   { key: "appointments_completed", label: "Billed Appointments" },
   { key: "revenue", label: "Revenue" },
   { key: "staff_present", label: "Staff Present" },
-  { key: "staff_hours", label: "Hours Worked" },
-  { key: "staff_late", label: "Late Arrivals" },
-  { key: "staff_missing_checkout", label: "Missing Check-out" },
   { key: "new_patients", label: "New Patients Added" },
   { key: "total_patients", label: "Total Patients" },
   { key: "active_campaigns", label: "Active Campaigns" },
@@ -36,10 +33,6 @@ export const DEFAULT_DASHBOARDS: DashboardTab[] = [
       "appointments_confirmed",
       "appointments_completed",
       "revenue",
-      "staff_present",
-      "staff_hours",
-      "staff_late",
-      "staff_missing_checkout",
       "pinned_reports",
       "charts",
       "revenue_by_service",
@@ -60,7 +53,7 @@ export const DEFAULT_DASHBOARDS: DashboardTab[] = [
   {
     id: "team360",
     name: "Team 360",
-    widgets: ["staff_present", "staff_hours", "staff_late", "staff_missing_checkout", "attendance_trend"],
+    widgets: ["staff_present", "attendance_trend"],
   },
 ];
 

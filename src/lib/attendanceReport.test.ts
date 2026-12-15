@@ -8,6 +8,7 @@ import {
   attendanceCards,
   attendanceFootnotes,
   leaveCards,
+  attendanceDashboardStats,
   type AttendanceReportRow,
 } from "./attendanceReport";
 
@@ -246,5 +247,86 @@ describe("leaveCards", () => {
 
   it("gives four cards, one grid row", () => {
     expect(leaveCards(rows).length).toBe(4);
+  });
+});
+
+describe("attendanceDashboardStats", () => {
+  /** 10:00 IST shift; these instants are IST wall-clock times in UTC. */
+  const shift = { work_start_time: "10:00:00" };
+  const TODAY = "2026-12-11";
+  const day = (over: Record<string, unknown> = {}) => ({
+    staff_id: "s1",
+    date: TODAY,
+    check_in_time: "2026-12-11T04:30:00+00:00", // 10:00 IST, on the dot
+    check_out_time: "2026-12-11T13:00:00+00:00", // 18:30 IST
+    staff: shift,
+    ...over,
+  });
+
+  it("counts people, not rows", () => {
+    // A month where one person attended twenty days is one person present.
+    const rows = [day(), day(), day({ staff_id: "s2" })];
+    expect(attendanceDashboardStats(rows, TODAY).present).toBe(2);
+  });
+
+  it("adds up only the hours somebody can actually count", () => {
+    const rows = [day(), day({ check_out_time: null, date: "2026-12-01" })];
+    const out = attendanceDashboardStats(rows, TODAY);
+    expect(out.hours).toBe(8.5);
+    expect(out.missingCheckout).toBe(1);
+  });
+
+  it("calls an open day TODAY still working, not a missing check-out", () => {
+    // At eleven in the morning everybody is open. Flagging that red every
+    // day would be alarming and wrong - they are simply at work.
+    const out = attendanceDashboardStats([day({ check_out_time: null })], TODAY);
+    expect(out.stillWorking).toBe(1);
+    expect(out.missingCheckout).toBe(0);
+  });
+
+  it("calls an open day in the PAST a missing check-out", () => {
+    // Nobody is going back to close it, so those hours are gone for good.
+    const out = attendanceDashboardStats([day({ check_out_time: null, date: "2026-12-01" })], TODAY);
+    expect(out.missingCheckout).toBe(1);
+    expect(out.stillWorking).toBe(0);
+  });
+
+  it("uses the clinic's grace, not any minute late", () => {
+    // 10:12 IST is late by twelve minutes, which is inside the grace.
+    const rows = [
+      day({ check_in_time: "2026-12-11T04:42:00+00:00" }), // +12 min
+      day({ check_in_time: "2026-12-11T05:10:00+00:00" }), // +40 min
+    ];
+    expect(attendanceDashboardStats(rows, TODAY).late).toBe(1);
+  });
+
+  it("measures lateness against each person's own shift", () => {
+    // Same arrival, different shifts: one is early, the other is late.
+    const rows = [
+      day({ check_in_time: "2026-12-11T05:40:00+00:00", staff: { work_start_time: "11:00:00" } }),
+      day({ check_in_time: "2026-12-11T05:40:00+00:00", staff: { work_start_time: "10:00:00" } }),
+    ];
+    expect(attendanceDashboardStats(rows, TODAY).late).toBe(1);
+  });
+
+  it("ignores a row that never started", () => {
+    expect(attendanceDashboardStats([day({ check_in_time: null })], TODAY))
+      .toEqual({ present: 0, hours: 0, late: 0, stillWorking: 0, missingCheckout: 0 });
+  });
+
+  it("does not guess lateness with no shift on file", () => {
+    expect(attendanceDashboardStats([day({ staff: null, check_in_time: "2026-12-11T09:00:00+00:00" })], TODAY).late).toBe(0);
+  });
+
+  it("survives an empty day", () => {
+    expect(attendanceDashboardStats([], TODAY)).toEqual({ present: 0, hours: 0, late: 0, stillWorking: 0, missingCheckout: 0 });
+  });
+
+  it("agrees with the report's own total hours", () => {
+    // The point of sharing the helpers: the dashboard and /reports must not
+    // quote different numbers for the same week.
+    const rows = [day(), day({ staff_id: "s2", check_out_time: "2026-12-11T14:00:00+00:00" })];
+    const stats = attendanceDashboardStats(rows, TODAY);
+    expect(formatHours(stats.hours)).toBe("18 h");
   });
 });

@@ -232,3 +232,78 @@ export function leaveCards(rows: LeaveReportRow[]): ReportSummaryCard[] {
     { label: "Approved", value: exact(byStatus("approved")) },
   ];
 }
+
+/** One attendance row as the dashboard reads it, with the person's shift. */
+export interface AttendanceDashboardRow {
+  staff_id?: string | null;
+  /** The clinic day this row belongs to, as a calendar date. */
+  date?: string | null;
+  check_in_time?: string | null;
+  check_out_time?: string | null;
+  staff?: { work_start_time?: string | null } | null;
+}
+
+/** The four attendance figures above the dashboard. */
+export interface AttendanceDashboardStats {
+  /** How many different people checked in. People, not rows. */
+  present: number;
+  /** Hours actually measured. Days with no check-out contribute nothing. */
+  hours: number;
+  /** Days more than LATE_GRACE_MINUTES past that person's own shift start. */
+  late: number;
+  /**
+   * People still on the clock: checked in TODAY and not yet out.
+   *
+   * Kept apart from missingCheckout on purpose. At eleven in the morning
+   * everybody is in this state, and calling that a missing check-out would
+   * put a red "8" on the dashboard every single day for a clinic that is
+   * simply at work.
+   */
+  stillWorking: number;
+  /**
+   * Days that ENDED without a check-out - before today, so nobody is coming
+   * back to close them. These are the hours nobody can ever count.
+   */
+  missingCheckout: number;
+}
+
+/**
+ * The dashboard's attendance figures, by the same rules as the report.
+ *
+ * Deliberately the same helpers - countsAsLate and hoursWorked - so the
+ * dashboard and /reports can never disagree about how many people were late
+ * or how many hours the clinic worked. Two screens quoting different numbers
+ * for the same week is worse than one screen fewer.
+ *
+ * `present` counts PEOPLE, not rows: over a month, one person attending
+ * twenty days is one person present, not twenty.
+ */
+export function attendanceDashboardStats(
+  rows: AttendanceDashboardRow[],
+  /** Today's clinic date, so an open day can be told from an abandoned one. */
+  today: string,
+): AttendanceDashboardStats {
+  const people = new Set<string>();
+  let hours = 0;
+  let late = 0;
+  let stillWorking = 0;
+  let missingCheckout = 0;
+
+  for (const r of rows) {
+    if (!r.check_in_time) continue;
+    if (r.staff_id) people.add(r.staff_id);
+    const worked = hoursWorked(r.check_in_time, r.check_out_time);
+    if (worked !== null) hours += worked;
+    else if (r.date && r.date === today) stillWorking += 1;
+    else missingCheckout += 1;
+    if (countsAsLate(minutesLate(r.check_in_time, r.staff?.work_start_time))) late += 1;
+  }
+
+  return {
+    present: people.size,
+    hours: Math.round(hours * 100) / 100,
+    late,
+    stillWorking,
+    missingCheckout,
+  };
+}

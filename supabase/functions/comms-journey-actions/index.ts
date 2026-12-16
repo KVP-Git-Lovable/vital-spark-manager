@@ -2,6 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json, requireStaffId } from "../_shared/comms-auth.ts";
 import { resolveAudience, validateAudienceConfig } from "../_shared/comms-audience.ts";
 import { parseCanvas, validateCanvas, findEntry, nextNodeId } from "../_shared/comms-journey-graph.ts";
+import { resendJourneyMessage } from "../_shared/comms-journey-resend.ts";
 
 const JOURNEYS = "comms_journeys";
 const APPROVER_ROLE = /admin|manager/i;
@@ -75,6 +76,32 @@ Deno.serve(async (req) => {
 
     const journey = await loadJourney();
     if (!journey) return json({ error: "Journey not found" }, 404);
+
+    // One resend, from the Status code failures page. The page sends these one
+    // at a time with a gap between, so there is no batching here; the schedule
+    // in comms_journey_retries is the mechanism for anything larger, and it
+    // exists because Meta refuses a resend inside 24 hours of refusing.
+    if (action === "retry-message") {
+      const messageLogId = String(body.message_log_id ?? "");
+      if (!messageLogId) return json({ error: "No message given to retry" }, 400);
+
+      // Scoped to the journey that was asked for, so a log id from elsewhere
+      // cannot be resent through this journey's name.
+      const { data: log } = await admin
+        .from("comms_journey_message_log")
+        .select("id")
+        .eq("id", messageLogId)
+        .eq("journey_id", journey.id)
+        .maybeSingle();
+      if (!log) return json({ error: "That message does not belong to this journey" }, 404);
+
+      const outcome = await resendJourneyMessage(admin, messageLogId, Deno.env.get("SUPABASE_URL")!);
+      if (outcome.accepted) return json({ ok: true });
+      // A skip is not an error: it usually means the message arrived after the
+      // page was last refreshed, which is good news badly timed.
+      if (outcome.skipped) return json({ ok: false, skipped: true, error: outcome.reason ?? "Nothing to resend" });
+      return json({ ok: false, error: outcome.reason ?? "Send not accepted", errorCode: outcome.errorCode ?? null });
+    }
 
     if (action === "submit-for-approval") {
       if (journey.created_by !== me) return json({ error: "Only the journey's creator can submit it" }, 403);

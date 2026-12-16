@@ -15,6 +15,15 @@ export interface SendTemplateResult {
   ok: boolean;
   messageSid?: string;
   error?: string;
+  /**
+   * Twilio's numeric code when it refuses the request outright, e.g. "63049".
+   *
+   * Worth keeping: it is the difference between a reason that clears by itself
+   * and one that never will, which is what the retry ladder decides on. Note
+   * that the COMMON case still leaves this undefined - Twilio usually accepts
+   * the message and the refusal arrives minutes later on the status webhook.
+   */
+  errorCode?: string;
 }
 
 export async function sendWhatsAppTemplate(params: SendTemplateParams): Promise<SendTemplateResult> {
@@ -43,7 +52,11 @@ export async function sendWhatsAppTemplate(params: SendTemplateParams): Promise<
   const result = await res.json().catch(() => ({}));
   if (!res.ok) {
     console.error("comms-whatsapp-send: Twilio error", { contentSid: params.twilioContentSid, result });
-    return { ok: false, error: result?.message || `Twilio error (${res.status})` };
+    return {
+      ok: false,
+      error: result?.message || `Twilio error (${res.status})`,
+      errorCode: result?.code != null ? String(result.code) : String(res.status),
+    };
   }
   return { ok: true, messageSid: result.sid };
 }

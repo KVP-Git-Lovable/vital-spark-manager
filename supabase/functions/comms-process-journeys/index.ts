@@ -22,6 +22,13 @@ import {
   type CanvasData,
   type JourneyNode,
 } from "../_shared/comms-journey-graph.ts";
+import { resendJourneyMessage } from "../_shared/comms-journey-resend.ts";
+import {
+  RATE_LIMITED,
+  classifyRetryOutcome,
+  isRateLimitFailure,
+  nextAttemptAt,
+} from "../_shared/comms-journey-retry.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -59,6 +66,183 @@ async function runScheduleSweep(admin: SupabaseClient) {
     const next = schedule.type === "recurring" ? computeNextRun(schedule, new Date()) : null;
     await admin.from("comms_journey_schedules").update({ next_run_at: next ? next.toISOString() : null }).eq("id", schedule.id);
   }
+}
+
+// ── Scheduled retries ──
+//
+// Rows the Status code failures page queued in comms_journey_retries, sent once
+// not_before has passed. Paced and capped per run: the burst is what earned the
+// 63049 refusal in the first place, so draining 325 of them at once would just
+// buy another one.
+const RETRY_BUDGET_PER_RUN = 20;
+const RETRY_GAP_MS = 1_500;
+
+/**
+ * How long to let a dispatched resend settle before judging it.
+ *
+ * This is the subtle part. Twilio ACCEPTS a message and answers 201; the
+ * refusal arrives minutes later on the status webhook, which writes it onto the
+ * log row. So "the gateway took it" is not the same as "it arrived", and a
+ * retry marked sent at dispatch would end the ladder at attempt one - the 48h
+ * and 72h rungs would never run at all. Instead a dispatched row is revisited
+ * once the webhook has had time, and reopened if the log now says it failed.
+ */
+const RETRY_SETTLE_MS = 15 * 60_000;
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+type RetryRow = Row;
+
+async function markRetry(admin: SupabaseClient, id: string, values: Row) {
+  await admin.from("comms_journey_retries").update({ ...values, updated_at: new Date().toISOString() }).eq("id", id);
+}
+
+/** Queue the next rung, unless the ladder is spent. Returns whether one was queued. */
+async function queueNextAttempt(admin: SupabaseClient, row: RetryRow, kind: string | null): Promise<boolean> {
+  // A throttled send does not consume one of the patient's three attempts: the
+  // gateway being busy says nothing about whether Meta will accept the message.
+  const attempt = Number(row.attempt || 1);
+  const next = nextAttemptAt(attempt, new Date(), Math.random, kind);
+  if (!next) return false;
+  const { error } = await admin.from("comms_journey_retries").insert({
+    journey_id: row.journey_id,
+    message_log_id: row.message_log_id,
+    enrollment_id: row.enrollment_id,
+    patient_id: row.patient_id,
+    error_code: row.error_code,
+    attempt: kind === RATE_LIMITED ? attempt : attempt + 1,
+    not_before: next.toISOString(),
+    status: "scheduled",
+    created_by: row.created_by,
+  });
+  // The one-open-row-per-message index can reject this if somebody scheduled by
+  // hand in the meantime. Their row is as good as ours, so this is not an error.
+  if (error && error.code !== "23505") throw new Error(error.message);
+  return !error;
+}
+
+/**
+ * Reopen resends that the webhook has since reported as failed.
+ *
+ * Without this the ladder stops at the first dispatch - see RETRY_SETTLE_MS.
+ */
+async function reconcileDispatchedRetries(admin: SupabaseClient) {
+  const { data, error } = await admin
+    .from("comms_journey_retries")
+    .select("*")
+    .eq("status", "sent")
+    .is("reconciled_at", null)
+    .lt("updated_at", new Date(Date.now() - RETRY_SETTLE_MS).toISOString())
+    .limit(200);
+  if (error) {
+    console.error("comms-process-journeys: could not reconcile retries", error.message);
+    return;
+  }
+
+  const rows = (data || []) as RetryRow[];
+  if (rows.length === 0) return;
+
+  // Fetched separately rather than as an embed: an embed that PostgREST
+  // rejects would fail this whole pass silently, and the ladder would simply
+  // stop at attempt one with nothing in the logs to say why.
+  const { data: logs } = await admin
+    .from("comms_journey_message_log")
+    .select("id, status, delivery_status, error_code, error_message")
+    .in("id", [...new Set(rows.map((r) => String(r.message_log_id)))]);
+  const logById = new Map((logs || []).map((l) => [l.id as string, l as Row]));
+
+  for (const row of rows) {
+    const log = logById.get(String(row.message_log_id)) ?? null;
+    const status = String(log?.status ?? "").toLowerCase();
+    const delivery = String(log?.delivery_status ?? "").toLowerCase();
+    const failed = ["failed", "undelivered"].includes(status) || ["failed", "undelivered"].includes(delivery);
+    // Delivered, read, or still in flight: either way there is nothing to
+    // reopen. Stamping reconciled_at is what retires the row - without it the
+    // markRetry below would bump updated_at and this row would come back here
+    // every fifteen minutes for ever.
+    if (!failed) {
+      await markRetry(admin, row.id, { reconciled_at: new Date().toISOString() });
+      continue;
+    }
+
+    const code = log?.error_code ? String(log.error_code) : null;
+    const message = log?.error_message ? String(log.error_message) : null;
+    const kind = isRateLimitFailure(code, message) ? RATE_LIMITED : row.error_code;
+    const outcome = classifyRetryOutcome({ errorCode: code, errorMessage: message }, row.error_code);
+
+    await markRetry(admin, row.id, {
+      status: "failed",
+      last_error_code: code,
+      last_error: message,
+      reconciled_at: new Date().toISOString(),
+    });
+    if (outcome === "retry") {
+      try {
+        await queueNextAttempt(admin, row, kind);
+      } catch (e) {
+        console.error("comms-process-journeys: could not queue the next retry", row.id, e instanceof Error ? e.message : e);
+      }
+    }
+  }
+}
+
+async function runScheduledRetries(admin: SupabaseClient, supabaseUrl: string) {
+  await reconcileDispatchedRetries(admin);
+
+  const { data, error } = await admin
+    .from("comms_journey_retries")
+    .select("*")
+    .eq("status", "scheduled")
+    .lte("not_before", new Date().toISOString())
+    .order("not_before", { ascending: true })
+    // A wider pool than the budget, because the paused rows are dropped below.
+    // Taking exactly the budget here would let a paused journey's overdue rows
+    // fill every pass and starve the active ones indefinitely.
+    .limit(RETRY_BUDGET_PER_RUN * 10);
+  if (error) {
+    console.error("comms-process-journeys: could not read due retries", error.message);
+    return 0;
+  }
+
+  const candidates = (data || []) as RetryRow[];
+  if (candidates.length === 0) return 0;
+
+  // Only active journeys. A paused campaign's retries wait where they are
+  // rather than going out behind the clinic's back. Filtered here rather than
+  // with an embedded !inner, for the reason given in the reconcile above.
+  const { data: journeys } = await admin
+    .from("comms_journeys")
+    .select("id, status")
+    .in("id", [...new Set(candidates.map((r) => String(r.journey_id)))]);
+  const active = new Set((journeys || []).filter((j) => j.status === "active").map((j) => j.id as string));
+
+  const due = candidates.filter((r) => active.has(String(r.journey_id))).slice(0, RETRY_BUDGET_PER_RUN);
+  for (let i = 0; i < due.length; i++) {
+    const row = due[i];
+    try {
+      const outcome = await resendJourneyMessage(admin, String(row.message_log_id), supabaseUrl);
+      const verdict = classifyRetryOutcome(outcome, row.error_code);
+
+      if (verdict === "sent") {
+        // "Dispatched", not "arrived" - reconcileDispatchedRetries has the last word.
+        await markRetry(admin, row.id, { status: "sent", last_error_code: null, last_error: null });
+      } else if (verdict === "cancelled") {
+        await markRetry(admin, row.id, { status: "cancelled", last_error: outcome.reason ?? "Nothing to retry" });
+      } else {
+        const kind = isRateLimitFailure(outcome.errorCode, outcome.errorMessage) ? RATE_LIMITED : row.error_code;
+        await markRetry(admin, row.id, {
+          status: "failed",
+          last_error_code: outcome.errorCode ?? null,
+          last_error: outcome.errorMessage ?? outcome.reason ?? null,
+        });
+        if (verdict === "retry") await queueNextAttempt(admin, row, kind);
+      }
+    } catch (e) {
+      console.error("comms-process-journeys: retry failed", row.id, e instanceof Error ? e.message : e);
+    }
+    if (i < due.length - 1) await pause(RETRY_GAP_MS);
+  }
+  return due.length;
 }
 
 /** Every worker write is guarded by its claim token. A slow, superseded worker cannot move a row
@@ -110,6 +294,20 @@ async function processMessageNode(admin: SupabaseClient, journeyId: string, node
     if (logError) throw new Error(logError.message);
     await updateClaimed(admin, enrollment, { status: "failed" });
   };
+
+  // Somebody the clinic took off this campaign on the failures page. They are
+  // completed rather than failed: there is nothing wrong here, the journey is
+  // simply over for them. Their other WhatsApp - appointments, invoices,
+  // prescriptions - is untouched, because those senders never read this table.
+  if (enrollment.patient_id) {
+    const { data: excluded } = await admin
+      .from("comms_journey_exclusions")
+      .select("id")
+      .eq("journey_id", journeyId)
+      .eq("patient_id", enrollment.patient_id)
+      .maybeSingle();
+    if (excluded) return completeEnrollment(admin, enrollment);
+  }
 
   if (!phone) return fail("No usable phone number for this patient");
   if (!templateId) return fail("Message step has no template selected");
@@ -295,6 +493,16 @@ Deno.serve(async (req) => {
   try {
     await runScheduleSweep(admin);
 
+    // Before the enrollment walk: a retry that is due has already waited at
+    // least 24 hours for its slot and should not queue behind a fresh batch.
+    let retried = 0;
+    try {
+      retried = await runScheduledRetries(admin, supabaseUrl);
+    } catch (e) {
+      // A failure here must not stop the journeys themselves from running.
+      console.error("comms-process-journeys: scheduled retries failed", e instanceof Error ? e.message : e);
+    }
+
     const { data: journeys, error: journeysError } = await admin.from("comms_journeys").select("id, canvas_data").eq("status", "active").order("id");
     if (journeysError) throw new Error(journeysError.message);
     let processed = 0;
@@ -335,7 +543,7 @@ Deno.serve(async (req) => {
     // An empty pass stops the chain; future retries/delays are covered by the recovery schedule.
     if (shouldContinueJourneyRun(processed)) queueContinuation(supabaseUrl);
 
-    return new Response(JSON.stringify({ ok: true, processed, failed, continuation_queued: shouldContinueJourneyRun(processed) }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    return new Response(JSON.stringify({ ok: true, processed, failed, retried, continuation_queued: shouldContinueJourneyRun(processed) }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   } catch (e) {
     console.error("comms-process-journeys failed", e instanceof Error ? e.message : e);
     return new Response(JSON.stringify({ error: e instanceof Error ? e.message : "Unexpected error" }), {

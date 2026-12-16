@@ -1406,6 +1406,52 @@ export type Database = {
           },
         ]
       }
+      comms_journey_exclusions: {
+        Row: {
+          created_at: string
+          error_code: string | null
+          excluded_by: string | null
+          id: string
+          journey_id: string
+          patient_id: string
+          reason: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          error_code?: string | null
+          excluded_by?: string | null
+          id?: string
+          journey_id: string
+          patient_id: string
+          reason?: string | null
+        }
+        Update: {
+          created_at?: string
+          error_code?: string | null
+          excluded_by?: string | null
+          id?: string
+          journey_id?: string
+          patient_id?: string
+          reason?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "comms_journey_exclusions_journey_id_fkey"
+            columns: ["journey_id"]
+            isOneToOne: false
+            referencedRelation: "comms_journeys"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "comms_journey_exclusions_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "patients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       comms_journey_message_log: {
         Row: {
           channel: string
@@ -1480,6 +1526,90 @@ export type Database = {
             columns: ["template_id"]
             isOneToOne: false
             referencedRelation: "comms_whatsapp_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      comms_journey_retries: {
+        Row: {
+          attempt: number
+          created_at: string
+          created_by: string | null
+          enrollment_id: string | null
+          error_code: string
+          id: string
+          journey_id: string
+          last_error: string | null
+          last_error_code: string | null
+          message_log_id: string
+          not_before: string
+          patient_id: string | null
+          reconciled_at: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt?: number
+          created_at?: string
+          created_by?: string | null
+          enrollment_id?: string | null
+          error_code: string
+          id?: string
+          journey_id: string
+          last_error?: string | null
+          last_error_code?: string | null
+          message_log_id: string
+          not_before: string
+          patient_id?: string | null
+          reconciled_at?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          attempt?: number
+          created_at?: string
+          created_by?: string | null
+          enrollment_id?: string | null
+          error_code?: string
+          id?: string
+          journey_id?: string
+          last_error?: string | null
+          last_error_code?: string | null
+          message_log_id?: string
+          not_before?: string
+          patient_id?: string | null
+          reconciled_at?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "comms_journey_retries_enrollment_id_fkey"
+            columns: ["enrollment_id"]
+            isOneToOne: false
+            referencedRelation: "comms_journey_enrollments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "comms_journey_retries_journey_id_fkey"
+            columns: ["journey_id"]
+            isOneToOne: false
+            referencedRelation: "comms_journeys"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "comms_journey_retries_message_log_id_fkey"
+            columns: ["message_log_id"]
+            isOneToOne: false
+            referencedRelation: "comms_journey_message_log"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "comms_journey_retries_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "patients"
             referencedColumns: ["id"]
           },
         ]

@@ -1,4 +1,4 @@
-import { offerRevenueOf } from "@/lib/comms/offerRevenue";
+import { offerRevenueOf, type OfferService } from "@/lib/comms/offerRevenue";
 // Pure analytics maths for the Journey Analytics page. No React, no database: the page feeds in rows.
 // Dates are bucketed in IST (the clinic's timezone) rather than the viewer's browser time.
 
@@ -49,7 +49,7 @@ export interface AnalyticsInput {
    * counts as before, and `offerTracked` says which of the two you are
    * looking at so the screen can label it honestly.
    */
-  offerServiceIds?: string[];
+  offerServices?: OfferService[];
   range?: { from: Date; to: Date };
 }
 
@@ -59,7 +59,9 @@ const IST_OFFSET_MS = 330 * 60_000;
 const FAILED_STATUSES = new Set(["failed", "undelivered"]);
 
 export const isDeliveredMsg = (m: AnalyticsMessage) =>
-  m.status === "delivered" || m.status === "read" || m.delivery_status === "delivered";
+  m.status === "delivered" ||
+  m.status === "read" ||
+  m.delivery_status === "delivered";
 export const isReadMsg = (m: AnalyticsMessage) => m.status === "read";
 export const isFailedMsg = (m: AnalyticsMessage) =>
   FAILED_STATUSES.has(m.status) || m.delivery_status === "failed";
@@ -78,7 +80,11 @@ export function istWeekStartKey(iso: string | Date): string {
   const d = istDate(iso);
   const dow = d.getUTCDay(); // 0 = Sunday
   const back = (dow + 6) % 7;
-  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - back)).toISOString().slice(0, 10);
+  return new Date(
+    Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - back),
+  )
+    .toISOString()
+    .slice(0, 10);
 }
 
 const pct = (n: number, d: number) => (d > 0 ? (n / d) * 100 : 0);
@@ -112,9 +118,23 @@ export interface JourneyAnalyticsResult {
   trend: { day: string; delivered: number; read: number }[];
   heat: number[][];
   segments: { warm: number; cold: number; lost: number; highValue: number };
-  attribution: Record<"d1" | "d7" | "d15" | "d30", { revenue: number; bookings: number }>;
-  cohorts: { week: string; entered: number; d1ReadPct: number; d7ReadPct: number; d30ConvPct: number }[];
-  health: { score: number; label: string; strengths: string[]; areas: string[] };
+  attribution: Record<
+    "d1" | "d7" | "d15" | "d30",
+    { revenue: number; bookings: number }
+  >;
+  cohorts: {
+    week: string;
+    entered: number;
+    d1ReadPct: number;
+    d7ReadPct: number;
+    d30ConvPct: number;
+  }[];
+  health: {
+    score: number;
+    label: string;
+    strengths: string[];
+    areas: string[];
+  };
 }
 
 export function healthLabel(score: number): string {
@@ -124,7 +144,9 @@ export function healthLabel(score: number): string {
   return "At risk";
 }
 
-export function computeJourneyAnalytics(input: AnalyticsInput): JourneyAnalyticsResult {
+export function computeJourneyAnalytics(
+  input: AnalyticsInput,
+): JourneyAnalyticsResult {
   const { range } = input;
   const messages = range
     ? input.messages.filter((m) => {
@@ -139,7 +161,8 @@ export function computeJourneyAnalytics(input: AnalyticsInput): JourneyAnalytics
   const latestEnrollment = new Map<string, AnalyticsEnrollment>();
   for (const e of input.enrollments) {
     const cur = latestEnrollment.get(e.patient_id);
-    if (!cur || new Date(e.enrolled_at) > new Date(cur.enrolled_at)) latestEnrollment.set(e.patient_id, e);
+    if (!cur || new Date(e.enrolled_at) > new Date(cur.enrolled_at))
+      latestEnrollment.set(e.patient_id, e);
   }
 
   const deliveredPeople = new Set<string>();
@@ -156,12 +179,21 @@ export function computeJourneyAnalytics(input: AnalyticsInput): JourneyAnalytics
     if (isFailedMsg(m)) failedRaw.add(p);
     else sentPeople.add(p);
   }
-  const failedPeople = new Set([...failedRaw].filter((p) => !deliveredPeople.has(p)));
+  const failedPeople = new Set(
+    [...failedRaw].filter((p) => !deliveredPeople.has(p)),
+  );
 
-  const entered = latestEnrollment.size > 0 ? latestEnrollment.size : new Set(messages.map(personOf)).size;
+  const entered =
+    latestEnrollment.size > 0
+      ? latestEnrollment.size
+      : new Set(messages.map(personOf)).size;
   const enrollmentValues = [...latestEnrollment.values()];
-  const active = enrollmentValues.filter((e) => e.status === "active" || e.status === "pending_delivery").length;
-  const completed = enrollmentValues.filter((e) => e.status === "completed").length;
+  const active = enrollmentValues.filter(
+    (e) => e.status === "active" || e.status === "pending_delivery",
+  ).length;
+  const completed = enrollmentValues.filter(
+    (e) => e.status === "completed",
+  ).length;
 
   // Attribution: appointments and paid invoices from people we messaged, on/after their first message.
   const reached = new Set(firstSent.keys());
@@ -175,25 +207,43 @@ export function computeJourneyAnalytics(input: AnalyticsInput): JourneyAnalytics
       bookingTimes.push({ person: a.patient_id, t });
     }
   }
-  const offerServiceIds = input.offerServiceIds ?? [];
-  const offerTracked = offerServiceIds.length > 0;
+  const offerServices = input.offerServices ?? [];
+  const offerTracked = offerServices.length > 0;
   const paid: { person: string; t: number; amount: number }[] = [];
   for (const inv of input.invoices) {
     // With an offer named, only the offer's own lines count; without one this
     // stays the whole paid invoice, as it always was.
-    const amount = offerTracked ? offerRevenueOf(inv, offerServiceIds) : Number(inv.paid_amount || 0);
-    if (!inv.patient_id || amount <= 0 || !reached.has(inv.patient_id)) continue;
+    const amount = offerTracked
+      ? offerRevenueOf(inv, offerServices)
+      : Number(inv.paid_amount || 0);
+    if (!inv.patient_id || amount <= 0 || !reached.has(inv.patient_id))
+      continue;
     const t = new Date(inv.created_at).getTime();
-    if (t >= firstSent.get(inv.patient_id)!) paid.push({ person: inv.patient_id, t, amount });
+    if (t >= firstSent.get(inv.patient_id)!)
+      paid.push({ person: inv.patient_id, t, amount });
   }
   const revenue = paid.reduce((s, x) => s + x.amount, 0);
   const payingPeople = new Set(paid.map((x) => x.person));
 
-  const attribution = { d1: { revenue: 0, bookings: 0 }, d7: { revenue: 0, bookings: 0 }, d15: { revenue: 0, bookings: 0 }, d30: { revenue: 0, bookings: 0 } };
-  const windows: ["d1" | "d7" | "d15" | "d30", number][] = [["d1", 1], ["d7", 7], ["d15", 15], ["d30", 30]];
+  const attribution = {
+    d1: { revenue: 0, bookings: 0 },
+    d7: { revenue: 0, bookings: 0 },
+    d15: { revenue: 0, bookings: 0 },
+    d30: { revenue: 0, bookings: 0 },
+  };
+  const windows: ["d1" | "d7" | "d15" | "d30", number][] = [
+    ["d1", 1],
+    ["d7", 7],
+    ["d15", 15],
+    ["d30", 30],
+  ];
   for (const [key, days] of windows) {
-    for (const x of paid) if ((x.t - firstSent.get(x.person)!) / DAY_MS <= days) attribution[key].revenue += x.amount;
-    for (const b of bookingTimes) if ((b.t - firstSent.get(b.person)!) / DAY_MS <= days) attribution[key].bookings += 1;
+    for (const x of paid)
+      if ((x.t - firstSent.get(x.person)!) / DAY_MS <= days)
+        attribution[key].revenue += x.amount;
+    for (const b of bookingTimes)
+      if ((b.t - firstSent.get(b.person)!) / DAY_MS <= days)
+        attribution[key].bookings += 1;
   }
 
   // Trend (per IST day) and heatmap (read messages, IST weekday x hour; sent time because there is no read time).
@@ -210,19 +260,27 @@ export function computeJourneyAnalytics(input: AnalyticsInput): JourneyAnalytics
     }
     trendMap.set(day, row);
   }
-  const trend = [...trendMap.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([day, v]) => ({ day, ...v }));
+  const trend = [...trendMap.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([day, v]) => ({ day, ...v }));
 
   // Cohorts: weekly by enrollment, read within 1 / 7 days, booked within 30 days.
   const readByPerson = new Map<string, number[]>();
   for (const m of input.messages) {
     if (!isReadMsg(m)) continue;
     const p = personOf(m);
-    readByPerson.set(p, [...(readByPerson.get(p) ?? []), new Date(m.sent_at).getTime()]);
+    readByPerson.set(p, [
+      ...(readByPerson.get(p) ?? []),
+      new Date(m.sent_at).getTime(),
+    ]);
   }
   const bookingsByPerson = new Map<string, number[]>();
   for (const a of input.appointments) {
     if (!a.patient_id) continue;
-    bookingsByPerson.set(a.patient_id, [...(bookingsByPerson.get(a.patient_id) ?? []), new Date(a.created_at).getTime()]);
+    bookingsByPerson.set(a.patient_id, [
+      ...(bookingsByPerson.get(a.patient_id) ?? []),
+      new Date(a.created_at).getTime(),
+    ]);
   }
   const cohortMap = new Map<string, AnalyticsEnrollment[]>();
   for (const e of enrollmentValues) {
@@ -232,16 +290,34 @@ export function computeJourneyAnalytics(input: AnalyticsInput): JourneyAnalytics
   const cohorts = [...cohortMap.entries()]
     .sort(([a], [b]) => b.localeCompare(a))
     .map(([week, list]) => {
-      const within = (e: AnalyticsEnrollment, times: number[] | undefined, days: number) => {
+      const within = (
+        e: AnalyticsEnrollment,
+        times: number[] | undefined,
+        days: number,
+      ) => {
         const start = new Date(e.enrolled_at).getTime();
-        return (times ?? []).some((t) => t >= start && t - start <= days * DAY_MS);
+        return (times ?? []).some(
+          (t) => t >= start && t - start <= days * DAY_MS,
+        );
       };
       return {
         week,
         entered: list.length,
-        d1ReadPct: pct(list.filter((e) => within(e, readByPerson.get(e.patient_id), 1)).length, list.length),
-        d7ReadPct: pct(list.filter((e) => within(e, readByPerson.get(e.patient_id), 7)).length, list.length),
-        d30ConvPct: pct(list.filter((e) => within(e, bookingsByPerson.get(e.patient_id), 30)).length, list.length),
+        d1ReadPct: pct(
+          list.filter((e) => within(e, readByPerson.get(e.patient_id), 1))
+            .length,
+          list.length,
+        ),
+        d7ReadPct: pct(
+          list.filter((e) => within(e, readByPerson.get(e.patient_id), 7))
+            .length,
+          list.length,
+        ),
+        d30ConvPct: pct(
+          list.filter((e) => within(e, bookingsByPerson.get(e.patient_id), 30))
+            .length,
+          list.length,
+        ),
       };
     });
 
@@ -258,8 +334,14 @@ export function computeJourneyAnalytics(input: AnalyticsInput): JourneyAnalytics
     else areas.push("Read rate below 60%");
     if (failedRate >= 5) areas.push("Failed deliveries elevated");
   }
-  const raw = Math.min(30, deliveryRate * 0.3) + Math.min(30, readRate * 0.4) - Math.min(20, failedRate);
-  const score = messages.length === 0 ? 0 : Math.max(0, Math.min(100, Math.round(raw + 40)));
+  const raw =
+    Math.min(30, deliveryRate * 0.3) +
+    Math.min(30, readRate * 0.4) -
+    Math.min(20, failedRate);
+  const score =
+    messages.length === 0
+      ? 0
+      : Math.max(0, Math.min(100, Math.round(raw + 40)));
 
   return {
     hasData: messages.length > 0 || enrollmentValues.length > 0,

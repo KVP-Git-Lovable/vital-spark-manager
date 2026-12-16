@@ -13,6 +13,23 @@
  * count. An invoice for a consultation and a Hydrafacial contributes the
  * Hydrafacial, not the consultation.
  *
+ * ── Why a line is matched by name as well as by id ──
+ *
+ * Because more than half of this clinic's bill lines carry no service_id at
+ * all: 1,623 of 3,031 in the last ninety days. Picking a service from the
+ * Service Master dropdown sets one, but typing the name over it clears it
+ * again, and that is how Hydrafacials are actually billed here - all 33 sold
+ * in the last 45 days have a null service_id.
+ *
+ * Matching on the id alone would therefore have made this tile read zero
+ * forever, which is worse than the figure it replaced: an over-count at least
+ * looks wrong, whereas a silent zero reads as "nobody redeemed it".
+ *
+ * The rule is the one already used by lineItemsForService in serviceUsage.ts:
+ * an id, where present, is decisive and a differing name does not override it,
+ * because the id was recorded by the app and the name is free text somebody
+ * may since have edited. Only a line with NO id falls back to its name.
+ *
  * ── Part-paid invoices ──
  *
  * An invoice can be paid in part, so the offer's lines are scaled by the share
@@ -23,9 +40,16 @@
 
 export interface InvoiceLine {
   service_id?: string | null;
+  name?: string | null;
   price?: number | string | null;
   qty?: number | string | null;
   kind?: string | null;
+}
+
+/** One service a journey is offering. The name is needed - see the note above. */
+export interface OfferService {
+  id: string;
+  name?: string | null;
 }
 
 export interface OfferInvoice {
@@ -53,6 +77,44 @@ export function lineValue(line: InvoiceLine): number {
   return price * (qty || 1);
 }
 
+const normalName = (value: unknown): string =>
+  String(value ?? "")
+    .trim()
+    .toLowerCase();
+
+/**
+ * Is this bill line one of the offer's services?
+ *
+ * An id decides it on its own. Only an unlinked line is judged on its name.
+ */
+export function lineIsOffer(
+  line: InvoiceLine,
+  offer: { ids: Set<string>; names: Set<string> },
+): boolean {
+  const id = String(line.service_id ?? "").trim();
+  if (id) return offer.ids.has(id);
+  const name = normalName(line.name);
+  // The length check is unreachable via offerIndex, which never indexes a
+  // blank name. It is kept for a hand-built index: without it, two blanks
+  // would match and every unnamed line on the bill would count as the offer.
+  return name.length > 0 && offer.names.has(name);
+}
+
+/** The ids and names to match against, from what the journey says it offers. */
+export function offerIndex(services: Iterable<OfferService>): {
+  ids: Set<string>;
+  names: Set<string>;
+} {
+  const ids = new Set<string>();
+  const names = new Set<string>();
+  for (const service of services) {
+    if (service?.id) ids.add(String(service.id).trim());
+    const name = normalName(service?.name);
+    if (name) names.add(name);
+  }
+  return { ids, names };
+}
+
 /**
  * The paid rupees on this invoice that belong to the offer.
  *
@@ -61,16 +123,16 @@ export function lineValue(line: InvoiceLine): number {
  */
 export function offerRevenueOf(
   invoice: OfferInvoice,
-  offerServiceIds: Iterable<string>,
+  offerServices: Iterable<OfferService>,
 ): number {
-  const wanted = new Set([...offerServiceIds].filter(Boolean));
-  if (wanted.size === 0) return 0;
+  const offer = offerIndex(offerServices);
+  if (offer.ids.size === 0 && offer.names.size === 0) return 0;
 
   const lines = linesOf(invoice);
   if (lines.length === 0) return 0;
 
   const offerValue = lines
-    .filter((l) => l.service_id && wanted.has(String(l.service_id)))
+    .filter((l) => lineIsOffer(l, offer))
     .reduce((sum, l) => sum + lineValue(l), 0);
   if (offerValue <= 0) return 0;
 

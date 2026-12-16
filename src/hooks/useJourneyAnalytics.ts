@@ -8,12 +8,18 @@ import {
   type AnalyticsInvoice,
   type AnalyticsMessage,
 } from "@/lib/comms/journeyAnalytics";
+import type { OfferService } from "@/lib/comms/offerRevenue";
 
 const PAGE = 1000;
 const MAX_PAGES = 100;
 
 // Reads one table in pages of 1000 (the API limit) until exhausted.
-async function fetchAllPaged<T>(build: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: unknown }>): Promise<T[]> {
+async function fetchAllPaged<T>(
+  build: (
+    from: number,
+    to: number,
+  ) => PromiseLike<{ data: unknown[] | null; error: unknown }>,
+): Promise<T[]> {
   const out: T[] = [];
   for (let page = 0; page < MAX_PAGES; page++) {
     const { data, error } = await build(page * PAGE, page * PAGE + PAGE - 1);
@@ -41,10 +47,12 @@ export function useJourneyAnalytics(
       fetchAllPaged<AnalyticsMessage>((from, to) =>
         supabase
           .from("comms_journey_message_log")
-          .select("id, patient_id, node_id, status, delivery_status, error_code, error_message, sent_at")
+          .select(
+            "id, patient_id, node_id, status, delivery_status, error_code, error_message, sent_at",
+          )
           .eq("journey_id", journeyId)
           .order("sent_at", { ascending: false })
-          .range(from, to)
+          .range(from, to),
       ),
   });
 
@@ -59,7 +67,7 @@ export function useJourneyAnalytics(
           .select("id, patient_id, status, enrolled_at")
           .eq("journey_id", journeyId)
           .order("id")
-          .range(from, to)
+          .range(from, to),
       ),
   });
 
@@ -67,13 +75,20 @@ export function useJourneyAnalytics(
   const patientIds = useMemo(() => {
     const ids = new Set<string>();
     for (const e of enrollments.data ?? []) ids.add(e.patient_id);
-    for (const m of messages.data ?? []) if (m.patient_id) ids.add(m.patient_id);
+    for (const m of messages.data ?? [])
+      if (m.patient_id) ids.add(m.patient_id);
     return Array.from(ids).sort();
   }, [enrollments.data, messages.data]);
   const idsKey = patientIds.join(",");
 
   const conversions = useQuery({
-    queryKey: ["comms-journey-analytics-conversions", journeyId, idsKey.length, patientIds[0], patientIds[patientIds.length - 1]],
+    queryKey: [
+      "comms-journey-analytics-conversions",
+      journeyId,
+      idsKey.length,
+      patientIds[0],
+      patientIds[patientIds.length - 1],
+    ],
     enabled: patientIds.length > 0,
     queryFn: async () => {
       const appointments: AnalyticsAppointment[] = [];
@@ -81,8 +96,16 @@ export function useJourneyAnalytics(
       for (let i = 0; i < patientIds.length; i += 200) {
         const chunk = patientIds.slice(i, i + 200);
         const [a, inv] = await Promise.all([
-          supabase.from("appointments").select("patient_id, created_at").in("patient_id", chunk),
-          supabase.from("invoices").select("patient_id, created_at, paid_amount, total_amount, line_items").in("patient_id", chunk),
+          supabase
+            .from("appointments")
+            .select("patient_id, created_at")
+            .in("patient_id", chunk),
+          supabase
+            .from("invoices")
+            .select(
+              "patient_id, created_at, paid_amount, total_amount, line_items",
+            )
+            .in("patient_id", chunk),
         ]);
         if (a.error) throw a.error;
         if (inv.error) throw inv.error;
@@ -95,6 +118,23 @@ export function useJourneyAnalytics(
 
   // Joined, so a new array of the same ids does not redo the whole thing.
   const offerIdsKey = offerServiceIds.join(",");
+
+  // The offer's names as well as its ids, because over half of this clinic's
+  // bill lines carry no service_id and would otherwise never match. See the
+  // note at the top of offerRevenue.ts.
+  const offerServices = useQuery({
+    queryKey: ["comms-journey-offer-services", offerIdsKey],
+    enabled: offerIdsKey.length > 0,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("services")
+        .select("id, name")
+        .in("id", offerIdsKey.split(","));
+      if (error) throw error;
+      return (data ?? []) as OfferService[];
+    },
+  });
+
   const result = useMemo(
     () =>
       computeJourneyAnalytics({
@@ -102,11 +142,27 @@ export function useJourneyAnalytics(
         enrollments: enrollments.data ?? [],
         appointments: conversions.data?.appointments ?? [],
         invoices: conversions.data?.invoices ?? [],
-        offerServiceIds: offerIdsKey ? offerIdsKey.split(",") : [],
+        // Until the names arrive, match on the ids alone rather than falling
+        // back to "no offer named", which would flash the old whole-invoice
+        // total on screen before correcting itself.
+        offerServices: offerIdsKey
+          ? (offerServices.data ?? offerIdsKey.split(",").map((id) => ({ id })))
+          : [],
         range,
       }),
-    [messages.data, enrollments.data, conversions.data, range, offerIdsKey]
+    [
+      messages.data,
+      enrollments.data,
+      conversions.data,
+      range,
+      offerIdsKey,
+      offerServices.data,
+    ],
   );
 
-  return { ...result, isLoading: messages.isLoading || enrollments.isLoading, isError: messages.isError || enrollments.isError };
+  return {
+    ...result,
+    isLoading: messages.isLoading || enrollments.isLoading,
+    isError: messages.isError || enrollments.isError,
+  };
 }

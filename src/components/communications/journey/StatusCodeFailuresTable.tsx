@@ -13,6 +13,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import {
+  AlertTriangle,
   Ban,
   CalendarClock,
   CheckCircle2,
@@ -237,6 +238,25 @@ export default function StatusCodeFailuresTable({
     () => rows.filter((r) => openSchedule(r)).length,
     [rows, openSchedule],
   );
+
+  /**
+   * Retries that came due and never went.
+   *
+   * The sender was dead for two days while this page showed 307 rows sitting
+   * patiently at "scheduled", because a schedule that is never drained looks
+   * exactly like a schedule that is merely waiting. Only raised when NOTHING
+   * has been attempted - once any retry has been sent or failed, the sender is
+   * alive and the rest are simply queued behind it.
+   */
+  const stalled = useMemo(() => {
+    const all = Object.values(retries);
+    if (all.some((r) => r.status !== "scheduled")) return 0;
+    const cutoff = Date.now() - 30 * 60_000;
+    return all.filter(
+      (r) =>
+        r.status === "scheduled" && new Date(r.not_before).getTime() < cutoff,
+    ).length;
+  }, [retries]);
 
   const preview = useMemo(() => {
     if (toSchedule.length === 0) return null;
@@ -505,33 +525,70 @@ export default function StatusCodeFailuresTable({
     excludeChosen.isPending ||
     includeChosen.isPending;
 
-  function nextRetryCell(row: LogRow) {
+  /** What the stored schedule says about this row, when nothing is sending. */
+  function scheduleBadge(row: LogRow) {
     const retry = retries[row.id];
-    if (!retry) return <span className="text-muted-foreground">—</span>;
+    if (!retry) return <span className="text-xs text-muted-foreground">—</span>;
     if (retry.status === "scheduled") {
       return (
-        <span className="inline-flex items-center gap-1">
-          <CalendarClock className="h-3 w-3 text-primary" />
-          {formatIst(retry.not_before)}
-          <span className="text-muted-foreground">
-            · attempt {retry.attempt}/{MAX_RETRY_ATTEMPTS}
-          </span>
-        </span>
+        <Badge variant="outline" className="gap-1">
+          <CalendarClock className="h-3 w-3" /> Scheduled
+        </Badge>
       );
     }
-    if (retry.status === "sent")
-      return <span className="text-success">Resent</span>;
-    if (retry.status === "cancelled")
+    if (retry.status === "sent") {
       return (
-        <span className="text-muted-foreground" title={retry.last_error ?? ""}>
-          Cancelled
-        </span>
+        <Badge variant="outline" className="gap-1 text-success">
+          <CheckCircle2 className="h-3 w-3" /> Resent
+        </Badge>
       );
+    }
+    if (retry.status === "cancelled") {
+      return (
+        <Badge
+          variant="outline"
+          className="gap-1"
+          title={retry.last_error ?? ""}
+        >
+          <XCircle className="h-3 w-3" /> Cancelled
+        </Badge>
+      );
+    }
+    // The attempt count goes in the tooltip rather than a fourth column: the
+    // difference between "attempt 1 failed, another is queued" and "gave up"
+    // matters, but only to whoever stops to ask.
+    const why =
+      retry.attempt >= MAX_RETRY_ATTEMPTS
+        ? `Gave up after ${MAX_RETRY_ATTEMPTS} attempts`
+        : `Attempt ${retry.attempt} failed${retry.last_error_code ? ` (${retry.last_error_code})` : ""}`;
     return (
-      <span className="text-destructive" title={retry.last_error ?? ""}>
-        {retry.attempt >= MAX_RETRY_ATTEMPTS
-          ? `Gave up after ${MAX_RETRY_ATTEMPTS} attempts`
-          : `Attempt ${retry.attempt} failed${retry.last_error_code ? ` (${retry.last_error_code})` : ""}`}
+      <Badge
+        variant="destructive"
+        className="gap-1"
+        title={retry.last_error ? `${why} - ${retry.last_error}` : why}
+      >
+        <XCircle className="h-3 w-3" /> Failed
+      </Badge>
+    );
+  }
+
+  /**
+   * When the next attempt is due - and only that.
+   *
+   * The outcome lives in the Retry status column now, so repeating it here
+   * said "Resent" twice on one row and told nobody anything new.
+   */
+  function nextRetryCell(row: LogRow) {
+    const retry = retries[row.id];
+    if (retry?.status !== "scheduled")
+      return <span className="text-muted-foreground">—</span>;
+    return (
+      <span className="inline-flex items-center gap-1">
+        <CalendarClock className="h-3 w-3 text-primary" />
+        {formatIst(retry.not_before)}
+        <span className="text-muted-foreground">
+          · attempt {retry.attempt}/{MAX_RETRY_ATTEMPTS}
+        </span>
       </span>
     );
   }
@@ -688,6 +745,21 @@ export default function StatusCodeFailuresTable({
         </div>
       </div>
 
+      {stalled > 0 && (
+        <div className="flex items-start gap-2 border-b bg-warning/10 px-4 py-3 text-sm">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+          <p className="text-muted-foreground">
+            <span className="font-medium text-foreground">
+              {stalled} scheduled retr{stalled === 1 ? "y" : "ies"} came due and
+              {stalled === 1 ? " has" : " have"} not been sent.
+            </span>{" "}
+            Nothing in this journey's queue has been attempted, which usually
+            means the journey sender is not running rather than that these are
+            still waiting their turn.
+          </p>
+        </div>
+      )}
+
       <CardContent className="p-0">
         {isLoading ? (
           <Skeleton className="m-4 h-40" />
@@ -778,7 +850,12 @@ export default function StatusCodeFailuresTable({
                           <XCircle className="h-3 w-3" /> Failed
                         </Badge>
                       ) : (
-                        <span className="text-xs text-muted-foreground">—</span>
+                        // No manual send in progress, so fall back to what the
+                        // schedule says. This column used to sit empty unless
+                        // somebody was watching a "Retry selected" run, which
+                        // read as "nothing is happening" even with hundreds of
+                        // retries queued.
+                        scheduleBadge(row)
                       )}
                     </TableCell>
                     {schedulable && (

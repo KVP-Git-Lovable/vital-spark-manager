@@ -120,7 +120,17 @@ const LOGS = [
   },
 ];
 
-const RETRIES = [
+type RetryFixture = {
+  id: string;
+  message_log_id: string;
+  attempt: number;
+  not_before: string;
+  status: string;
+  last_error_code: string | null;
+  last_error: string | null;
+};
+
+const DEFAULT_RETRIES: RetryFixture[] = [
   {
     id: "retry-1",
     message_log_id: "log-scheduled",
@@ -131,6 +141,9 @@ const RETRIES = [
     last_error: null,
   },
 ];
+
+/** Reassigned per test, so a case can describe its own queue. */
+let RETRIES: RetryFixture[] = DEFAULT_RETRIES;
 
 const EXCLUSIONS = [{ patient_id: "pat-4" }];
 
@@ -206,6 +219,7 @@ const button = (label: RegExp) => screen.getByRole("button", { name: label });
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   vi.setSystemTime(NOW);
+  RETRIES = DEFAULT_RETRIES;
   for (const k of Object.keys(inserted)) delete inserted[k];
   invoked.length = 0;
   toast.mockClear();
@@ -403,5 +417,130 @@ describe("scheduling", () => {
     )[0];
     const due = new Date(row.not_before as string).getTime();
     expect(due).toBe(new Date(FRESH).getTime() + 24 * 3600_000);
+  });
+});
+
+describe("the Retry status column", () => {
+  it("says Scheduled when a retry is waiting, instead of sitting empty", async () => {
+    // It used to show the in-page send state only, so it was blank unless
+    // somebody was watching a manual run - which read as "nothing is
+    // happening" with hundreds of retries queued.
+    renderTable();
+    const row = await rowFor("Chetan Pai");
+    expect(within(row).getByText("Scheduled")).toBeTruthy();
+  });
+
+  it("says Resent once an attempt has gone out", async () => {
+    RETRIES = [{ ...DEFAULT_RETRIES[0], status: "sent" }];
+    renderTable();
+    const row = await rowFor("Chetan Pai");
+    expect(within(row).getByText("Resent")).toBeTruthy();
+  });
+
+  it("says Failed, and explains on hover whether it will try again", async () => {
+    RETRIES = [
+      { ...DEFAULT_RETRIES[0], status: "failed", last_error: "Blocked again" },
+    ];
+    renderTable();
+    const row = await rowFor("Chetan Pai");
+    const title = within(row)
+      .getByText("Failed")
+      .closest("[title]")
+      ?.getAttribute("title");
+    expect(title).toContain("Attempt 1 failed");
+    expect(title).toContain("Blocked again");
+  });
+
+  it("says it gave up once the ladder is spent", async () => {
+    RETRIES = [
+      { ...DEFAULT_RETRIES[0], status: "failed", attempt: 3, last_error: null },
+    ];
+    renderTable();
+    const row = await rowFor("Chetan Pai");
+    const title = within(row)
+      .getByText("Failed")
+      .closest("[title]")
+      ?.getAttribute("title");
+    expect(title).toBe("Gave up after 3 attempts");
+  });
+
+  it("still shows a live send in progress over the stored state", async () => {
+    renderTable();
+    await selectRow("Asha Rao");
+    fireEvent.click(button(/Retry selected \(1\)/));
+    await waitFor(() => expect(invoked).toHaveLength(1));
+    const row = await rowFor("Asha Rao");
+    expect(within(row).getByText("Sent")).toBeTruthy();
+  });
+
+  it("stays blank for a patient with no retry at all", async () => {
+    renderTable();
+    const row = await rowFor("Asha Rao");
+    const cell = row.querySelector('[data-label="Retry status"]');
+    expect(cell?.textContent?.trim()).toBe("—");
+  });
+
+  it("does not repeat the outcome in the Next retry column", async () => {
+    RETRIES = [{ ...DEFAULT_RETRIES[0], status: "sent" }];
+    renderTable();
+    const row = await rowFor("Chetan Pai");
+    expect(within(row).getByText("Resent")).toBeTruthy();
+    expect(
+      row.querySelector('[data-label="Next retry (IST)"]')?.textContent?.trim(),
+    ).toBe("—");
+  });
+});
+
+describe("when the sender has stopped", () => {
+  const overdue = (over: Partial<RetryFixture> = {}): RetryFixture => ({
+    ...DEFAULT_RETRIES[0],
+    not_before: "2026-12-16T08:00:00.000Z", // two hours before NOW
+    ...over,
+  });
+
+  it("says so when a retry came due and never went", async () => {
+    // The real failure: 307 rows sat at "scheduled" for two days because the
+    // journey sender was returning 500 on every cron pass, and the page looked
+    // exactly as it does when retries are merely waiting their turn.
+    RETRIES = [overdue()];
+    renderTable();
+    expect(await screen.findByText(/came due and/)).toBeTruthy();
+  });
+
+  it("counts how many are stuck", async () => {
+    RETRIES = [
+      overdue(),
+      overdue({ id: "retry-2", message_log_id: "log-fresh" }),
+    ];
+    renderTable();
+    expect(
+      await screen.findByText(/2 scheduled retries came due/),
+    ).toBeTruthy();
+  });
+
+  it("stays quiet while a retry is still inside its own wait", async () => {
+    RETRIES = [DEFAULT_RETRIES[0]]; // due tomorrow
+    renderTable();
+    await screen.findByText("Asha Rao");
+    expect(screen.queryByText(/came due and/)).toBeNull();
+  });
+
+  it("stays quiet once anything has actually been attempted", async () => {
+    // One sent row proves the sender is alive, so the rest are queued behind
+    // it rather than stranded - warning there would be crying wolf.
+    RETRIES = [
+      overdue(),
+      overdue({ id: "retry-2", message_log_id: "log-fresh", status: "sent" }),
+    ];
+    renderTable();
+    await screen.findByText("Asha Rao");
+    expect(screen.queryByText(/came due and/)).toBeNull();
+  });
+
+  it("stays quiet when there are no retries at all", async () => {
+    RETRIES = [];
+    renderTable();
+    await screen.findByText("Asha Rao");
+    expect(screen.queryByText(/came due and/)).toBeNull();
   });
 });

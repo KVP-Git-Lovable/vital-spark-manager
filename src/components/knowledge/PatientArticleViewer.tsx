@@ -1,9 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
 import {
-  ArrowLeft, CalendarDays, Check, Clock, ExternalLink, Hourglass, Library,
-  PlayCircle, Printer, Search, Smile, Sparkles, X,
+  ArrowLeft, CalendarDays, Check, Clock, ExternalLink, Hourglass, Languages,
+  Library, PlayCircle, Printer, Search, Smile, Sparkles, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -19,13 +19,18 @@ import {
 import { embeddableVideo, VIDEO_PROVIDER_LABEL } from "@/lib/videoEmbed";
 import { splitPatientMedia } from "@/lib/patientMedia";
 import { serviceVideoResources, FOUND_VIDEO_HEADING } from "@/lib/serviceVideos";
-import { handoutLabels, englishDisclaimer, type ArticleLanguage } from "@/lib/articleLanguage";
+import {
+  articleInLanguage, ensureLanguageFont, handoutLabels, englishDisclaimer, isArticleLanguage,
+  LANGUAGE_FONT_STACK, LANGUAGE_LABELS, offeredLanguages,
+  type ArticleLanguage, type ArticleTranslation,
+} from "@/lib/articleLanguage";
 import bundledLogo from "@/assets/skin-clinic-logo.png";
 import { handoutHeading, printPatientHandout } from "@/lib/patientHandout";
 import { reserveTab } from "@/lib/newTab";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 
 /**
@@ -196,7 +201,7 @@ function useSignedUrl(path: string | undefined) {
  * no cover the same band is drawn as a tint derived from the article's id, so
  * the layout never collapses to text alone.
  */
-function Hero({ article, headingLevel = 1 }: { article: ViewerArticle; headingLevel?: 1 | 2 }) {
+function Hero({ article, headingLevel = 1, language = "en" }: { article: ViewerArticle; headingLevel?: 1 | 2; language?: ArticleLanguage }) {
   const path = coverPath(article as Pick<KnowledgeArticle, "cover_image_path">);
   const { data: cover } = useSignedUrl(path ?? undefined);
   // Embedded in the article page, the page's own <h1> already names the
@@ -214,8 +219,11 @@ function Hero({ article, headingLevel = 1 }: { article: ViewerArticle; headingLe
           picture is, and nothing but a gradient above it. */}
       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/45 to-black/10" aria-hidden />
       <div className="absolute inset-x-0 bottom-0 mx-auto w-full max-w-[1500px] px-4 pb-5 sm:px-8 sm:pb-7 xl:px-12">
+        {/* handoutLabels, not the English string this used to be: the kicker
+            sits directly above a translated title, and its translation was
+            already written - it simply was not being asked for. */}
         <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-white/80">
-          What this treatment involves
+          {handoutLabels(language).kicker}
         </p>
         <Title className="mt-1 text-pretty text-2xl font-semibold leading-tight text-white sm:text-[2rem]">
           {article.title}
@@ -448,7 +456,7 @@ export function PatientArticleBody({
        everything falls back into one column in this same DOM order, so a
        phone is unchanged. */
     <article className="w-full bg-background">
-      <Hero article={article} headingLevel={headingLevel} />
+      <Hero article={article} headingLevel={headingLevel} language={language} />
 
       {showTabs && (
         /* Inside the scroll container, so on a phone it scrolls away rather
@@ -806,15 +814,57 @@ export function PatientArticleViewer({
   const current = shown?.id && shown.id !== article?.id ? shown : article;
   const ready = useMemo(() => !!current && patientSummaryIsPublic(current), [current]);
 
+  /**
+   * The approved translations for whatever article is on screen.
+   *
+   * Keyed on the SHOWN article, not the prop: "See other articles" changes
+   * which article this is, and translations do not follow it. Drafts never
+   * arrive here - the table's SELECT policy hides them from everyone but the
+   * doctors doing the reviewing.
+   */
+  const { data: translations = [] } = useQuery({
+    queryKey: ["knowledge", "translations", current?.id],
+    enabled: !!current?.id,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("knowledge_article_translations")
+        .select("id,language,title,patient_summary,patient_facts,status,source_revision,approved_at")
+        .eq("article_id", current!.id);
+      if (error) throw error;
+      return (data ?? []) as ArticleTranslation[];
+    },
+  });
+
+  const [language, setLanguage] = useState<ArticleLanguage>("en");
+  const offered = offeredLanguages(translations);
+  // The choice is kept while browsing - a doctor working in Hindi stays in
+  // Hindi - but only while it is still on offer. An article without that
+  // translation, or an approval withdrawn while this is open, falls back to
+  // English rather than showing the previous article's words.
+  const shownLanguage: ArticleLanguage = offered.includes(language) ? language : "en";
+  // The app's own faces carry no Devanagari; without this the page is tofu.
+  useEffect(() => { ensureLanguageFont(shownLanguage); }, [shownLanguage]);
+  const shownArticle = useMemo(
+    () => (current ? articleInLanguage(current, translations, shownLanguage) : null),
+    [current, translations, shownLanguage],
+  );
+
   const print = () => {
-    if (!current) return;
+    if (!current || !shownArticle) return;
     const tab = reserveTab();
     // handoutHeading, not `serviceName || current.title`: the service name
     // belongs to the article this viewer was opened on, and the doctor may have
     // browsed past it. See src/lib/patientHandout.ts.
+    //
+    // serviceName is an English string, so it is offered as the heading only
+    // for the English sheet - otherwise the one line at the top of a Hindi
+    // handout comes out in English.
     void printPatientHandout(
-      current as KnowledgeArticle,
-      { serviceName: handoutHeading(current, article, serviceName) },
+      shownArticle as KnowledgeArticle,
+      {
+        serviceName: handoutHeading(shownArticle, article, shownLanguage === "en" ? serviceName : undefined),
+        language: shownLanguage,
+      },
       tab,
     ).catch((e) => toast.error(e instanceof Error ? e.message : "The handout could not be prepared"));
   };
@@ -861,6 +911,24 @@ export function PatientArticleViewer({
                 <span className="hidden sm:inline">See other articles</span>
               </Button>
             )}
+            {/* Offered only when there is more than English to offer, and not
+                over the library - a language picker above a grid of other
+                articles changes something that is not on the screen. */}
+            {ready && !browsing && offered.length > 1 && (
+              <Select value={shownLanguage} onValueChange={(v) => isArticleLanguage(v) && setLanguage(v)}>
+                <SelectTrigger className="h-9 w-[140px] gap-1.5" aria-label="Language" data-testid="article-language">
+                  <Languages className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {offered.map((l) => (
+                    <SelectItem key={l} value={l} style={{ fontFamily: LANGUAGE_FONT_STACK[l] || undefined }}>
+                      {LANGUAGE_LABELS[l]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
             {ready && !browsing && (
               <Button variant="outline" size="sm" className="gap-1.5" onClick={print} aria-label="Print handout">
                 <Printer className="h-4 w-4" aria-hidden />
@@ -885,7 +953,11 @@ export function PatientArticleViewer({
           ) : !current || !ready ? (
             <NothingToShow onWrite={onWritePatientVersion} />
           ) : (
-            <PatientArticleBody article={current} />
+            /* Set on the article, not the dialog, so the clinic's own header
+               keeps its typeface while the body takes the language's. */
+            <div style={{ fontFamily: LANGUAGE_FONT_STACK[shownLanguage] || undefined }} lang={shownLanguage}>
+              <PatientArticleBody article={shownArticle ?? current} language={shownLanguage} />
+            </div>
           )}
         </div>
       </DialogContent>

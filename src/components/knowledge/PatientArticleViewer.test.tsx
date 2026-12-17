@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within, act } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { PatientArticleViewer, PatientArticleBody } from "./PatientArticleViewer";
 import { PATIENT_SUMMARY_DISCLAIMER } from "@/lib/patientSummary";
@@ -19,18 +19,29 @@ const clinic = vi.fn((): { name: string; logo_url: string | null } =>
   ({ name: "The Skin Clinic", logo_url: null }));
 /** The videos the scheduled search found for this article's service. */
 const found = vi.fn((): unknown[] => []);
+/** Rows of knowledge_article_translations, answered per article. */
+const translations = vi.fn((_articleId?: string): unknown[] => []);
+/** The article_id the translations query last filtered on. */
+let translationsFor: string | undefined;
 
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     storage: { from: () => ({ createSignedUrl: vi.fn().mockResolvedValue({ data: { signedUrl: "https://signed.test/pic.png" }, error: null }) }) },
     from: (table: string) => {
       const chain: Record<string, unknown> = {};
-      for (const m of ["select", "is", "eq", "order", "limit"]) chain[m] = () => chain;
+      for (const m of ["select", "is", "order", "limit"]) chain[m] = () => chain;
+      // Recorded so the translations mock can answer per article: browsing to
+      // another article must not be served the first one's Hindi.
+      chain.eq = (column: string, value: string) => {
+        if (column === "article_id") translationsFor = value;
+        return chain;
+      };
       chain.maybeSingle = async () => ({ data: clinic(), error: null });
       (chain as { then: unknown }).then = (resolve: (v: unknown) => void) =>
         resolve({
           data: table === "clinic_settings" ? clinic()
             : table === "service_videos" ? found()
+            : table === "knowledge_article_translations" ? translations(translationsFor)
             : library(),
           error: null,
         });
@@ -39,6 +50,15 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+
+/** The handout itself is built and tested in src/lib/patientHandout.test.ts;
+ *  here all that matters is which language this screen asks it for. */
+const printHandout = vi.fn().mockResolvedValue(undefined);
+vi.mock("@/lib/patientHandout", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/patientHandout")>()),
+  printPatientHandout: (...args: unknown[]) => printHandout(...args),
+}));
+vi.mock("@/lib/newTab", () => ({ reserveTab: () => ({ close: vi.fn() }) }));
 
 const ARTICLE = {
   id: "a1",
@@ -89,6 +109,26 @@ beforeEach(() => {
   vi.clearAllMocks();
   library.mockReturnValue([ARTICLE]);
   found.mockReturnValue([]);
+  translations.mockReturnValue([]);
+  translationsFor = undefined;
+  printHandout.mockClear();
+  // framer-motion's whileInView wants one and jsdom has none, so without this
+  // every render in this file throws before a single assertion runs. That was
+  // already true before the language picker landed.
+  globalThis.IntersectionObserver ||= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+    takeRecords() { return []; }
+    root = null;
+    rootMargin = "";
+    thresholds = [];
+  } as never;
+  // Radix Select needs these and jsdom has neither.
+  Element.prototype.hasPointerCapture ||= (() => false) as never;
+  Element.prototype.setPointerCapture ||= (() => {}) as never;
+  Element.prototype.releasePointerCapture ||= (() => {}) as never;
+  Element.prototype.scrollIntoView ||= (() => {}) as never;
 });
 
 describe("what the patient sees", () => {
@@ -795,5 +835,198 @@ describe("videos found for the service", () => {
     render_({ article: ARTICLE as never });
     await screen.findByRole("tab", { name: "Photos" });
     expect(found).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * The clinic translated an article into Hindi, approved it, and then found
+ * "Print handout" still produced an English sheet with nowhere to change it.
+ * The picker existed only on the patient page reached from an appointment;
+ * this screen, opened from the Knowledge article, never had one and always
+ * asked the handout for English.
+ */
+const HINDI = {
+  id: "t1",
+  language: "hi",
+  status: "approved",
+  title: "चेहरे के बाल कम करना",
+  patient_summary: "चेहरे पर लेज़र उपचार से आपके बाल पतले हो सकते हैं।",
+  patient_facts: { sessions: "6–8 सत्र", comfort: "आपको तकलीफ़ महसूस हो सकती है।" },
+  source_revision: 4,
+  approved_at: "2026-12-17T12:28:08.99Z",
+};
+
+const languagePicker = () => screen.queryByTestId("article-language");
+
+/**
+ * Wait until the translations have arrived AND been rendered.
+ *
+ * Without this, "the picker is absent" is asserted on the first render, before
+ * the query resolves - so it passes however the languages are filtered. That
+ * was true of the three tests below until a deliberate mutation ignoring
+ * approval status sailed straight through all of them.
+ */
+const afterTranslationsLoad = async () => {
+  await screen.findByRole("button", { name: /Print handout/ });
+  await waitFor(() => expect(translations).toHaveBeenCalled());
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+};
+
+const chooseHindi = async () => {
+  fireEvent.click(await screen.findByTestId("article-language"));
+  fireEvent.click(await screen.findByRole("option", { name: "हिन्दी" }));
+};
+
+/** What this screen asked the handout builder for, on the last print. */
+const lastHandoutCall = () =>
+  printHandout.mock.calls[printHandout.mock.calls.length - 1] as unknown[];
+
+describe("reading the article in another language", () => {
+  it("offers no picker when English is all there is", async () => {
+    render_();
+    await afterTranslationsLoad();
+    expect(languagePicker()).toBeNull();
+  });
+
+  it("offers no picker for a translation still in draft", async () => {
+    // An unreviewed translation of clinical instructions must never reach a
+    // patient, and the dropdown is where it would.
+    translations.mockReturnValue([{ ...HINDI, status: "draft" }]);
+    render_();
+    await afterTranslationsLoad();
+    expect(languagePicker()).toBeNull();
+  });
+
+  it("offers no picker for an approved translation with no words in it", async () => {
+    translations.mockReturnValue([{ ...HINDI, patient_summary: "   " }]);
+    render_();
+    await afterTranslationsLoad();
+    expect(languagePicker()).toBeNull();
+  });
+
+  it("offers the picker once a translation is approved", async () => {
+    translations.mockReturnValue([HINDI]);
+    render_();
+    expect(await screen.findByTestId("article-language")).toBeTruthy();
+  });
+
+  it("shows the Hindi words when Hindi is chosen", async () => {
+    translations.mockReturnValue([HINDI]);
+    render_();
+    await chooseHindi();
+    expect(await screen.findByText(/चेहरे पर लेज़र उपचार/)).toBeTruthy();
+  });
+
+  it("marks the article as Hindi so the right typeface is used", async () => {
+    // The app's own faces carry no Devanagari; without this it is tofu boxes.
+    translations.mockReturnValue([HINDI]);
+    render_();
+    await chooseHindi();
+    await waitFor(() => expect(document.querySelector('[lang="hi"]')).toBeTruthy());
+  });
+
+  it("falls back to English on an article that has no translation", async () => {
+    // The language is kept while browsing - a doctor working in Hindi stays in
+    // Hindi - but an article without it must not show the previous article's
+    // Hindi, nor a half-translated page.
+    translations.mockImplementation((id?: string) => (id === "a1" ? [HINDI] : []));
+    library.mockReturnValue([ARTICLE, { ...ARTICLE, id: "a2", title: "SKIN BOOSTER" }]);
+    render_();
+    await chooseHindi();
+    await screen.findByText(/चेहरे पर लेज़र उपचार/);
+
+    fireEvent.click(screen.getByRole("button", { name: /see other articles/i }));
+    fireEvent.click(await screen.findByText("SKIN BOOSTER"));
+
+    await waitFor(() => expect(screen.getByText(/Facial laser treatment can reduce hair/)).toBeTruthy());
+    expect(screen.queryByText(/चेहरे पर लेज़र उपचार/)).toBeNull();
+    expect(languagePicker()).toBeNull();
+  });
+
+  it("hides the picker over the library, which is not the article", async () => {
+    translations.mockReturnValue([HINDI]);
+    render_();
+    await screen.findByTestId("article-language");
+    fireEvent.click(screen.getByRole("button", { name: /See other articles/ }));
+    await waitFor(() => expect(languagePicker()).toBeNull());
+  });
+});
+
+describe("which language the handout is printed in", () => {
+  it("asks for English when nothing else was chosen", async () => {
+    render_();
+    fireEvent.click(await screen.findByRole("button", { name: /Print handout/ }));
+    await waitFor(() => expect(printHandout).toHaveBeenCalled());
+    expect((lastHandoutCall()[1] as { language?: string }).language).toBe("en");
+  });
+
+  it("asks for Hindi once Hindi is chosen", async () => {
+    // The actual bug: the screen rendered Hindi and printed English.
+    translations.mockReturnValue([HINDI]);
+    render_();
+    await chooseHindi();
+    fireEvent.click(await screen.findByRole("button", { name: /Print handout/ }));
+    await waitFor(() => expect(printHandout).toHaveBeenCalled());
+    expect((lastHandoutCall()[1] as { language?: string }).language).toBe("hi");
+  });
+
+  it("sends the translated article, not the English one", async () => {
+    translations.mockReturnValue([HINDI]);
+    render_();
+    await chooseHindi();
+    fireEvent.click(await screen.findByRole("button", { name: /Print handout/ }));
+    await waitFor(() => expect(printHandout).toHaveBeenCalled());
+    expect((lastHandoutCall()[0] as { patient_summary: string }).patient_summary).toContain("लेज़र");
+  });
+
+  it("prints English for an article whose Hindi was never approved", async () => {
+    // The fallback has to reach the handout too, or the sheet comes out asking
+    // for a language the article has no words in.
+    translations.mockImplementation((id?: string) => (id === "a1" ? [HINDI] : []));
+    library.mockReturnValue([ARTICLE, { ...ARTICLE, id: "a2", title: "SKIN BOOSTER" }]);
+    render_();
+    await chooseHindi();
+    fireEvent.click(screen.getByRole("button", { name: /see other articles/i }));
+    fireEvent.click(await screen.findByText("SKIN BOOSTER"));
+    await waitFor(() => expect(screen.getByText(/Facial laser treatment can reduce hair/)).toBeTruthy());
+
+    fireEvent.click(await screen.findByRole("button", { name: /Print handout/ }));
+    await waitFor(() => expect(printHandout).toHaveBeenCalled());
+    expect((lastHandoutCall()[1] as { language?: string }).language).toBe("en");
+  });
+
+  it("keeps the English service name off the Hindi sheet", async () => {
+    // serviceName is an English string. Used as the Hindi handout's heading it
+    // would put one English line at the top of an otherwise Hindi page.
+    translations.mockReturnValue([HINDI]);
+    render_({ serviceName: "FACE HAIR REDUCTION" });
+    await chooseHindi();
+    fireEvent.click(await screen.findByRole("button", { name: /Print handout/ }));
+    await waitFor(() => expect(printHandout).toHaveBeenCalled());
+    expect((lastHandoutCall()[1] as { serviceName?: string }).serviceName).not.toBe("FACE HAIR REDUCTION");
+  });
+
+  it("still uses the service name for the English sheet", async () => {
+    render_({ serviceName: "FACE HAIR REDUCTION" });
+    fireEvent.click(await screen.findByRole("button", { name: /Print handout/ }));
+    await waitFor(() => expect(printHandout).toHaveBeenCalled());
+    expect((lastHandoutCall()[1] as { serviceName?: string }).serviceName).toBe("FACE HAIR REDUCTION");
+  });
+});
+
+describe("the line above the title", () => {
+  it("is translated with everything else", async () => {
+    // It used to be an English string hardcoded into the banner, sitting
+    // directly above a Hindi title. The translation already existed.
+    translations.mockReturnValue([HINDI]);
+    render_();
+    await chooseHindi();
+    expect(await screen.findByText("इस इलाज में क्या होता है")).toBeTruthy();
+    expect(screen.queryByText("What this treatment involves")).toBeNull();
+  });
+
+  it("stays English on the English article", async () => {
+    render_();
+    expect(await screen.findByText("What this treatment involves")).toBeTruthy();
   });
 });

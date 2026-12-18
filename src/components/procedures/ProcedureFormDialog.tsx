@@ -38,7 +38,7 @@ import { PatientToolsBar } from "@/components/shared/PatientToolsBar";
 import { StaffCombobox } from "@/components/shared/StaffCombobox";
 import { StaffMultiCombobox } from "@/components/shared/StaffMultiCombobox";
 import { PatientCombobox } from "@/components/patients/PatientCombobox";
-import { fetchAll } from "@/lib/supabasePaginate";
+import { loadPatientsLookup } from "@/lib/patientsLookup";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useSpeechRecognition } from "@/hooks/useSpeechRecognition";
@@ -275,7 +275,10 @@ function ProcedureForm({
     lastParsedRef.current = trimmed;
     setParsing(true);
     try {
-      const patientList = (patients || []).map((p: any) => ({
+      // Read here rather than on mount: see src/lib/patientsLookup.ts. This is
+      // the only thing in this dialog that wants the whole register.
+      const register = await loadPatientsLookup(queryClient);
+      const patientList = register.map((p) => ({
         id: p.id,
         name: `${p.first_name || ""} ${p.last_name || ""}`.trim(),
       }));
@@ -539,19 +542,6 @@ function ProcedureForm({
   };
 
 
-  const { data: patients = [] } = useQuery({
-    queryKey: ["patients-list"],
-    queryFn: async () => {
-      return await fetchAll<any>((from, to) =>
-        supabase
-          .from("patients")
-          .select("id, first_name, last_name")
-          .order("first_name")
-          .range(from, to)
-      );
-    },
-  });
-
   const { data: problemAreas = [] } = useQuery({
     queryKey: ["problem-areas-active"],
     queryFn: async () => {
@@ -568,7 +558,10 @@ function ProcedureForm({
     queryFn: async () => {
       const { data, error } = await supabase
         .from("patients")
-        .select("id, date_of_birth, gender, medical_history, current_medications, dietary_advice, skin_type, previous_treatments")
+        // first_name/last_name ride along on a query this screen already makes
+        // for the chosen patient. They used to be read by scanning the whole
+        // 28,178-row register, which is what made opening this dialog slow.
+        .select("id, first_name, last_name, date_of_birth, gender, medical_history, current_medications, dietary_advice, skin_type, previous_treatments")
         .eq("id", patientId)
         .maybeSingle();
       if (error) throw error;
@@ -952,7 +945,7 @@ function ProcedureForm({
         if (wrongYear) {
           throw new Error("Check the follow-up date - that year looks wrong.");
         }
-        const p = (patients as any[]).find((x) => x.id === patientId);
+        const p = patientRecord as { first_name?: string | null; last_name?: string | null } | null;
         const rows = followUps.map(({ date: d, investigation }) => {
           const start = new Date(d);
           const end = new Date(start.getTime() + 30 * 60 * 1000);
@@ -1076,7 +1069,7 @@ function ProcedureForm({
 
   const isFromAppointment = !!defaultAppointmentId;
 
-  const selectedPatient = (patients as any[]).find((p) => p.id === patientId);
+  const selectedPatient = patientRecord as { first_name?: string | null; last_name?: string | null } | null;
   const selectedPatientName = selectedPatient
     ? `${selectedPatient.first_name || ""} ${selectedPatient.last_name || ""}`.trim()
     : "Patient";

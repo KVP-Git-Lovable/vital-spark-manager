@@ -1305,139 +1305,6 @@ export function ProcedureDetailSheet({ procedureId, onClose, onSaved }: Procedur
                     </TabsTrigger>
                   </TabsList>
                   <TabsContent value="procedure" className="space-y-4 mt-4">
-                {/* The visit plan. Editable here because it could not be
-                    changed at all once the prescription was saved: a single
-                    visit could never become a course, and a course could not
-                    have a visit added to it. Adding a date reserves the
-                    appointment on save; taking one off never cancels what is
-                    already booked - that is the Appointments page's decision
-                    to ask about, not a prescription save's to make quietly. */}
-                <div className="rounded-xl border-2 border-primary/25 bg-primary/5 p-3 shadow-xs space-y-3">
-                  <div className="flex items-center gap-2">
-                    <Repeat className="h-4 w-4 text-primary" />
-                    <span className="text-sm font-semibold text-primary">Visit Type</span>
-                    {editVisitType === "Recurring" && (
-                      <Badge variant="outline" className="text-[10px]">
-                        {editRecurringDates.filter(Boolean).length} dated
-                      </Badge>
-                    )}
-                  </div>
-
-                  <RadioGroup
-                    value={editVisitType}
-                    onValueChange={(v) => setEditVisitType(v as "Single" | "Recurring")}
-                    className="flex gap-6"
-                  >
-                    <div className="flex items-center gap-2">
-                      <RadioGroupItem value="Single" id="edit-visit-single" />
-                      <Label htmlFor="edit-visit-single" className="font-normal cursor-pointer">Single visit</Label>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <RadioGroupItem value="Recurring" id="edit-visit-recurring" />
-                      <Label htmlFor="edit-visit-recurring" className="font-normal cursor-pointer">Recurring visit</Label>
-                    </div>
-                  </RadioGroup>
-
-                  {editVisitType === "Recurring" && (
-                    <div className="space-y-3">
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        {editRecurringDates.map((value, i) => {
-                          const { date: visitDate, time: visitTime } = splitVisitDateTime(value);
-                          const setVisit = (date: string, time: string) => {
-                            const next = [...editRecurringDates];
-                            next[i] = joinVisitDateTime(date, time);
-                            setEditRecurringDates(next);
-                          };
-                          const hasSomething = Boolean(visitDate || (editVisitInvestigations[i] || "").trim());
-                          return (
-                            <div key={i} className="rounded-lg border bg-background/60 p-3">
-                              <div className="flex items-center justify-between gap-2">
-                                <Label className="text-xs text-muted-foreground">Visit # {i + 1}</Label>
-                                <div className="flex items-center gap-1">
-                                  {hasSomething && (
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="sm"
-                                      className="h-6 px-2 text-[11px]"
-                                      onClick={() => {
-                                        const next = clearVisitAt(
-                                          { dates: editRecurringDates, investigations: editVisitInvestigations },
-                                          i,
-                                        );
-                                        setEditRecurringDates(next.dates);
-                                        setEditVisitInvestigations(next.investigations);
-                                      }}
-                                    >
-                                      Clear
-                                    </Button>
-                                  )}
-                                  {editRecurringDates.length > 1 && (
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="icon"
-                                      className="h-6 w-6 text-muted-foreground hover:text-destructive"
-                                      title="Remove this visit"
-                                      aria-label={`Remove visit ${i + 1}`}
-                                      onClick={() => {
-                                        // Both lists spliced together, or the
-                                        // visit below inherits this one's
-                                        // investigation.
-                                        const next = removeVisitAt(
-                                          { dates: editRecurringDates, investigations: editVisitInvestigations },
-                                          i,
-                                        );
-                                        setEditRecurringDates(next.dates);
-                                        setEditVisitInvestigations(next.investigations);
-                                        setEditRecurringCount(next.dates.length);
-                                      }}
-                                    >
-                                      <Trash2 className="h-3.5 w-3.5" />
-                                    </Button>
-                                  )}
-                                </div>
-                              </div>
-                              <div className="mt-1 flex flex-wrap items-center gap-2">
-                                <DateInput value={visitDate} onChange={(iso) => setVisit(iso, visitTime)} withCalendar className="w-[150px]" />
-                                <TimePicker12h value={visitTime} onChange={(next) => setVisit(visitDate, next)} compact />
-                              </div>
-                              <Input
-                                value={editVisitInvestigations[i] || ""}
-                                onChange={(e) => {
-                                  const next = [...editVisitInvestigations];
-                                  while (next.length < editRecurringDates.length) next.push("");
-                                  next[i] = e.target.value;
-                                  setEditVisitInvestigations(next);
-                                }}
-                                placeholder="Investigation for this visit (optional)"
-                                className="mt-2 h-8 text-xs bg-background"
-                              />
-                            </div>
-                          );
-                        })}
-                      </div>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-8"
-                        onClick={() => {
-                          setEditRecurringDates((prev) => [...prev, ""]);
-                          setEditVisitInvestigations((prev) => [...prev, ""]);
-                          setEditRecurringCount((c) => c + 1);
-                        }}
-                      >
-                        <Plus className="h-3.5 w-3.5 mr-1" /> Add visit
-                      </Button>
-                      <p className="text-[11px] text-muted-foreground">
-                        Saving reserves an appointment for each new date. Dates already booked are
-                        left alone — change or cancel those under Follow-up appointments below.
-                      </p>
-                    </div>
-                  )}
-                </div>
-
                 <div className="rounded-xl border bg-card p-4 shadow-xs">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
@@ -1966,6 +1833,139 @@ export function ProcedureDetailSheet({ procedureId, onClose, onSaved }: Procedur
                     <StickyNotes key={`inline-${procedure.id}`} procedureId={procedure.id} />
                   </div>
                 )}
+
+                {/* The visit plan. Editable here because it could not be
+                    changed at all once the prescription was saved: a single
+                    visit could never become a course, and a course could not
+                    have a visit added to it. Adding a date reserves the
+                    appointment on save; taking one off never cancels what is
+                    already booked - that is the Appointments page's decision
+                    to ask about, not a prescription save's to make quietly. */}
+                <div className="rounded-xl border-2 border-primary/25 bg-primary/5 p-3 shadow-xs space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Repeat className="h-4 w-4 text-primary" />
+                    <span className="text-sm font-semibold text-primary">Visit Type</span>
+                    {editVisitType === "Recurring" && (
+                      <Badge variant="outline" className="text-[10px]">
+                        {editRecurringDates.filter(Boolean).length} dated
+                      </Badge>
+                    )}
+                  </div>
+
+                  <RadioGroup
+                    value={editVisitType}
+                    onValueChange={(v) => setEditVisitType(v as "Single" | "Recurring")}
+                    className="flex gap-6"
+                  >
+                    <div className="flex items-center gap-2">
+                      <RadioGroupItem value="Single" id="edit-visit-single" />
+                      <Label htmlFor="edit-visit-single" className="font-normal cursor-pointer">Single visit</Label>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <RadioGroupItem value="Recurring" id="edit-visit-recurring" />
+                      <Label htmlFor="edit-visit-recurring" className="font-normal cursor-pointer">Recurring visit</Label>
+                    </div>
+                  </RadioGroup>
+
+                  {editVisitType === "Recurring" && (
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {editRecurringDates.map((value, i) => {
+                          const { date: visitDate, time: visitTime } = splitVisitDateTime(value);
+                          const setVisit = (date: string, time: string) => {
+                            const next = [...editRecurringDates];
+                            next[i] = joinVisitDateTime(date, time);
+                            setEditRecurringDates(next);
+                          };
+                          const hasSomething = Boolean(visitDate || (editVisitInvestigations[i] || "").trim());
+                          return (
+                            <div key={i} className="rounded-lg border bg-background/60 p-3">
+                              <div className="flex items-center justify-between gap-2">
+                                <Label className="text-xs text-muted-foreground">Visit # {i + 1}</Label>
+                                <div className="flex items-center gap-1">
+                                  {hasSomething && (
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="sm"
+                                      className="h-6 px-2 text-[11px]"
+                                      onClick={() => {
+                                        const next = clearVisitAt(
+                                          { dates: editRecurringDates, investigations: editVisitInvestigations },
+                                          i,
+                                        );
+                                        setEditRecurringDates(next.dates);
+                                        setEditVisitInvestigations(next.investigations);
+                                      }}
+                                    >
+                                      Clear
+                                    </Button>
+                                  )}
+                                  {editRecurringDates.length > 1 && (
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-6 w-6 text-muted-foreground hover:text-destructive"
+                                      title="Remove this visit"
+                                      aria-label={`Remove visit ${i + 1}`}
+                                      onClick={() => {
+                                        // Both lists spliced together, or the
+                                        // visit below inherits this one's
+                                        // investigation.
+                                        const next = removeVisitAt(
+                                          { dates: editRecurringDates, investigations: editVisitInvestigations },
+                                          i,
+                                        );
+                                        setEditRecurringDates(next.dates);
+                                        setEditVisitInvestigations(next.investigations);
+                                        setEditRecurringCount(next.dates.length);
+                                      }}
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </Button>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="mt-1 flex flex-wrap items-center gap-2">
+                                <DateInput value={visitDate} onChange={(iso) => setVisit(iso, visitTime)} withCalendar className="w-[150px]" />
+                                <TimePicker12h value={visitTime} onChange={(next) => setVisit(visitDate, next)} compact />
+                              </div>
+                              <Input
+                                value={editVisitInvestigations[i] || ""}
+                                onChange={(e) => {
+                                  const next = [...editVisitInvestigations];
+                                  while (next.length < editRecurringDates.length) next.push("");
+                                  next[i] = e.target.value;
+                                  setEditVisitInvestigations(next);
+                                }}
+                                placeholder="Investigation for this visit (optional)"
+                                className="mt-2 h-8 text-xs bg-background"
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8"
+                        onClick={() => {
+                          setEditRecurringDates((prev) => [...prev, ""]);
+                          setEditVisitInvestigations((prev) => [...prev, ""]);
+                          setEditRecurringCount((c) => c + 1);
+                        }}
+                      >
+                        <Plus className="h-3.5 w-3.5 mr-1" /> Add visit
+                      </Button>
+                      <p className="text-[11px] text-muted-foreground">
+                        Saving reserves an appointment for each new date. Dates already booked are
+                        left alone — change or cancel those under Follow-up appointments below.
+                      </p>
+                    </div>
+                  )}
+                </div>
 
                 {procedure?.id && (
                   <div className="space-y-4">

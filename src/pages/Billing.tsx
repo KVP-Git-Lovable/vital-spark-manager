@@ -106,6 +106,7 @@ import { allocateInvoiceNumbers } from "@/lib/invoiceNumber";
 import { cn } from "@/lib/utils";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { fetchAll } from "@/lib/supabasePaginate";
+import { patientIdsNeedingName } from "@/lib/billingPatientNames";
 import { fetchInvoicesPage, fetchInvoicesInRange, fetchInvoicesSearch, fetchInvoiceStats, fetchInvoiceById } from "@/lib/invoicesPage";
 import { activeHsnCodes, hsnOptions as buildHsnOptions, liveHsn } from "@/lib/hsn";
 import { withDrPrefix } from "@/lib/staffName";
@@ -810,16 +811,31 @@ const Billing = () => {
     // have loaded, when a prefilled choice cannot be confirmed yet.
     : suggestedAppointmentId || sourceAppointmentId || "";
 
+  /**
+   * Names for the invoices that were saved without one.
+   *
+   * This used to read the WHOLE patients table - 28,178 rows, about thirty
+   * sequential requests - on every visit to Billing, to serve a fallback in
+   * getPatientName that fires only when invoices.patient_name is blank. Not
+   * one of the clinic's 49,342 invoices is, so the page waited on thirty
+   * requests for a map it never read.
+   *
+   * Now it asks for exactly the ids that need it, which today is none and so
+   * costs no request at all - and a row saved without a name in future still
+   * resolves, by primary key.
+   */
+  const missingNameIds = useMemo(() => patientIdsNeedingName(invoices), [invoices]);
+
   const { data: patients = [] } = useQuery({
-    queryKey: ["patients-list"],
+    queryKey: ["billing-patient-names", missingNameIds.join(",")],
+    enabled: missingNameIds.length > 0,
     queryFn: async () => {
-      return await fetchAll<any>((from, to) =>
-        supabase
-          .from("patients")
-          .select("id, first_name, last_name")
-          .order("first_name")
-          .range(from, to)
-      );
+      const { data, error } = await supabase
+        .from("patients")
+        .select("id, first_name, last_name")
+        .in("id", missingNameIds);
+      if (error) throw error;
+      return data ?? [];
     },
   });
 

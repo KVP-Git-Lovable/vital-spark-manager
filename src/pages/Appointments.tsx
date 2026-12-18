@@ -117,6 +117,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { fetchAll } from "@/lib/supabasePaginate";
+import { loadPatientsLookup } from "@/lib/patientsLookup";
 import { fetchAppointmentsPage } from "@/lib/appointmentsPage";
 import { investigationText } from "@/lib/investigationText";
 import { PaymentModeCell } from "@/components/appointments/PaymentModeCell";
@@ -658,16 +659,19 @@ const Appointments = () => {
   }, []);
 
   // Queries
-  const { data: patients = [] } = useQuery({
-    queryKey: ["patients-list"],
+  // The phone shown under the patient picker. One row by primary key - it
+  // used to be found by scanning the whole register this page had loaded.
+  const { data: selectedPatientContact } = useQuery({
+    queryKey: ["appointment-patient-contact", patientId],
+    enabled: !!patientId,
     queryFn: async () => {
-      return await fetchAll<any>((from, to) =>
-        supabase
-          .from("patients")
-          .select("id, first_name, last_name, phone, source, source_ad_details, source_referral_doctor")
-          .order("first_name")
-          .range(from, to)
-      );
+      const { data, error } = await supabase
+        .from("patients")
+        .select("id, phone")
+        .eq("id", patientId!)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
     },
   });
 
@@ -1596,7 +1600,10 @@ const Appointments = () => {
       // almost never has them yet - and a miss there meant the confirmation
       // silently did not go out, under "No phone number on this patient's
       // record" on a screen showing the number. See bookingPatient.ts.
-      const patient = await patientForBooking(patientId, patients.find((p) => p.id === patientId));
+      // No cached hint any more: patientForBooking reads the row by id first
+      // and only falls back to a hint when that read fails, so the whole
+      // register was being held in memory to supply something it rarely used.
+      const patient = await patientForBooking(patientId);
       const patientName = patient?.name ?? null;
       // Appointments created from the clinic app are always tagged "Walk-in".
       // Portal-originated bookings tag themselves as "portal" at creation time.
@@ -2339,7 +2346,11 @@ const Appointments = () => {
                           const { data, error } = await supabase.functions.invoke("voice-parse-appointment", {
                             body: {
                               transcript,
-                              patients: patients.map((p: any) => ({ id: p.id, name: `${p.first_name} ${p.last_name}`.trim(), phone: p.phone })),
+                              // Loaded here, not on mount: the register is
+                              // 28,178 rows and about thirty sequential
+                              // requests, and this is the only thing on the
+                              // page that wants it. See lib/patientsLookup.ts.
+                              patients: (await loadPatientsLookup(queryClient)).map((p) => ({ id: p.id, name: `${p.first_name || ""} ${p.last_name || ""}`.trim(), phone: p.phone })),
                               services: services.map((s: any) => ({ id: s.id, name: s.name })),
                               today: format(new Date(), "yyyy-MM-dd"),
                             },
@@ -2390,7 +2401,7 @@ const Appointments = () => {
                       disabled={lockPatient}
                     />
                     {patientId && (() => {
-                      const p = patients.find(pt => pt.id === patientId);
+                      const p = selectedPatientContact;
                       return p?.phone ? (
                         <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
                           <Phone className="h-3 w-3" /> {p.phone}

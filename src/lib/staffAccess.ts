@@ -1,17 +1,25 @@
 // Who may open a page of the clinic app. The database enforces the same rule
 // (signed_in_must_be_staff), so this only decides what screen to show.
-export type StaffAccess = "sign_in" | "deactivated" | "not_staff" | "allowed" | "denied";
+export type StaffAccess = "sign_in" | "deactivated" | "profile_unavailable" | "not_staff" | "allowed" | "denied";
 
 export function staffAccess(input: {
   hasSession: boolean;
   isStaff: boolean;
   staffDeactivated: boolean;
+  /** The staff lookup errored or timed out, so who this is remains unknown. */
+  profileUnavailable?: boolean;
   isAdmin: boolean;
   permissions: Record<string, { can_view?: boolean } | undefined>;
   moduleKey: string;
 }): StaffAccess {
   if (!input.hasSession) return "sign_in";
   if (input.staffDeactivated) return "deactivated";
+  // Checked BEFORE isStaff, and this order is the whole point. A lookup that
+  // failed leaves isStaff false, which is the same shape as a genuine patient
+  // account - so without this a receptionist whose query stalled was told she
+  // was not staff. "We could not load your profile" is the honest answer, and
+  // unlike an access error it is one a retry can put right.
+  if (input.profileUnavailable) return "profile_unavailable";
   // A signed-in account with no staff record (e.g. a patient) never gets in.
   if (!input.isStaff) return "not_staff";
   return canViewModule(input) ? "allowed" : "denied";

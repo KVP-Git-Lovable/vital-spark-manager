@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Session, User } from "@supabase/supabase-js";
-import { resolveStoredSession } from "@/lib/authBootstrap";
+import { resolveStoredSession, runWithTimeout } from "@/lib/authBootstrap";
 
 interface StaffProfile {
   id: string;
@@ -42,6 +42,14 @@ interface AuthContextType {
   isAdmin: boolean;
   /** Signed in, and a staff record exists, but it has been deactivated. */
   staffDeactivated: boolean;
+  /**
+   * The staff lookup errored or timed out - so we do NOT know who this is.
+   *
+   * Deliberately separate from `staffProfile === null`, which means the lookup
+   * succeeded and found nobody. Conflating the two showed a receptionist an
+   * access error when their query had merely stalled.
+   */
+  profileUnavailable: boolean;
   /** Issued a password by an administrator; must set their own before using the app. */
   mustChangePassword: boolean;
   /** Re-reads the staff row, so a gate can lift without a full reload. */
@@ -63,6 +71,7 @@ const AuthContext = createContext<AuthContextType>({
   permissions: {},
   isAdmin: false,
   staffDeactivated: false,
+  profileUnavailable: false,
   mustChangePassword: false,
   refreshStaffProfile: async () => {},
   dataScope: "all",
@@ -90,6 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [permissions, setPermissions] = useState<PermMap>({});
   const [isAdmin, setIsAdmin] = useState(false);
   const [staffDeactivated, setStaffDeactivated] = useState(false);
+  const [profileUnavailable, setProfileUnavailable] = useState(false);
   const [mustChangePassword, setMustChangePassword] = useState(false);
   const [dataScope, setDataScope] = useState<DataScope>("all");
   const [reportPeriodLimit, setReportPeriodLimit] = useState<ReportPeriodLimit>("none");
@@ -146,9 +156,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .eq("auth_user_id", u.id)
       .maybeSingle();
 
-    if (staffErr) {
-      console.error("Failed to load staff profile", staffErr);
-    }
+    // Thrown, not swallowed. It used to fall through to the branch below,
+    // where a failed request is indistinguishable from "no such staff row" -
+    // so a transient error cleared the profile, emptied the permission map and
+    // showed a signed-in receptionist an access error. The caller turns this
+    // into "we could not load your profile", which is both true and fixable.
+    if (staffErr) throw new Error(staffErr.message);
 
     if (!staffData) {
       setStaffProfile(null);
@@ -199,82 +212,86 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // migration, so until that migration is applied the column simply isn't there.
     // Falling back to "all" mirrors public.has_full_data_scope() - only an explicit
     // 'own' narrows anyone - and keeps sign-in working either way.
+    // ── Why these run together ──
+    //
+    // They used to run one after another, and `loading` waits on all of them:
+    // five round trips in series before the clinic's loading screen could
+    // clear. Front desk felt it worst - the permission map is the fifth, and
+    // only non-admins fetch it - which is why they were the ones who could not
+    // get in on a slow morning.
+    //
+    // They stay four SEPARATE queries, deliberately. Folding a newly-migrated
+    // column into the staff select above would turn a missing column into "no
+    // row", which is indistinguishable from "not a staff user" and would strip
+    // somebody of every permission they have. Nothing about that required them
+    // to queue behind each other.
+    const isAdminRole = roleName?.toLowerCase() === "admin";
+    const [scopeRes, limitRes, approverRes, permsRes] = await Promise.all([
+      staffData.role_id
+        ? supabase.from("user_roles_config").select("data_scope").eq("id", staffData.role_id).maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
+      supabase.from("staff").select("report_period_limit").eq("id", staffData.id).maybeSingle(),
+      supabase.from("staff").select("approves_requests").eq("id", staffData.id).maybeSingle(),
+      // An admin's map is empty by design (see staffAccess.ts), so there is
+      // nothing to fetch and nothing to wait for.
+      !isAdminRole && staffData.role_id
+        ? supabase
+            .from("role_module_permissions")
+            .select("module_key, can_view, can_create, can_edit, can_delete")
+            .eq("role_id", staffData.role_id)
+        : Promise.resolve({ data: null, error: null }),
+    ]);
+
+    // Tolerant of failure, exactly as before: data_scope ships with a
+    // migration, so until that migration is applied the column is not there.
+    // Falling back to "all" mirrors public.has_full_data_scope() - only an
+    // explicit 'own' narrows anyone - and keeps sign-in working either way.
     let scope: DataScope = "all";
-    if (staffData.role_id) {
-      const { data: roleRow, error: scopeErr } = await supabase
-        .from("user_roles_config")
-        .select("data_scope")
-        .eq("id", staffData.role_id)
-        .maybeSingle();
-      if (scopeErr) {
-        console.warn("data_scope unavailable, defaulting to full access", scopeErr.message);
-      } else if (roleRow?.data_scope === "own") {
-        scope = "own";
-      }
+    if (scopeRes.error) {
+      console.warn("data_scope unavailable, defaulting to full access", scopeRes.error.message);
+    } else if ((scopeRes.data as { data_scope?: string } | null)?.data_scope === "own") {
+      scope = "own";
     }
     setDataScope(scope);
 
-    // Same tolerant treatment, and for the same reason: this column arrives with a
-    // migration, so it may not exist yet. Unknown means unrestricted.
+    // Same tolerant treatment, same reason: unknown means unrestricted.
     let periodLimit: ReportPeriodLimit = "none";
-    const { data: limitRow, error: limitErr } = await supabase
-      .from("staff")
-      .select("report_period_limit")
-      .eq("id", staffData.id)
-      .maybeSingle();
-    if (limitErr) {
-      console.warn("report_period_limit unavailable, defaulting to unrestricted", limitErr.message);
-    } else if ((limitRow as any)?.report_period_limit === "day") {
+    if (limitRes.error) {
+      console.warn("report_period_limit unavailable, defaulting to unrestricted", limitRes.error.message);
+    } else if ((limitRes.data as { report_period_limit?: string } | null)?.report_period_limit === "day") {
       periodLimit = "day";
     }
     setReportPeriodLimit(periodLimit);
 
-    // Who may approve a leave request or an attendance correction. Looked up
-    // on its own for the third time and the same reason: the column arrives
-    // with a migration, and folding it into the select above would turn a
-    // missing column into "not a staff user" and strip every permission.
-    //
     // Defaults FALSE, unlike the two above. They answer "how much may this
     // person see", where unknown has to mean unrestricted or an upgrade locks
-    // people out of their own clinic. This answers "may this person decide
-    // for somebody else", where unknown must mean no - and the buttons it
-    // hides are only a courtesy anyway; may_decide_requests() in the database
-    // is what actually refuses.
+    // people out of their own clinic. This answers "may this person decide for
+    // somebody else", where unknown must mean no - and the buttons it hides
+    // are only a courtesy anyway; may_decide_requests() in the database is
+    // what actually refuses.
     let approver = false;
-    const { data: approverRow, error: approverErr } = await supabase
-      .from("staff")
-      .select("approves_requests")
-      .eq("id", staffData.id)
-      .maybeSingle();
-    if (approverErr) {
-      console.warn("approves_requests unavailable, hiding the approve buttons", approverErr.message);
+    if (approverRes.error) {
+      console.warn("approves_requests unavailable, hiding the approve buttons", approverRes.error.message);
     } else {
-      approver = (approverRow as { approves_requests?: boolean } | null)?.approves_requests === true;
+      approver = (approverRes.data as { approves_requests?: boolean } | null)?.approves_requests === true;
     }
     setApprovesRequests(approver);
 
-    const admin = roleName?.toLowerCase() === "admin";
-    setIsAdmin(admin);
+    setIsAdmin(isAdminRole);
 
-    if (admin) {
+    if (isAdminRole) {
       // Admin has full access
       setPermissions({});
       return;
     }
 
-    if (staffData.role_id) {
-      const { data: perms } = await supabase
-        .from("role_module_permissions")
-        .select("module_key, can_view, can_create, can_edit, can_delete")
-        .eq("role_id", staffData.role_id);
-
-      if (perms) {
-        const map: PermMap = {};
-        perms.forEach((p: any) => {
-          map[p.module_key] = { can_view: p.can_view, can_create: p.can_create ?? false, can_edit: p.can_edit, can_delete: p.can_delete ?? false };
-        });
-        setPermissions(map);
-      }
+    const perms = permsRes.data as { module_key: string; can_view: boolean; can_create: boolean | null; can_edit: boolean; can_delete: boolean | null }[] | null;
+    if (perms) {
+      const map: PermMap = {};
+      perms.forEach((p) => {
+        map[p.module_key] = { can_view: p.can_view, can_create: p.can_create ?? false, can_edit: p.can_edit, can_delete: p.can_delete ?? false };
+      });
+      setPermissions(map);
     }
   };
 
@@ -302,17 +319,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      try {
-        await Promise.all([
-          loadPatientProfile(sess.user).catch(console.error),
-          loadStaffProfile(sess.user).catch(console.error),
+      // ── Why this cannot be a bare await ──
+      //
+      // `loading` waits on exactly this, and the clinic's loading screen is
+      // shown while it is true. These lookups had no timeout, so one stalled
+      // request left staff on that screen for ever - and because the token
+      // persists, reopening the app simply did it again. That is the morning
+      // the front desk could not get in. See runWithTimeout in authBootstrap.
+      const loadProfiles = () =>
+        Promise.all([
+          loadPatientProfile(sess.user!).catch(console.error),
+          loadStaffProfile(sess.user!),
         ]);
-      } catch (error) {
-        console.error("Failed to load profiles:", error);
+
+      let outcome = await runWithTimeout(loadProfiles);
+      // One retry, so an ordinary morning blip is invisible rather than a
+      // panel somebody has to tap through.
+      if (outcome !== "ok" && isMounted) outcome = await runWithTimeout(loadProfiles);
+
+      if (!isMounted) return;
+      if (outcome !== "ok") {
+        console.error(`Could not load the signed-in profile (${outcome}).`);
         clearAll();
-      } finally {
-        if (isMounted) setLoading(false);
       }
+      // Set from the outcome every time, so a successful retry clears a panel
+      // the first attempt put up.
+      setProfileUnavailable(outcome !== "ok");
+      setLoading(false);
     };
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, sess) => {
@@ -346,7 +379,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // password is saved.
   const refreshStaffProfile = async () => {
     if (!user) return;
-    await loadStaffProfile(user);
+    // Through the same guard, and setting the flag from the result. This is
+    // what the "Try again" button calls: loadStaffProfile now throws on a
+    // failed lookup, so a bare await here would reject into nothing and leave
+    // the panel up for ever - including when the retry actually worked.
+    const outcome = await runWithTimeout(() => loadStaffProfile(user));
+    setProfileUnavailable(outcome !== "ok");
   };
 
   const signOut = async () => {
@@ -376,7 +414,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ session, user, patientId, patientName, staffProfile, permissions, isAdmin, staffDeactivated, mustChangePassword, refreshStaffProfile, dataScope, approvesRequests, reportPeriodLimit, loading, signOut }}>
+    <AuthContext.Provider value={{ session, user, patientId, patientName, staffProfile, permissions, isAdmin, staffDeactivated, profileUnavailable, mustChangePassword, refreshStaffProfile, dataScope, approvesRequests, reportPeriodLimit, loading, signOut }}>
       {children}
     </AuthContext.Provider>
   );

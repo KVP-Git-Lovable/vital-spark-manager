@@ -1,6 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { resolveStoredSession, SESSION_CHECK_TIMEOUT_MS } from "@/lib/authBootstrap";
+import {
+  resolveStoredSession,
+  runWithTimeout,
+  PROFILE_LOAD_TIMEOUT_MS,
+  SESSION_CHECK_TIMEOUT_MS,
+} from "@/lib/authBootstrap";
 
 /**
  * The sign-in check has to finish, whatever happens.
@@ -135,5 +140,86 @@ describe("the page says something when nothing loads", () => {
 
   it("still loads the app the same way", () => {
     expect(html()).toContain('<script type="module" src="/src/main.tsx"></script>');
+  });
+});
+
+describe("the profile lookups cannot keep the app waiting", () => {
+  it("reports ok when the work finishes", async () => {
+    expect(await runWithTimeout(async () => "done")).toBe("ok");
+  });
+
+  it("reports failed when the work rejects, rather than rejecting itself", async () => {
+    expect(await runWithTimeout(async () => { throw new Error("offline"); })).toBe("failed");
+  });
+
+  it("gives up on work that never settles", async () => {
+    // The actual bug: these lookups had no timeout, so one stalled request
+    // left the clinic's loading screen up for ever and reopening repeated it.
+    vi.useFakeTimers();
+    try {
+      const outcome = runWithTimeout(() => new Promise<void>(() => {}), 10_000);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await outcome).toBe("timed_out");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits for slow work rather than giving up early", async () => {
+    vi.useFakeTimers();
+    try {
+      const outcome = runWithTimeout(
+        () => new Promise<void>((resolve) => setTimeout(resolve, 2_000)),
+        10_000,
+      );
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(await outcome).toBe("ok");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never rejects, whatever the work does", async () => {
+    await expect(runWithTimeout(async () => { throw "not even an Error"; })).resolves.toBeDefined();
+  });
+
+  it("clears its timer, so nothing is left pending behind it", async () => {
+    const clear = vi.fn();
+    await runWithTimeout(async () => "done", 10_000, setTimeout, clear as never);
+    expect(clear).toHaveBeenCalled();
+  });
+
+  it("allows a slow clinic morning a real chance before giving up", () => {
+    expect(PROFILE_LOAD_TIMEOUT_MS).toBeGreaterThanOrEqual(5_000);
+  });
+});
+
+describe("sign-in never waits on an unguarded lookup", () => {
+  it("runs the profile loads through the timeout", () => {
+    // Source-read, because the hang only exists against a real stalled
+    // request: the mocked suite resolves instantly and can never see it.
+    const src = readFileSync("src/hooks/useAuth.tsx", "utf8");
+    expect(src).toContain("runWithTimeout");
+    // The old shape, which is what left people on the loading screen.
+    expect(src).not.toContain("loadStaffProfile(sess.user).catch(console.error)");
+  });
+
+  it("asks for the follow-up lookups together, not one after another", () => {
+    // Five serial round trips gated the loading screen; front desk waited for
+    // all of them. If this ever goes back to sequential awaits, say so.
+    const src = readFileSync("src/hooks/useAuth.tsx", "utf8");
+    expect(src).toContain("Promise.all([");
+    for (const serial of [
+      'const { data: roleRow, error: scopeErr } = await supabase',
+      'const { data: limitRow, error: limitErr } = await supabase',
+      'const { data: approverRow, error: approverErr } = await supabase',
+    ]) {
+      expect(src).not.toContain(serial);
+    }
+  });
+
+  it("treats a failed staff lookup as unknown, not as 'not staff'", () => {
+    const src = readFileSync("src/hooks/useAuth.tsx", "utf8");
+    expect(src).toContain("if (staffErr) throw new Error(staffErr.message);");
   });
 });

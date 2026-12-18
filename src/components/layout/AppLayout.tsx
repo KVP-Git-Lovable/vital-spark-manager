@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/useAuth";
 import { ChangePasswordRequired } from "@/components/auth/ChangePasswordRequired";
+import { ProfileUnavailableNotice } from "@/components/auth/RouteGuards";
 import { ImpersonationBanner } from "@/components/auth/ImpersonationBanner";
 import { useNavigate, Navigate, useLocation, useSearchParams } from "@/lib/router-compat";
 import { AppointmentsModal } from "@/components/modals/AppointmentsModal";
@@ -48,7 +49,7 @@ interface AppLayoutProps {
 }
 
 export function AppLayout({ children }: AppLayoutProps) {
-  const { staffProfile, user, loading, signOut, mustChangePassword } = useAuth();
+  const { staffProfile, user, loading, signOut, mustChangePassword, profileUnavailable } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const { openModal, closeModal } = useModal();
@@ -93,6 +94,11 @@ export function AppLayout({ children }: AppLayoutProps) {
     navigate("/login");
   };
 
+
+  // Same reasoning as the password gate below: /trash and /profile have no
+  // route guard, so without this they would render the shell with an empty
+  // profile and a sidebar built from no permissions at all.
+  if (profileUnavailable) return <ProfileUnavailableNotice />;
 
   // An admin-issued password is one-time. The gate lives here rather than in
   // ProtectedRoute because /trash and /profile have no route guard at all, but

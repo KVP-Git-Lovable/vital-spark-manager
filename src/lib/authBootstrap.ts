@@ -71,3 +71,60 @@ export async function resolveStoredSession<S>(
     if (timer !== undefined) clearTimeoutFn(timer);
   }
 }
+
+/**
+ * The same promise, but it cannot keep the app waiting.
+ *
+ * resolveStoredSession above guards getSession() because an unanswered call
+ * left staff looking at nothing. The phase AFTER it - reading the staff row,
+ * the role's data scope, the permission map - had no such guard, and it is
+ * what `loading` actually waits on: syncSessionState awaits those lookups and
+ * only then runs `setLoading(false)`. One stalled request and the clinic's
+ * loading screen is permanent, which is what front desk hit in the morning,
+ * and reopening the app simply repeated it.
+ *
+ * So the profile phase gets the same treatment, and for the same reason: the
+ * answer is not to recover the request, it is to stop waiting on it.
+ *
+ * Returns how it went rather than throwing, because the caller has to tell
+ * three outcomes apart. "Timed out" and "failed" are NOT "this person is not
+ * staff" - treating them alike is what showed a receptionist an access error
+ * when their query merely stalled.
+ */
+export type ProfileLoadOutcome = "ok" | "failed" | "timed_out";
+
+/**
+ * Long enough for the lookups to finish on a slow clinic morning, short
+ * enough that nobody is left watching a spinner with no way forward.
+ */
+export const PROFILE_LOAD_TIMEOUT_MS = 10000;
+
+export async function runWithTimeout(
+  work: () => Promise<unknown>,
+  timeoutMs: number = PROFILE_LOAD_TIMEOUT_MS,
+  setTimeoutFn: typeof setTimeout = setTimeout,
+  clearTimeoutFn: typeof clearTimeout = clearTimeout,
+): Promise<ProfileLoadOutcome> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const timeout = new Promise<ProfileLoadOutcome>((resolve) => {
+    timer = setTimeoutFn(() => resolve("timed_out"), timeoutMs);
+  });
+
+  const attempt = (async (): Promise<ProfileLoadOutcome> => {
+    try {
+      await work();
+      return "ok";
+    } catch {
+      return "failed";
+    }
+  })();
+
+  try {
+    return await Promise.race([attempt, timeout]);
+  } finally {
+    // The work carries on either way - a late answer still reaches the state
+    // setters and fills the screen in. What must not carry on is the waiting.
+    if (timer !== undefined) clearTimeoutFn(timer);
+  }
+}

@@ -829,11 +829,20 @@ function ProcedureForm({
         // empty line the doctor never filled in.
         .filter((row) => row.product_id || (row.medicine_name || "").trim());
 
+      // Refused here as well as on the button, because the button is only the
+      // first gate: a prescription that reaches the printed sheet with nobody
+      // on it is a clinical document saying who prescribed it - and the sheet
+      // prints the bare word "Doctor" in that case, which is what the clinic
+      // found on a patient's prescription.
+      if (!staffId || !staffId.trim()) {
+        throw new Error("Choose the doctor before saving.");
+      }
+
       const { data: proc, error } = await supabase
         .from("procedures")
         .insert({
           patient_id: patientId || null,
-          staff_id: staffId && staffId.trim() ? staffId : null,
+          staff_id: staffId.trim(),
           assisted_by: assistedByIds[0] || null,
           assisted_by_ids: assistedByIds,
           symptoms: medical.symptoms || null,
@@ -1277,7 +1286,7 @@ function ProcedureForm({
               )}
             </div>
             <div>
-              <Label>Doctor</Label>
+              <Label>Doctor *</Label>
               <StaffCombobox value={staffId} onValueChange={(v) => { setStaffId(v); setUnmatchedHints((h) => ({ ...h, doctor: undefined })); }} placeholder="Select doctor" className="mt-1.5" roleFilter={["Doctor"]} />
               {unmatchedHints.doctor && (
                 <p className="text-xs text-amber-600 mt-1">Couldn't match "{unmatchedHints.doctor}" — please select manually.</p>
@@ -1839,7 +1848,7 @@ function ProcedureForm({
               }
               createMutation.mutate();
             }}
-            disabled={!patientId || createMutation.isPending}
+            disabled={!patientId || !staffId || createMutation.isPending}
           >
             {createMutation.isPending ? "Saving..." : "Save Procedure"}
           </Button>

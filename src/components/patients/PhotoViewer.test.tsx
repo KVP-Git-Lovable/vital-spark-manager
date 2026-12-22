@@ -72,12 +72,21 @@ describe("PhotoViewer", () => {
     expect(screen.queryByText(/of 1/)).toBeNull();
   });
 
-  it("captions with the service and the date it was taken, as dd/MM/yyyy", () => {
+  it("captions with the service, the date as dd/MM/yyyy, and the time", () => {
     render(<Harness start={0} />);
-    // Asserted literally, not via toLocaleDateString: this caption used to
-    // follow the machine's region, so a 10 September photo read "9/10/2026" on
-    // a US-configured clinic PC and was taken for the 9th of October.
-    expect(screen.getByText("Laser Toning · 10/09/2026")).toBeInTheDocument();
+    // The DATE is asserted literally, not via toLocaleDateString: this caption
+    // used to follow the machine's region, so a 10 September photo read
+    // "9/10/2026" on a US-configured clinic PC and was taken for the 9th of
+    // October.
+    //
+    // The TIME is matched by shape rather than literally, because this runner
+    // has no timezone pinned - a literal would encode whichever zone it
+    // happened to run in and fail on a machine set to another. What the time
+    // actually formats to is proved exhaustively in dateInput.test.ts; what
+    // matters here is that the viewer asks for it and the caption carries it.
+    expect(
+      screen.getByText(/^Laser Toning · 10\/09\/2026, \d{1,2}:\d{2} (AM|PM)$/),
+    ).toBeInTheDocument();
   });
 
   it("does not print Invalid Date when the date is missing or unusable", () => {

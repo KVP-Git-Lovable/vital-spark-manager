@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { displayDate } from "@/lib/dateInput";
+import { displayDateTime } from "@/lib/dateInput";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight, Download, ImageOff, Loader2 } from "lucide-react";
@@ -87,7 +87,10 @@ export function PhotoViewer({ photos, index, onIndexChange, patientName, onSaveN
   const takenAt = photo.taken_at ? new Date(photo.taken_at) : null;
   const caption = [
     photo.procedures?.service_name,
-    takenAt && !Number.isNaN(takenAt.getTime()) ? displayDate(takenAt) : null,
+    // Time as well as the date, matching the grid this opens from: two
+    // photos of the same patient on the same afternoon are otherwise
+    // indistinguishable once one is open full screen.
+    takenAt && !Number.isNaN(takenAt.getTime()) ? displayDateTime(takenAt) : null,
   ]
     .filter(Boolean)
     .join(" · ");

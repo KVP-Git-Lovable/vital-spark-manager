@@ -92,3 +92,31 @@ export function displayDate(value: string | number | Date | null | undefined): s
   const mm = String(d.getMonth() + 1).padStart(2, "0");
   return `${dd}/${mm}/${d.getFullYear()}`;
 }
+
+/**
+ * The same date, with the time of day after it: "22/12/2026, 4:05 PM".
+ *
+ * A separate function rather than an option on displayDate, because that one
+ * is read by assets, attachments and the photo viewer, where a time would be
+ * noise - a warranty does not expire at a quarter past four.
+ *
+ * Built ON displayDate and from the SAME Date object on purpose. The clinic
+ * photographs a patient, treats them, and photographs them again the same
+ * afternoon; the date alone cannot tell those apart. Taking the time from a
+ * different source than the date is how a caption ends up reading 22/12 with
+ * a time belonging to the 23rd.
+ *
+ * Twelve-hour with AM/PM, which is how the clinic writes times everywhere
+ * else, and padded minutes so a column of captions lines up.
+ */
+export function displayDateTime(value: string | number | Date | null | undefined): string {
+  const date = displayDate(value);
+  if (!date) return "";
+  const d = value instanceof Date ? value : new Date(value as string | number);
+  const hours = d.getHours();
+  const suffix = hours >= 12 ? "PM" : "AM";
+  // Midnight and noon are 12, not 0 - "0:05 AM" is not a time anybody writes.
+  const hour12 = hours % 12 || 12;
+  const minutes = String(d.getMinutes()).padStart(2, "0");
+  return `${date}, ${hour12}:${minutes} ${suffix}`;
+}

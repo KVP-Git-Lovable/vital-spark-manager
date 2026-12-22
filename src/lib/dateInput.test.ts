@@ -4,6 +4,7 @@ import {
   isoToDisplay,
   maskTyping,
   displayDate,
+  displayDateTime,
   isPlausibleIso,
   MAX_DATETIME,
   MIN_DATETIME,
@@ -156,5 +157,51 @@ describe("a year that cannot be right", () => {
     expect(MAX_DATETIME).toBe("2100-12-31T23:59");
     expect(isPlausibleIso(MIN_DATETIME)).toBe(true);
     expect(isPlausibleIso(MAX_DATETIME)).toBe(true);
+  });
+});
+
+/**
+ * Photo captions show the time as well as the date.
+ *
+ * The clinic photographs a patient, treats them, and photographs them again
+ * the same afternoon. In a grid of five close-ups all captioned 22/12/2026,
+ * there is nothing to tell the before from the after.
+ */
+describe("displayDateTime", () => {
+  it("puts the time after the date", () => {
+    expect(displayDateTime(new Date(2026, 11, 22, 16, 5))).toBe("22/12/2026, 4:05 PM");
+  });
+
+  it("keeps the same dd/MM/yyyy date as displayDate, so captions cannot disagree", () => {
+    const when = new Date(2026, 11, 22, 16, 5);
+    expect(displayDateTime(when).startsWith(displayDate(when))).toBe(true);
+  });
+
+  it("writes midnight as 12 AM, not 0 AM", () => {
+    expect(displayDateTime(new Date(2026, 11, 22, 0, 5))).toBe("22/12/2026, 12:05 AM");
+  });
+
+  it("writes noon as 12 PM, not 0 PM", () => {
+    expect(displayDateTime(new Date(2026, 11, 22, 12, 0))).toBe("22/12/2026, 12:00 PM");
+  });
+
+  it("pads the minutes, so a column of captions lines up", () => {
+    expect(displayDateTime(new Date(2026, 11, 22, 9, 7))).toBe("22/12/2026, 9:07 AM");
+  });
+
+  it("tells morning from afternoon", () => {
+    expect(displayDateTime(new Date(2026, 11, 22, 11, 59))).toContain("AM");
+    expect(displayDateTime(new Date(2026, 11, 22, 13, 0))).toBe("22/12/2026, 1:00 PM");
+  });
+
+  it("accepts an ISO string, which is what the photo row holds", () => {
+    const iso = new Date(2026, 11, 22, 16, 5).toISOString();
+    expect(displayDateTime(iso)).toBe("22/12/2026, 4:05 PM");
+  });
+
+  it("stays blank for a missing or unreadable value, never 'Invalid Date'", () => {
+    for (const bad of [null, undefined, "", "not a date"]) {
+      expect(displayDateTime(bad)).toBe("");
+    }
   });
 });

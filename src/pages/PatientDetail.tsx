@@ -2,7 +2,7 @@ import { useState, useRef, useMemo, createContext, useContext } from "react";
 import { DateInput } from "@/components/shared/DateInput";
 import { useUrlPanel } from "@/hooks/useUrlPanel";
 import { withDrPrefix } from "@/lib/staffName";
-import { displayDate } from "@/lib/dateInput";
+import { displayDate, displayDateTime } from "@/lib/dateInput";
 import { numVal } from "@/lib/numberInput";
 import { applyMedicineDefaults } from "@/lib/medicineDefaults";
 import { usePharmaLookup } from "@/hooks/usePharmaLookup";
@@ -1560,7 +1560,11 @@ const PatientDetail = () => {
                     </div>
                     <div className="p-2 md:p-3">
                       {photo.procedures?.service_name && <p className="text-xs text-muted-foreground truncate">{photo.procedures.service_name}</p>}
-                      <p className="text-xs text-muted-foreground mt-0.5">{displayDate(photo.taken_at)}</p>
+                      {/* Date AND time: the clinic photographs a patient,
+                          treats them and photographs them again the same
+                          afternoon, and the date alone cannot tell those
+                          two apart in the grid. */}
+                      <p className="text-xs text-muted-foreground mt-0.5">{displayDateTime(photo.taken_at)}</p>
                       {/* The note, which is the whole reason it is written:
                           telling one hairline close-up from the next without
                           opening either. Two lines, then it stops. */}

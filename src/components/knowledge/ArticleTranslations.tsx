@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { translateArticle, type ArticleTranslationProposal } from "@/lib/knowledgeAi";
 import {
-  ensureLanguageFont, LANGUAGE_FONT_STACK, LANGUAGE_NAMES, TRANSLATED_LANGUAGES,
+  ensureLanguageFont, handoutLabels, LANGUAGE_FONT_STACK, LANGUAGE_NAMES, TRANSLATED_LANGUAGES,
   translationIsBehind, type ArticleLanguage, type ArticleTranslation,
 } from "@/lib/articleLanguage";
 import { factCards, patientFacts } from "@/lib/patientSummary";
@@ -237,7 +237,14 @@ export function ArticleTranslations({ article }: { article: KnowledgeArticle }) 
 
 /** The fact cards as one line, so the two columns can be compared at a glance. */
 function FactLine({ facts, language }: { facts: unknown; language?: ArticleLanguage }) {
-  const cards = factCards(patientFacts(facts));
+  // The VALUES come translated from the article; the LABELS are the app's own
+  // words and have to be looked up, or the line reads "Downtime: आराम का समय
+  // लगता है" - half English on a screen whose whole purpose is to show the
+  // reviewer what the patient will see. The handout and the patient viewer
+  // already do this; this editor was the one place that did not.
+  const t = language ? handoutLabels(language) : null;
+  const cards = factCards(patientFacts(facts))
+    .map((c) => ({ ...c, label: t?.facts[c.key] ?? c.label }));
   if (!cards.length) return null;
   return (
     <p

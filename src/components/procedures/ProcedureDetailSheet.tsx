@@ -22,7 +22,7 @@ import { TimePicker12h } from "@/components/shared/TimePicker12h";
 import { PdfPreviewDialog } from "@/components/shared/PdfPreviewDialog";
 import { usePrescriptionPreview } from "@/hooks/usePrescriptionPreview";
 import { withSortOrder } from "@/lib/prescriptionOrder";
-import { MAX_DATETIME, MIN_DATETIME, isPlausibleIso } from "@/lib/dateInput";
+import { MAX_DATETIME, MIN_DATETIME, isPlausibleIso, displayDateTime } from "@/lib/dateInput";
 
 import { useNavigate } from "@/lib/router-compat";
 import { format } from "date-fns";
@@ -1729,7 +1729,7 @@ export function ProcedureDetailSheet({ procedureId, onClose, onSaved }: Procedur
                             <a key={photo.id} href={photo.photo_url} target="_blank" rel="noopener noreferrer" className="relative group">
                               <img src={photo.photo_url} alt="" loading="lazy" className="w-full h-24 object-cover rounded-lg border" />
                               <span className="absolute bottom-0 inset-x-0 bg-black/60 text-white text-[10px] text-center py-0.5 rounded-b-lg">
-                                {photo.taken_at ? format(new Date(photo.taken_at), "dd/MM/yyyy") : "No date"}
+                                {photo.taken_at ? displayDateTime(photo.taken_at) : "No date"}
                               </span>
                             </a>
                           ))}

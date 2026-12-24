@@ -2171,7 +2171,7 @@ export function AppointmentDetailSheet({ appointmentId, onClose, variant = "shee
                             </div>
                             <div className="p-2 bg-card">
                               <p className="text-xs font-medium truncate">{patientName}</p>
-                              <p className="text-[11px] text-muted-foreground mt-0.5">{format(new Date(photo.taken_at), "dd MMM yyyy")}</p>
+                              <p className="text-[11px] text-muted-foreground mt-0.5">{format(new Date(photo.taken_at), "dd MMM yyyy, h:mm a")}</p>
                             </div>
                           </div>
                         ))}
@@ -2209,7 +2209,7 @@ export function AppointmentDetailSheet({ appointmentId, onClose, variant = "shee
                             </div>
                             <div className="p-2 bg-card">
                               <p className="text-xs font-medium truncate">{patientName}</p>
-                              <p className="text-[11px] text-muted-foreground mt-0.5">{format(new Date(photo.taken_at), "dd MMM yyyy")}</p>
+                              <p className="text-[11px] text-muted-foreground mt-0.5">{format(new Date(photo.taken_at), "dd MMM yyyy, h:mm a")}</p>
                             </div>
                           </div>
                         ))}

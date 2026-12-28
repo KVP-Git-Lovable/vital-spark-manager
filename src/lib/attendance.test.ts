@@ -5,6 +5,7 @@ import {
   dayPhase,
   elapsedLabel,
   faceVerdict,
+  noFaceCheckVerdict,
   greeting,
   hoursWorked,
   attendancePhotoPath,
@@ -107,13 +108,17 @@ describe("faceVerdict", () => {
     expect(v.message).toMatch(/contact your admin/i);
   });
 
-  it("retries a SERVICE error without calling it a mismatch", () => {
+  it("SAVES on a SERVICE error at once, without spending the person's attempts", () => {
+    // Retrying cannot clear a service fault: verify-face-match already retries
+    // the gateway three times inside one call. Asking the person for three more
+    // turned one outage into every member of staff tapping three times.
     const v = faceVerdict(serviceDown, 1);
-    expect(v.proceed).toBe(false);
-    expect(v.retry).toBe(true);
-    expect(v.message).toMatch(/service error/i);
+    expect(v.proceed).toBe(true);
+    expect(v.retry).toBe(false);
+    expect(v.recordStatus).toBe("bypassed");
     // The person's face was never compared, so saying it did not match is a lie.
     expect(v.message).not.toMatch(/does not match/i);
+    expect(v.message).toMatch(/unavailable/i);
   });
 
   it("SAVES the attendance when the service is still down after the last attempt", () => {
@@ -350,14 +355,44 @@ describe("faceVerdict, when the function refused and said why", () => {
     expect(faceVerdict({ status: "verified", confidence: 91, reason: "no_photo" }, 1, 3).proceed).toBe(true);
   });
 
-  it("leaves a genuine service fault behaving exactly as it did", () => {
+  it("treats a genuine service fault the same on every attempt", () => {
     // No reason set - the function was unreachable, or said something new.
-    const first = faceVerdict({ status: "bypassed", confidence: 0 }, 1, 3);
-    expect(first.retry).toBe(true);
-    expect(first.message).toMatch(/service error/i);
-    const last = faceVerdict({ status: "bypassed", confidence: 0 }, 3, 3);
-    expect(last.proceed).toBe(true);
-    expect(last.recordStatus).toBe("bypassed");
+    for (const attempt of [1, 2, 3]) {
+      const v = faceVerdict({ status: "bypassed", confidence: 0 }, attempt, 3);
+      expect(v.proceed, `attempt ${attempt}`).toBe(true);
+      expect(v.retry, `attempt ${attempt}`).toBe(false);
+      expect(v.recordStatus, `attempt ${attempt}`).toBe("bypassed");
+    }
+  });
+});
+
+describe("with the face check switched off", () => {
+  it("lets the day be recorded with no camera and no complaint", () => {
+    const v = noFaceCheckVerdict();
+    expect(v.proceed).toBe(true);
+    // retry:true is what reopened the camera the setting exists to switch off.
+    expect(v.retry).toBe(false);
+    // Empty, so the person sees the ordinary "Your day has started", not a fault.
+    expect(v.message).toBe("");
+    // Still bypassed: no face was checked, and the register must not imply one was.
+    expect(v.recordStatus).toBe("bypassed");
+  });
+
+  it("is what the hook actually reaches for when the setting is off", () => {
+    // A source guard: the hook needs a staff session, a camera and Supabase to
+    // render, and the thing that regresses is this one branch. Without it the
+    // switched-off path falls back into faceVerdict and reopens the camera.
+    const hookSrc = readFileSync("src/hooks/useMyAttendanceDay.ts", "utf8");
+    expect(hookSrc).toMatch(/config\.require_selfie\s*\n?\s*\?\s*faceVerdict\(/);
+    expect(hookSrc).toMatch(/:\s*noFaceCheckVerdict\(\)/);
+  });
+
+  it("is not what faceVerdict would have said about the same empty result", () => {
+    // The bug: submit() left `result` at its default when no selfie was taken,
+    // and faceVerdict read that untouched default as a service fault.
+    const asIfJudged = faceVerdict({ status: "bypassed", confidence: 0 }, 1, 3);
+    expect(noFaceCheckVerdict().message).toBe("");
+    expect(asIfJudged.message).not.toBe("");
   });
 });
 

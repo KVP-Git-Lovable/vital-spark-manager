@@ -156,6 +156,24 @@ export interface FaceVerdict {
 }
 
 /**
+ * The clinic has switched the face check off: there is no face to judge.
+ *
+ * Without this, the selfie-disabled path fell into faceVerdict with the
+ * default "bypassed" result and was told, three times, that the verification
+ * SERVICE had errored - reopening the very camera the setting exists to
+ * switch off, and finally saving the day flagged for review. The setting
+ * promised "one tap, no camera" and delivered the opposite.
+ *
+ * The row is still marked `bypassed`, because no face was checked and an
+ * admin reading the register must not mistake it for one that was. But it is
+ * not a fault, so there is no message: the ordinary "Your day has started"
+ * is what the person sees.
+ */
+export function noFaceCheckVerdict(): FaceVerdict {
+  return { proceed: true, retry: false, message: "", recordStatus: "bypassed" };
+}
+
+/**
  * What to do with a face comparison.
  *
  * The clinic's rule is "no match, no attendance", and a real mismatch is
@@ -208,15 +226,13 @@ export function faceVerdict(
   }
 
   if (result.status === "bypassed") {
-    if (!last) {
-      return {
-        proceed: false,
-        retry: true,
-        message: `Face verification service error. Attempt ${attempt}/${cap}. Please try again.`,
-        recordStatus: "bypassed",
-      };
-    }
-    // Out of retries on a service fault - record it rather than strand them.
+    // A service fault, on the first attempt as much as the last. Retrying
+    // cannot clear it: verify-face-match already retries the gateway three
+    // times inside one call, so the three the person was asked for were nine
+    // calls to something already known to be down. On the morning the AI
+    // credits ran out, that turned one outage into every member of staff
+    // tapping three times and being told their verification had errored.
+    // Record it, flag it for an admin, and let them get on with their day.
     return {
       proceed: true,
       retry: false,

@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import {
-  attendancePhotoPath, faceFailureReason, faceVerdict,
+  attendancePhotoPath, faceFailureReason, faceVerdict, noFaceCheckVerdict,
   type FaceFailureReason, type FaceResult,
 } from "@/lib/attendance";
 import { stampPhotoOrOriginal } from "@/lib/stampPhoto";
@@ -241,7 +241,12 @@ export function useMyAttendanceDay() {
         result = { status: "bypassed", confidence: 0 };
       }
 
-      const verdict = faceVerdict(result, thisAttempt, config.face_max_attempts);
+      // With the face check switched off there is nothing to judge, and
+      // asking faceVerdict would read the untouched default as a service
+      // fault. See noFaceCheckVerdict.
+      const verdict = config.require_selfie
+        ? faceVerdict(result, thisAttempt, config.face_max_attempts)
+        : noFaceCheckVerdict();
       if (!verdict.proceed) {
         // A refusal the person cannot retry their way out of does not spend
         // one of their goes: add the photo, come back, and all three are there.

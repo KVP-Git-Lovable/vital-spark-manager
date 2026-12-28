@@ -130,6 +130,13 @@ export interface AttendanceConfig {
   face_max_attempts: number;
   /** Corrections one person may ask for against any one month. 0 = no limit. */
   regularisation_monthly_limit: number;
+  /** Where the clinic is, so a check-in on the premises is stamped with its
+   *  name instead of whatever road the geocoder picked. Null until set. */
+  clinic_latitude: number | null;
+  clinic_longitude: number | null;
+  /** How far from that point still counts as "at the clinic". */
+  clinic_radius_m: number;
+  clinic_place_label: string;
 }
 
 /** What the app falls back to before the settings row has loaded - the same
@@ -142,6 +149,12 @@ export const DEFAULT_ATTENDANCE_CONFIG: AttendanceConfig = {
   face_max_attempts: MAX_FACE_ATTEMPTS,
   // 0 is "no limit", which is what there was before the setting existed.
   regularisation_monthly_limit: 0,
+  // Measured from 281 real check-ins: median 5m from this point, 272 of them
+  // inside 150m. Null would also be safe - it just falls back to the geocoder.
+  clinic_latitude: 12.879091,
+  clinic_longitude: 74.850067,
+  clinic_radius_m: 150,
+  clinic_place_label: "The Skin Clinic",
 };
 
 export interface FaceVerdict {

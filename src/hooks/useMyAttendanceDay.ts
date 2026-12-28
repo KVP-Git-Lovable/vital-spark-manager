@@ -9,7 +9,7 @@ import {
 } from "@/lib/attendance";
 import { stampPhotoOrOriginal } from "@/lib/stampPhoto";
 import { ATTENDANCE_PHOTO_MAX_EDGE } from "@/lib/attendance";
-import { currentPosition, reverseGeocode, type Fix } from "@/lib/geo";
+import { currentPosition, placeLabel, reverseGeocode, type Fix } from "@/lib/geo";
 import { useMyAttendanceToday, attendanceToday } from "@/hooks/useMyAttendanceToday";
 import { uploadStaffPhoto } from "@/lib/staffPhoto";
 
@@ -195,7 +195,15 @@ export function useMyAttendanceDay() {
         setStep("locating");
         const located = await locating.current;
         fix = located?.fix ?? null;
-        address = located?.address ?? null;
+        // On the clinic's own doorstep, say so. The geocoder's answer - a road
+        // in Kadri or Mallikatte, a third of the time in Kannada script - does
+        // not tell an admin the one thing they are reading this to find out.
+        address = placeLabel(fix, {
+          latitude: config.clinic_latitude,
+          longitude: config.clinic_longitude,
+          radiusM: config.clinic_radius_m,
+          label: config.clinic_place_label,
+        }) ?? located?.address ?? null;
       }
 
       let path: string | null = null;

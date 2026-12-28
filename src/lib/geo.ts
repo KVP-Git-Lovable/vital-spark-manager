@@ -139,3 +139,55 @@ export function mapsLink(fix: Fix | null | undefined): string | null {
   if (!fix || !Number.isFinite(fix.latitude) || !Number.isFinite(fix.longitude)) return null;
   return `https://www.google.com/maps?q=${fix.latitude},${fix.longitude}`;
 }
+
+/**
+ * Straight-line metres between two points.
+ *
+ * Equirectangular, not haversine: over the few hundred metres this is asked
+ * about, the two agree to well under a metre, and the clinic's own fixes sit
+ * a median 5m from its centre. Longitude is narrowed by the latitude, or
+ * every east-west distance reads about 2.5% long at Mangaluru.
+ */
+export function metresBetween(
+  a: { latitude: number; longitude: number },
+  b: { latitude: number; longitude: number },
+): number {
+  const PER_DEGREE = 111_320;
+  const dLat = (a.latitude - b.latitude) * PER_DEGREE;
+  const dLng = (a.longitude - b.longitude) * PER_DEGREE * Math.cos((a.latitude * Math.PI) / 180);
+  return Math.sqrt(dLat * dLat + dLng * dLng);
+}
+
+/**
+ * The name of the place, when the fix is on the clinic's own doorstep.
+ *
+ * A reverse geocoder answers with the nearest named thing, which here is
+ * "Kadri Kambala Road, Kadri, Mangaluru, ... 575001" or, a third of the time,
+ * the same in Kannada script. Neither tells an admin what they want to know,
+ * which is simply: were they at the clinic?
+ *
+ * Returns null when the clinic's position is not configured or the fix is
+ * outside the radius, and the geocoded address is used as before.
+ */
+function isFiniteNumber(value: number | null | undefined): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+export function placeLabel(
+  fix: Fix | null | undefined,
+  clinic: { latitude: number | null; longitude: number | null; radiusM: number; label: string },
+): string | null {
+  if (!fix || !Number.isFinite(fix.latitude) || !Number.isFinite(fix.longitude)) return null;
+  // One guard, not a null check beside a finiteness check: Number.isFinite
+  // does not narrow the type, so the pair read as if one were redundant.
+  // Either half missing lets null through as 0 and puts the clinic's name on
+  // a fix taken in the Gulf of Guinea.
+  const { latitude, longitude } = clinic;
+  if (!isFiniteNumber(latitude) || !isFiniteNumber(longitude)) return null;
+  if (!(clinic.radiusM > 0)) return null;
+  const label = clinic.label.trim();
+  if (!label) return null;
+  return metresBetween(fix, { latitude, longitude }) <= clinic.radiusM
+    ? label
+    : null;
+}

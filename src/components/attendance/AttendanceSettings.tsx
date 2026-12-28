@@ -45,6 +45,16 @@ const PATTERNS = [
   { value: "2nd_4th", label: "2nd & 4th only" },
 ];
 
+/** A typed coordinate, or null when the box is empty or not yet a number.
+ *  Text rather than a number input because a coordinate must be blankable:
+ *  blank means "no clinic position set", and the geocoder is used instead. */
+function coord(text: string): number | null {
+  const t = text.trim();
+  if (!t) return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
 export function AttendancePolicyTab() {
   const { config, refetchConfig } = useAttendanceSettings();
   const { isAdmin, permissions } = useAuth();
@@ -104,6 +114,58 @@ export function AttendancePolicyTab() {
             className="relative after:absolute after:-inset-x-3 after:-inset-y-3 after:content-[''] sm:after:hidden"
             checked={form.capture_location}
             onCheckedChange={(v) => setForm((f) => ({ ...f, capture_location: v }))}
+          />
+        </Row>
+
+        {/* Measured from 281 real check-ins: a median 5m from this point, and
+            272 of them inside 150m. Left blank, the geocoder's answer is used
+            as before, so a clinic that moves is never worse off than today. */}
+        <Row
+          label="Clinic location"
+          hint="Where the clinic is. A check-in within the radius below is stamped with the clinic's name instead of whichever road the map service picks. Leave blank to always use the map service."
+        >
+          {/* Text, not NumberField: a coordinate has to be blankable, and
+              NumberField's contract is "always a number". */}
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              className="w-32" inputMode="decimal"
+              data-testid="clinic-latitude" aria-label="Clinic latitude" placeholder="latitude"
+              value={form.clinic_latitude ?? ""}
+              onChange={(e) => setForm((f) => ({ ...f, clinic_latitude: coord(e.target.value) }))}
+            />
+            <Input
+              className="w-32" inputMode="decimal"
+              data-testid="clinic-longitude" aria-label="Clinic longitude" placeholder="longitude"
+              value={form.clinic_longitude ?? ""}
+              onChange={(e) => setForm((f) => ({ ...f, clinic_longitude: coord(e.target.value) }))}
+            />
+          </div>
+        </Row>
+
+        <Row
+          label="Counts as at the clinic within"
+          hint="How far from that point still counts as on the premises. 150 metres covers 272 of the clinic's last 281 check-ins."
+        >
+          <div className="flex items-center gap-2">
+            <NumberField
+              min={10} max={2000} emptyValue={150} className="w-24"
+              data-testid="clinic-radius"
+              value={form.clinic_radius_m}
+              onChange={(v) => setForm((f) => ({ ...f, clinic_radius_m: v }))}
+            />
+            <span className="text-sm text-muted-foreground">metres</span>
+          </div>
+        </Row>
+
+        <Row
+          label="Name to stamp on the photo"
+          hint="What a check-in on the premises is labelled. Blank falls back to the map service."
+        >
+          <Input
+            className="w-56"
+            data-testid="clinic-place-label"
+            value={form.clinic_place_label}
+            onChange={(e) => setForm((f) => ({ ...f, clinic_place_label: e.target.value }))}
           />
         </Row>
 

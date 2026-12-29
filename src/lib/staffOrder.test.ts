@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
+import { execSync } from "node:child_process";
 import { byClinicOrder } from "@/lib/staffOrder";
 
 /**
@@ -45,18 +46,29 @@ describe("byClinicOrder", () => {
   });
 });
 
-describe("the staff pickers ask the database for that order", () => {
-  for (const file of [
-    "src/components/shared/StaffCombobox.tsx",
-    "src/components/appointments/AppointmentDetailSheet.tsx",
-    "src/components/appointments/QuickAppointmentDialog.tsx",
-    "src/components/surveys/SurveyRecommendations.tsx",
-  ]) {
-    it(`${file} orders by display_order before the name`, () => {
-      const src = readFileSync(file, "utf8");
+describe("every staff list asks the database for that order", () => {
+  // Enumerated rather than listed by hand: the first attempt at this named
+  // four files, and the dropdown the clinic was actually looking at - the New
+  // Appointment dialog on the Appointments page - was not one of them. There
+  // were nineteen.
+  const files = execSync(
+    `grep -rl 'from("staff")' --include=*.ts --include=*.tsx src/`,
+    { encoding: "utf8" },
+  ).split("\n").filter((f) => f && !f.includes(".test."));
+
+  it("finds the staff queries at all", () => {
+    expect(files.length).toBeGreaterThan(10);
+  });
+
+  it.each(files)("%s orders by display_order before the name", (file) => {
+    const src = readFileSync(file, "utf8");
+    // Only the queries that sort people by name are in scope; a file may read
+    // staff without listing them.
+    const byName = [...src.matchAll(/from\("staff"\)(?:(?!from\(").)*?\.order\("first_name"\)/gs)];
+    for (const m of byName) {
       // nullsFirst:false matters as much as the column: without it an
       // unplaced person leads the list.
-      expect(src).toMatch(/\.order\("display_order", \{ nullsFirst: false \}\)\.order\("first_name"\)/);
-    });
-  }
+      expect(m[0], file).toMatch(/\.order\("display_order", \{ nullsFirst: false \}\)\.order\("first_name"\)/);
+    }
+  });
 });

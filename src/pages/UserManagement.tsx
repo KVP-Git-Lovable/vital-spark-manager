@@ -78,7 +78,7 @@ export default function UserManagement() {
       const { data } = await supabase
         .from("staff")
         .select("id, first_name, last_name, email, phone, is_active, role_id, auth_user_id, user_roles_config(id, name)")
-        .order("first_name");
+        .order("display_order", { nullsFirst: false }).order("first_name");
       return (data || []).map((s: any) => ({
         ...s,
         name: `${s.first_name} ${s.last_name}`.trim(),

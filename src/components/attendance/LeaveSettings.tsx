@@ -413,7 +413,7 @@ export function LeaveAllowancesCard() {
       const { data, error } = await supabase
         .from("staff")
         .select("id, first_name, last_name, is_active")
-        .order("first_name");
+        .order("display_order", { nullsFirst: false }).order("first_name");
       if (error) throw error;
       return (data ?? []) as unknown as StaffRow[];
     },

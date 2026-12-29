@@ -77,7 +77,7 @@ const StaffManagement = () => {
   const { data: staff = [], isLoading } = useQuery({
     queryKey: ["staff-list"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("staff").select("*").order("first_name");
+      const { data, error } = await supabase.from("staff").select("*").order("display_order", { nullsFirst: false }).order("first_name");
       if (error) throw error;
       return data;
     },

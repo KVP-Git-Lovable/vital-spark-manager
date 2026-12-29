@@ -21,7 +21,7 @@ export function useAppUsers() {
         .select("auth_user_id, first_name, last_name, email, role")
         .eq("is_active", true)
         .not("auth_user_id", "is", null)
-        .order("first_name");
+        .order("display_order", { nullsFirst: false }).order("first_name");
       if (error) throw error;
       return (data ?? []).map((s: any) => ({
         auth_user_id: s.auth_user_id,

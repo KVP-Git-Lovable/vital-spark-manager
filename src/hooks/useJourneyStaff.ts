@@ -18,7 +18,7 @@ export function useJourneyStaff() {
       const { data, error } = await supabase
         .from("staff")
         .select("id, first_name, last_name, is_active, user_roles_config(name)")
-        .order("first_name");
+        .order("display_order", { nullsFirst: false }).order("first_name");
       if (error) throw error;
       return (data || [])
         .filter((s) => s.is_active !== false)

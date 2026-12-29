@@ -34,7 +34,7 @@ export function StaffMultiCombobox({
         .from("staff")
         .select("id, first_name, last_name, role, specialization, auth_user_id")
         .eq("is_active", true)
-        .order("first_name");
+        .order("display_order", { nullsFirst: false }).order("first_name");
       if (roleFilter && roleFilter.length > 0) q = q.in("role", roleFilter);
       const { data, error } = await q;
       if (error) throw error;

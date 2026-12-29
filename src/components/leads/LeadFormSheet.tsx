@@ -61,7 +61,7 @@ export function LeadFormSheet({
     queryKey: ["leads-staff"],
     staleTime: 300_000,
     queryFn: async () => {
-      const { data, error } = await supabase.from("staff").select("id, first_name, last_name").eq("is_active", true).order("first_name");
+      const { data, error } = await supabase.from("staff").select("id, first_name, last_name").eq("is_active", true).order("display_order", { nullsFirst: false }).order("first_name");
       if (error) throw error;
       return data || [];
     },

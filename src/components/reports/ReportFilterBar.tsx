@@ -67,7 +67,7 @@ export function ReportFilterBar({ hideDoctorFilter, filters, state, onChange, sh
         .from("staff")
         .select("id, first_name, last_name, role")
         .eq("is_active", true)
-        .order("first_name");
+        .order("display_order", { nullsFirst: false }).order("first_name");
       if (error) throw error;
       return (data ?? []).filter((s: any) => isDoctorRole(s.role));
     },

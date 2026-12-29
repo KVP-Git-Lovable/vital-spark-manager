@@ -68,7 +68,7 @@ export function ReferringDoctorPicker({
           .select("id, first_name, last_name, role, specialization")
           .in("role", ["Doctor", "Referral Doctor"])
           .eq("is_active", true)
-          .order("first_name"),
+          .order("display_order", { nullsFirst: false }).order("first_name"),
         supabase.from("external_doctors").select("id, name, specialization").order("name"),
       ]);
 

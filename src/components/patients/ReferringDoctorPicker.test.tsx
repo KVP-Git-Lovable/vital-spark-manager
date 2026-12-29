@@ -17,10 +17,14 @@ vi.mock("@/integrations/supabase/client", () => ({
       select: () => {
         const result =
           table === "staff" ? { data: STAFF, error: null } : { data: EXTERNAL, error: null };
+        // Chainable AND awaitable: the picker now orders by display_order
+        // before first_name, so .order() has to survive being called twice.
+        // Returning a bare promise from the first call broke the second.
         const chain: any = {
           in: () => chain,
           eq: () => chain,
-          order: () => Promise.resolve(result),
+          order: () => chain,
+          then: (resolve: (v: unknown) => unknown) => Promise.resolve(result).then(resolve),
         };
         return chain;
       },

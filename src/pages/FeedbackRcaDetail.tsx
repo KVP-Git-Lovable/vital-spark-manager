@@ -54,7 +54,7 @@ export default function FeedbackRcaDetail() {
         .from("staff")
         .select("id, first_name, last_name")
         .not("is_active", "is", false)
-        .order("first_name");
+        .order("display_order", { nullsFirst: false }).order("first_name");
       return (data || []).map((s) => ({
         id: s.id,
         name: [s.first_name, s.last_name].filter(Boolean).join(" ") || "Staff member",

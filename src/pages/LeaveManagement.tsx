@@ -160,7 +160,7 @@ const LeaveManagement = () => {
   const { data: staffList = [] } = useQuery({
     queryKey: ["staff-list"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("staff").select("id, first_name, last_name, role, is_active").order("first_name");
+      const { data, error } = await supabase.from("staff").select("id, first_name, last_name, role, is_active").order("display_order", { nullsFirst: false }).order("first_name");
       if (error) throw error;
       return data;
     },

@@ -15,6 +15,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { canViewModule } from "@/lib/staffAccess";
 import { SettingRow as Row } from "@/components/attendance/SettingRow";
 import { NumberField } from "@/components/shared/NumberField";
+import { CoordinateField } from "@/components/shared/CoordinateField";
 import { LeaveAllowancesCard, LeaveTypesCard } from "@/components/attendance/LeaveSettings";
 import type { AttendanceConfig } from "@/lib/attendance";
 import type { WeekOffRow } from "@/lib/workingDays";
@@ -44,16 +45,6 @@ const PATTERNS = [
   { value: "1st_3rd", label: "1st & 3rd only" },
   { value: "2nd_4th", label: "2nd & 4th only" },
 ];
-
-/** A typed coordinate, or null when the box is empty or not yet a number.
- *  Text rather than a number input because a coordinate must be blankable:
- *  blank means "no clinic position set", and the geocoder is used instead. */
-function coord(text: string): number | null {
-  const t = text.trim();
-  if (!t) return null;
-  const n = Number(t);
-  return Number.isFinite(n) ? n : null;
-}
 
 export function AttendancePolicyTab() {
   const { config, refetchConfig } = useAttendanceSettings();
@@ -124,20 +115,21 @@ export function AttendancePolicyTab() {
           label="Clinic location"
           hint="Where the clinic is. A check-in within the radius below is stamped with the clinic's name instead of whichever road the map service picks. Leave blank to always use the map service."
         >
-          {/* Text, not NumberField: a coordinate has to be blankable, and
-              NumberField's contract is "always a number". */}
+          {/* CoordinateField, not NumberField: a coordinate has to be
+              blankable, and NumberField's contract is "always a number". It
+              holds the typed text the same way, so "12." and "-" survive. */}
           <div className="flex flex-wrap items-center gap-2">
-            <Input
-              className="w-32" inputMode="decimal"
+            <CoordinateField
+              className="w-32"
               data-testid="clinic-latitude" aria-label="Clinic latitude" placeholder="latitude"
-              value={form.clinic_latitude ?? ""}
-              onChange={(e) => setForm((f) => ({ ...f, clinic_latitude: coord(e.target.value) }))}
+              value={form.clinic_latitude}
+              onChange={(v) => setForm((f) => ({ ...f, clinic_latitude: v }))}
             />
-            <Input
-              className="w-32" inputMode="decimal"
+            <CoordinateField
+              className="w-32"
               data-testid="clinic-longitude" aria-label="Clinic longitude" placeholder="longitude"
-              value={form.clinic_longitude ?? ""}
-              onChange={(e) => setForm((f) => ({ ...f, clinic_longitude: coord(e.target.value) }))}
+              value={form.clinic_longitude}
+              onChange={(v) => setForm((f) => ({ ...f, clinic_longitude: v }))}
             />
           </div>
         </Row>

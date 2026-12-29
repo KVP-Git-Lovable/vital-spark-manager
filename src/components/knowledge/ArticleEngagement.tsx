@@ -7,6 +7,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useKnowledgeStats } from "@/hooks/useKnowledge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { isDoctorRole } from "@/lib/staffAccess";
 
 export type ArticleStats = { likes: number; dislikes: number; comments: number; opens: number };
 export function EngagementMeter({ stats }: { stats?: ArticleStats }) {
@@ -14,7 +15,7 @@ export function EngagementMeter({ stats }: { stats?: ArticleStats }) {
 }
 export function ArticleEngagement({ articleId, trackOpen = true }: { articleId: string; trackOpen?: boolean }) {
   const { user, isAdmin, staffProfile } = useAuth(); const qc = useQueryClient();
-  const canRespond = isAdmin || staffProfile?.roleName?.toLowerCase() === "doctor";
+  const canRespond = isAdmin || isDoctorRole(staffProfile?.roleName);
   const [comment, setComment] = useState(""); const [busy, setBusy] = useState(false); const [page, setPage] = useState(0);
   const eventId = useRef(crypto.randomUUID()); const attempted = useRef(false);
   const { data: stats } = useKnowledgeStats([articleId]);

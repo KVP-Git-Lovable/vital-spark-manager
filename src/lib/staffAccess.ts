@@ -84,3 +84,29 @@ export function canActOnModule(input: {
   if (input.permissions[input.moduleKey]?.[input.action]) return true;
   return Object.keys(input.permissions).length === 0;
 }
+
+/**
+ * Is this role a doctor's?
+ *
+ * Three screens gate clinical authoring - editing a knowledge article, and
+ * answering feedback on one - on `roleName?.toLowerCase() === "doctor"`.
+ * dashboardScope.ts warns against exactly this: a name match "would work
+ * today and break the first time the clinic makes a role of their own".
+ * It did. "Doctor (own patients)", added so one doctor could be scoped to
+ * her own patients, is a doctor by every clinical measure and was silently
+ * refused by all three.
+ *
+ * This is a stopgap that restores the access a Doctor already has, nothing
+ * wider. The proper fix is a `knowledge` module key in
+ * role_module_permissions, which would put it in the User Management matrix
+ * where the clinic can set it per role without a deploy - but that means
+ * seeding a row for every role, so it is not something to bolt onto a change
+ * about one person's patient list.
+ */
+export function isDoctorRole(roleName: string | null | undefined): boolean {
+  const name = (roleName ?? "").trim().toLowerCase();
+  // "Doctor", "Doctor (own patients)", "Senior Doctor" - but never
+  // "Referring Doctor", who is not clinic staff at all.
+  if (name.includes("referring") || name.includes("referral")) return false;
+  return /(^|[^a-z])doctor([^a-z]|$)/.test(name);
+}

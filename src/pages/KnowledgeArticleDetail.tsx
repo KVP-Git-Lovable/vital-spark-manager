@@ -20,6 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import DeleteConfirmDialog from "@/components/shared/DeleteConfirmDialog";
 import { toast } from "sonner";
+import { isDoctorRole } from "@/lib/staffAccess";
 
 /**
  * A knowledge article on its own page.
@@ -40,7 +41,7 @@ export default function KnowledgeArticleDetail() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { isAdmin, staffProfile } = useAuth();
-  const canEdit = isAdmin || staffProfile?.roleName?.toLowerCase() === "doctor";
+  const canEdit = isAdmin || isDoctorRole(staffProfile?.roleName);
   const { data: categories = [] } = useKnowledgeCategories();
 
   const [editor, setEditor] = useState<KnowledgeArticle | "new" | null>(null);

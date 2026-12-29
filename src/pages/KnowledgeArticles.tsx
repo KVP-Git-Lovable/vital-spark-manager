@@ -27,6 +27,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { toast } from "sonner";
 import DeleteConfirmDialog from "@/components/shared/DeleteConfirmDialog";
+import { isDoctorRole } from "@/lib/staffAccess";
 
 const PAGE_SIZE = 24;
 
@@ -44,7 +45,7 @@ export default function KnowledgeArticles() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const { isAdmin, staffProfile } = useAuth();
-  const canEdit = isAdmin || staffProfile?.roleName?.toLowerCase() === "doctor";
+  const canEdit = isAdmin || isDoctorRole(staffProfile?.roleName);
   const [filters, setFilters] = useState<ArticleFilters>({
     ...DEFAULT_FILTERS,
     service: params.get("service") || "all",

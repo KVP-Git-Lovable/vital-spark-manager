@@ -32,7 +32,7 @@ export function SurveyRecommendations({ appointmentId, patientId }: Props) {
   const { data: staffList = [] } = useQuery({
     queryKey: ["staff-list"],
     queryFn: async () => {
-      const { data } = await supabase.from("staff").select("id, first_name, last_name, role").order("first_name");
+      const { data } = await supabase.from("staff").select("id, first_name, last_name, role").order("display_order", { nullsFirst: false }).order("first_name");
       return data || [];
     },
   });

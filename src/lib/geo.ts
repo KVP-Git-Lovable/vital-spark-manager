@@ -82,7 +82,23 @@ function ask(options: PositionOptions & { timeout: number }): Promise<Answer> {
  * fallback - there is nothing a second request could do about it.
  */
 export async function currentPosition(): Promise<Fix | null> {
-  if (typeof navigator === "undefined" || !navigator.geolocation) return null;
+  return (await locate()).fix;
+}
+
+/**
+ * The same request, keeping WHY it failed.
+ *
+ * currentPosition answers Fix | null, which is all the record needs. But a
+ * quarter of check-ins carry no location, concentrated on five phones, and
+ * the two causes want opposite advice: a refused permission is a setting the
+ * person can change, while a phone that cannot see the sky just needs a
+ * window. Telling someone to check their settings when the signal was the
+ * problem sends them hunting for a switch that is already on.
+ */
+export async function locate(): Promise<{ fix: Fix | null; denied: boolean }> {
+  if (typeof navigator === "undefined" || !navigator.geolocation) {
+    return { fix: null, denied: false };
+  }
   // maximumAge was 0, so every call paid for a cold high-accuracy lock
   // - including check-out, minutes after a check-in from the same spot.
   // Two minutes is short enough that the fix is still where they are
@@ -91,11 +107,14 @@ export async function currentPosition(): Promise<Fix | null> {
   const rough = ask({ enableHighAccuracy: false, timeout: ROUGH_TIMEOUT_MS, maximumAge: ROUGH_MAX_AGE_MS });
 
   const first = await precise;
-  if (first && "fix" in first) return first.fix;
-  if (first && "denied" in first) return null;
+  if (first && "fix" in first) return { fix: first.fix, denied: false };
+  // A denied permission gets no fallback - there is nothing a second request
+  // could do about it, and the rough one would be refused the same way.
+  if (first && "denied" in first) return { fix: null, denied: true };
 
   const second = await rough;
-  return second && "fix" in second ? second.fix : null;
+  if (second && "fix" in second) return { fix: second.fix, denied: false };
+  return { fix: null, denied: Boolean(second && "denied" in second) };
 }
 
 /**

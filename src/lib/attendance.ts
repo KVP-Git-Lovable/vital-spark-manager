@@ -157,6 +157,30 @@ export const DEFAULT_ATTENDANCE_CONFIG: AttendanceConfig = {
   clinic_place_label: "The Skin Clinic",
 };
 
+/**
+ * What to tell somebody whose attendance saved without a location.
+ *
+ * Nothing, when the clinic is not asking for one or the phone gave one. A
+ * quarter of check-ins carry none, and they are not spread evenly: five
+ * phones account for almost all of them, which is the shape of a permission
+ * left off, not of bad signal. Until now the app recorded the gap silently,
+ * so the person never learned there was anything to fix and the admin saw a
+ * blank with no explanation.
+ *
+ * It never blocks: a refused permission must not cost somebody their day's
+ * attendance. The day is already saved by the time this is read.
+ */
+export function locationWarning(input: {
+  captureLocation: boolean;
+  hasFix: boolean;
+  denied: boolean;
+}): string | null {
+  if (!input.captureLocation || input.hasFix) return null;
+  return input.denied
+    ? "Your day is saved, but without a location: this app is not allowed to see where you are. Turn location on for it in your phone's settings, and the next one will be stamped."
+    : "Your day is saved, but without a location: your phone could not find one. Near a window or outside usually fixes it.";
+}
+
 export interface FaceVerdict {
   /** Save the attendance row? */
   proceed: boolean;

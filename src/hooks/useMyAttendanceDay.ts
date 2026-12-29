@@ -4,12 +4,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import {
-  attendancePhotoPath, faceFailureReason, faceVerdict, noFaceCheckVerdict,
+  attendancePhotoPath, faceFailureReason, faceVerdict, locationWarning, noFaceCheckVerdict,
   type FaceFailureReason, type FaceResult,
 } from "@/lib/attendance";
 import { stampPhotoOrOriginal } from "@/lib/stampPhoto";
 import { ATTENDANCE_PHOTO_MAX_EDGE } from "@/lib/attendance";
-import { currentPosition, placeLabel, reverseGeocode, type Fix } from "@/lib/geo";
+import { locate, placeLabel, reverseGeocode, type Fix } from "@/lib/geo";
 import { useMyAttendanceToday, attendanceToday } from "@/hooks/useMyAttendanceToday";
 import { uploadStaffPhoto } from "@/lib/staffPhoto";
 
@@ -91,14 +91,14 @@ export function useMyAttendanceDay() {
    * submit(), the sheet appeared after the camera had closed and the photo
    * was already taken - two system prompts at two unrelated moments.
    */
-  const locating = useRef<Promise<{ fix: Fix | null; address: string | null }> | null>(null);
+  const locating = useRef<Promise<{ fix: Fix | null; address: string | null; denied: boolean }> | null>(null);
 
   const beginLocating = () => {
     if (!config.capture_location) { locating.current = null; return; }
     locating.current = (async () => {
-      const fix = await currentPosition();
+      const { fix, denied } = await locate();
       const address = fix ? await reverseGeocode(fix.latitude, fix.longitude) : null;
-      return { fix, address };
+      return { fix, address, denied };
     })();
   };
 
@@ -190,11 +190,13 @@ export function useMyAttendanceDay() {
       // never ran one, which is the selfie-disabled one-tap check-in.
       let fix: Fix | null = null;
       let address: string | null = null;
+      let deniedLocation = false;
       if (config.capture_location) {
         if (!locating.current) beginLocating();
         setStep("locating");
         const located = await locating.current;
         fix = located?.fix ?? null;
+        deniedLocation = located?.denied ?? false;
         // On the clinic's own doorstep, say so. The geocoder's answer - a road
         // in Kadri or Mallikatte, a third of the time in Kannada script - does
         // not tell an admin the one thing they are reading this to find out.
@@ -300,6 +302,14 @@ export function useMyAttendanceDay() {
       toast.success(
         verdict.message || (kind === "check_in" ? "Your day has started." : "Your day is recorded."),
       );
+      // After the success, never instead of it: a refused permission must not
+      // cost somebody their day, and the row is already written by here.
+      const missing = locationWarning({
+        captureLocation: config.capture_location,
+        hasFix: !!fix,
+        denied: deniedLocation,
+      });
+      if (missing) toast.warning(missing, { duration: 10000 });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not record attendance");
     } finally {

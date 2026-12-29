@@ -511,6 +511,10 @@ export type Database = {
       attendance_config: {
         Row: {
           capture_location: boolean
+          clinic_latitude: number | null
+          clinic_longitude: number | null
+          clinic_place_label: string
+          clinic_radius_m: number
           face_match_threshold: number
           face_max_attempts: number
           id: string
@@ -523,6 +527,10 @@ export type Database = {
         ComputedFields: never
         Insert: {
           capture_location?: boolean
+          clinic_latitude?: number | null
+          clinic_longitude?: number | null
+          clinic_place_label?: string
+          clinic_radius_m?: number
           face_match_threshold?: number
           face_max_attempts?: number
           id?: string
@@ -534,6 +542,10 @@ export type Database = {
         }
         Update: {
           capture_location?: boolean
+          clinic_latitude?: number | null
+          clinic_longitude?: number | null
+          clinic_place_label?: string
+          clinic_radius_m?: number
           face_match_threshold?: number
           face_max_attempts?: number
           id?: string

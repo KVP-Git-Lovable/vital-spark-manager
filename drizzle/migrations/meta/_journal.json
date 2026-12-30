@@ -288,6 +288,20 @@
       "when": 1797310053184,
       "tag": "0040_make_journey_sending_continuous",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798628078409,
+      "tag": "0041_blog_agent_and_publish_to_website",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798628114402,
+      "tag": "0042_blog_agent_settings",
+      "breakpoints": true
     }
   ]
 }

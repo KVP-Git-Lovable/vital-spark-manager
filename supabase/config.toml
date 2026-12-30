@@ -142,3 +142,26 @@ verify_jwt = true
 # the caller supplied, and it refuses any PDF link outside the handouts bucket.
 [functions.send-handout-whatsapp]
 verify_jwt = true
+
+# Blog Agent: signed-in staff only, so the platform JWT check stays on.
+[functions.blog-agent-fix]
+verify_jwt = true
+
+[functions.blog-agent-page-images]
+verify_jwt = true
+
+[functions.blog-agent-picture]
+verify_jwt = true
+
+[functions.blog-agent-research]
+verify_jwt = true
+
+[functions.blog-agent-review]
+verify_jwt = true
+
+[functions.blog-agent-site-analyze]
+verify_jwt = true
+
+[functions.blog-agent-write]
+verify_jwt = true
+

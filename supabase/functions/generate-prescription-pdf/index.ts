@@ -528,7 +528,13 @@ async function buildPrescriptionPdf(client: ReturnType<typeof createClient>, pro
     // must head these the same way.
     ["Symptoms", procedure.symptoms || procedure.consultation_notes],
     ["Lab Tests", procedure.lab_tests],
-    ["History/Examination details", patient.medical_history],
+    // The visit's own history, as recorded that day. Null means the visit
+    // predates per-visit history, and the patient's standing value stands in
+    // so an old prescription does not reprint with the box missing. An empty
+    // string means it was left blank deliberately, and ?? keeps it empty -
+    // the row is then dropped below with every other empty row.
+    // Mirrors visitHistory() in src/lib/visitHistory.ts; keep the two in step.
+    ["History/Examination details", procedure.medical_history ?? patient.medical_history],
     ["Current Medications", patient.current_medications],
     ["Dietary Advice", patient.dietary_advice],
     ["Previous Treatments", patient.previous_treatments],

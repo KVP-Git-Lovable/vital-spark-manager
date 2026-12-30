@@ -67,6 +67,7 @@ import { ServicePicker } from "@/components/procedures/ServicePicker";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { type ServiceOption } from "@/lib/servicePicker";
 import { MEDICAL_FIELDS, SKIN_TYPE_OPTIONS } from "@/lib/medicalFields";
+import { historyForSave, visitHistory } from "@/lib/visitHistory";
 import { capitaliseFirstWord } from "@/lib/sentenceCase";
 import { partitionVisitMedia } from "@/lib/visitMedia";
 import { parsePrescriptionText } from "@/lib/prescriptionText";
@@ -418,7 +419,7 @@ export function ProcedureDetailSheet({ procedureId, onClose, onSaved }: Procedur
       symptoms: (procedure as any)?.symptoms || "",
       diagnosis: (procedure as any)?.diagnosis || "",
       lab_tests: (procedure as any)?.lab_tests || "",
-      medical_history: patientRecord.medical_history || "",
+      medical_history: visitHistory((procedure as any)?.medical_history, patientRecord.medical_history),
       current_medications: patientRecord.current_medications || "",
       dietary_advice: patientRecord.dietary_advice || "",
       skin_type: patientRecord.skin_type || "",
@@ -656,6 +657,7 @@ export function ProcedureDetailSheet({ procedureId, onClose, onSaved }: Procedur
         symptoms: medical.symptoms || null,
         diagnosis: medical.diagnosis || null,
         lab_tests: medical.lab_tests || null,
+        medical_history: historyForSave(medical.medical_history),
         // The visit plan, written the way the create form writes it so one
         // prescription cannot mean two different things depending on which
         // screen last saved it.

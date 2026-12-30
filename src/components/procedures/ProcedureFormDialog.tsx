@@ -61,6 +61,7 @@ import {
   ELABORATABLE_MEDICAL_FIELDS,
   SKIN_TYPE_OPTIONS,
 } from "@/lib/medicalFields";
+import { historyForSave, newVisitHistory } from "@/lib/visitHistory";
 
 interface PrescriptionInput {
   /**
@@ -572,7 +573,9 @@ function ProcedureForm({
   useEffect(() => {
     if (!patientRecord) return;
     setMedical({
-      medical_history: patientRecord.medical_history || "",
+      // Deliberately NOT patientRecord.medical_history. Seeding it is what put
+      // the last visit's history in front of the doctor writing up this one.
+      medical_history: newVisitHistory(),
       current_medications: patientRecord.current_medications || "",
       dietary_advice: patientRecord.dietary_advice || "",
       skin_type: patientRecord.skin_type || "",
@@ -848,6 +851,7 @@ function ProcedureForm({
           symptoms: medical.symptoms || null,
           diagnosis: medical.diagnosis || null,
           lab_tests: medical.lab_tests || null,
+          medical_history: historyForSave(medical.medical_history),
           appointment_id: appointmentLink.id,
           service_name: effectiveLines.map((l) => l.name).join(", "),
           procedure_notes: combine("procedure_notes"),

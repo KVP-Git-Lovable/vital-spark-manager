@@ -226,7 +226,7 @@ describe("the groups that were not asked about", () => {
   it("Communications Center is untouched", () => {
     sidebarAt("/communications/whatsapp");
     const group = screen.getByText("Communications Center").closest("li")!;
-    expect(group.querySelectorAll("a[href]")).toHaveLength(7);
+    expect(group.querySelectorAll("a[href]")).toHaveLength(8);
   });
 
   it("Employees is untouched", () => {

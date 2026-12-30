@@ -63,6 +63,7 @@ import { Route as AppAppointmentsIndexRouteImport } from './routes/_app/appointm
 import { Route as AppAppointmentsIdRouteImport } from './routes/_app/appointments/$id'
 import { Route as AppCampaignsIndexRouteImport } from './routes/_app/campaigns/index'
 import { Route as AppCampaignsIdRouteImport } from './routes/_app/campaigns/$id'
+import { Route as AppCommunicationsBlogAgentRouteImport } from './routes/_app/communications/blog-agent'
 import { Route as AppCommunicationsCalendarRouteImport } from './routes/_app/communications/calendar'
 import { Route as AppCommunicationsEmailRouteImport } from './routes/_app/communications/email'
 import { Route as AppCommunicationsVoiceRouteImport } from './routes/_app/communications/voice'
@@ -387,6 +388,12 @@ const AppCampaignsIdRoute = AppCampaignsIdRouteImport.update({
   path: '/campaigns/$id',
   getParentRoute: () => AppRoute,
 } as any)
+const AppCommunicationsBlogAgentRoute =
+  AppCommunicationsBlogAgentRouteImport.update({
+    id: '/communications/blog-agent',
+    path: '/communications/blog-agent',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppCommunicationsCalendarRoute =
   AppCommunicationsCalendarRouteImport.update({
     id: '/communications/calendar',
@@ -719,6 +726,7 @@ export interface FileRoutesByFullPath {
   '/admin/trash': typeof AppAdminTrashRoute
   '/appointments/$id': typeof AppAppointmentsIdRoute
   '/campaigns/$id': typeof AppCampaignsIdRoute
+  '/communications/blog-agent': typeof AppCommunicationsBlogAgentRoute
   '/communications/calendar': typeof AppCommunicationsCalendarRoute
   '/communications/email': typeof AppCommunicationsEmailRoute
   '/communications/voice': typeof AppCommunicationsVoiceRoute
@@ -825,6 +833,7 @@ export interface FileRoutesByTo {
   '/admin/trash': typeof AppAdminTrashRoute
   '/appointments/$id': typeof AppAppointmentsIdRoute
   '/campaigns/$id': typeof AppCampaignsIdRoute
+  '/communications/blog-agent': typeof AppCommunicationsBlogAgentRoute
   '/communications/calendar': typeof AppCommunicationsCalendarRoute
   '/communications/email': typeof AppCommunicationsEmailRoute
   '/communications/voice': typeof AppCommunicationsVoiceRoute
@@ -934,6 +943,7 @@ export interface FileRoutesById {
   '/_app/admin/trash': typeof AppAdminTrashRoute
   '/_app/appointments/$id': typeof AppAppointmentsIdRoute
   '/_app/campaigns/$id': typeof AppCampaignsIdRoute
+  '/_app/communications/blog-agent': typeof AppCommunicationsBlogAgentRoute
   '/_app/communications/calendar': typeof AppCommunicationsCalendarRoute
   '/_app/communications/email': typeof AppCommunicationsEmailRoute
   '/_app/communications/voice': typeof AppCommunicationsVoiceRoute
@@ -1043,6 +1053,7 @@ export interface FileRouteTypes {
     | '/admin/trash'
     | '/appointments/$id'
     | '/campaigns/$id'
+    | '/communications/blog-agent'
     | '/communications/calendar'
     | '/communications/email'
     | '/communications/voice'
@@ -1149,6 +1160,7 @@ export interface FileRouteTypes {
     | '/admin/trash'
     | '/appointments/$id'
     | '/campaigns/$id'
+    | '/communications/blog-agent'
     | '/communications/calendar'
     | '/communications/email'
     | '/communications/voice'
@@ -1257,6 +1269,7 @@ export interface FileRouteTypes {
     | '/_app/admin/trash'
     | '/_app/appointments/$id'
     | '/_app/campaigns/$id'
+    | '/_app/communications/blog-agent'
     | '/_app/communications/calendar'
     | '/_app/communications/email'
     | '/_app/communications/voice'
@@ -1712,6 +1725,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCampaignsIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/communications/blog-agent': {
+      id: '/_app/communications/blog-agent'
+      path: '/communications/blog-agent'
+      fullPath: '/communications/blog-agent'
+      preLoaderRoute: typeof AppCommunicationsBlogAgentRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/communications/calendar': {
       id: '/_app/communications/calendar'
       path: '/communications/calendar'
@@ -2116,6 +2136,7 @@ interface AppRouteChildren {
   AppAdminTrashRoute: typeof AppAdminTrashRoute
   AppAppointmentsIdRoute: typeof AppAppointmentsIdRoute
   AppCampaignsIdRoute: typeof AppCampaignsIdRoute
+  AppCommunicationsBlogAgentRoute: typeof AppCommunicationsBlogAgentRoute
   AppCommunicationsCalendarRoute: typeof AppCommunicationsCalendarRoute
   AppCommunicationsEmailRoute: typeof AppCommunicationsEmailRoute
   AppCommunicationsVoiceRoute: typeof AppCommunicationsVoiceRoute
@@ -2205,6 +2226,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAdminTrashRoute: AppAdminTrashRoute,
   AppAppointmentsIdRoute: AppAppointmentsIdRoute,
   AppCampaignsIdRoute: AppCampaignsIdRoute,
+  AppCommunicationsBlogAgentRoute: AppCommunicationsBlogAgentRoute,
   AppCommunicationsCalendarRoute: AppCommunicationsCalendarRoute,
   AppCommunicationsEmailRoute: AppCommunicationsEmailRoute,
   AppCommunicationsVoiceRoute: AppCommunicationsVoiceRoute,

@@ -38,6 +38,7 @@ import {
   AlertTriangle,
   MessageSquareHeart,
   MoreHorizontal,
+  PenLine,
 } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { Link, useLocation } from "@/lib/router-compat";
@@ -94,6 +95,7 @@ const communicationsItems = [
   { title: "Calendar", url: "/communications/calendar", icon: CalendarDays },
   { title: "Meta", url: "/communications/meta", icon: Share2 },
   { title: "Meta Connection", url: "/communications/meta/connection", icon: Link2 },
+  { title: "Blog Agent", url: "/communications/blog-agent", icon: PenLine },
 ];
 
 const employeesSubItems = [

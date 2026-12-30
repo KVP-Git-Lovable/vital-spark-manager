@@ -8460,6 +8460,7 @@ export type Database = {
           consultation_hsn: string | null
           created_at: string
           created_by: string | null
+          display_order: number | null
           email: string | null
           first_name: string
           force_password_change: boolean | null
@@ -8486,6 +8487,7 @@ export type Database = {
           consultation_hsn?: string | null
           created_at?: string
           created_by?: string | null
+          display_order?: number | null
           email?: string | null
           first_name: string
           force_password_change?: boolean | null
@@ -8511,6 +8513,7 @@ export type Database = {
           consultation_hsn?: string | null
           created_at?: string
           created_by?: string | null
+          display_order?: number | null
           email?: string | null
           first_name?: string
           force_password_change?: boolean | null
@@ -9834,6 +9837,7 @@ export type Database = {
       user_roles_config: {
         Row: {
           appointment_scope: string
+          clinical_scope: string
           created_at: string
           data_scope: string
           description: string | null
@@ -9844,6 +9848,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           appointment_scope?: string
+          clinical_scope?: string
           created_at?: string
           data_scope?: string
           description?: string | null
@@ -9853,6 +9858,7 @@ export type Database = {
         }
         Update: {
           appointment_scope?: string
+          clinical_scope?: string
           created_at?: string
           data_scope?: string
           description?: string | null
@@ -10427,6 +10433,10 @@ export type Database = {
           data_type: string
           table_name: string
         }[]
+      }
+      has_full_clinical_scope: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
       }
       has_full_data_scope: {
         Args: Record<PropertyKey, never>

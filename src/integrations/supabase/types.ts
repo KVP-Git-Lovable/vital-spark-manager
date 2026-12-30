@@ -5595,6 +5595,34 @@ export type Database = {
         }
         Relationships: []
       }
+      petty_cash_topups: {
+        Row: {
+          amount: number
+          created_at: string
+          created_by: string | null
+          id: string
+          note: string | null
+          topup_date: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          note?: string | null
+          topup_date?: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          note?: string | null
+          topup_date?: string
+        }
+        Relationships: []
+      }
       pharma_bill_items: {
         Row: {
           batch_number: string | null

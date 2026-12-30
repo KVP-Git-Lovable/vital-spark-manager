@@ -1,6 +1,7 @@
 import { formatMoney } from "@/lib/currency";
 import { Progress } from "@/components/ui/progress";
 import { budgetLines, budgetTotals, periodOf } from "@/lib/expenseBudget";
+import { balanceAfter, isPettyCash, pettyCashState, PETTY_CASH_MODE } from "@/lib/pettyCash";
 import { DateInput } from "@/components/shared/DateInput";
 import { numVal } from "@/lib/numberInput";
 import { useState, useEffect, useCallback } from "react";
@@ -35,7 +36,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 
-const paymentModes = ["Cash", "Card", "UPI", "Bank Transfer", "Cheque"];
+const paymentModes = ["Cash", PETTY_CASH_MODE, "Card", "UPI", "Bank Transfer", "Cheque"];
 
 interface ExpenseCategory {
   id: string;
@@ -79,8 +80,11 @@ const Expenses = () => {
   const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
   const [editingExpense, setEditingExpense] = useState<any>(emptyExpense);
   const [isEditing, setIsEditing] = useState(false);
+  const [pettyAlreadyCounted, setPettyAlreadyCounted] = useState(0);
   const [newCategory, setNewCategory] = useState({ name: "", description: "" });
   const [showBudgetDialog, setShowBudgetDialog] = useState(false);
+  const [showPettyDialog, setShowPettyDialog] = useState(false);
+  const [pettyTopup, setPettyTopup] = useState({ amount: "", note: "", topup_date: format(new Date(), "yyyy-MM-dd") });
   /** Category id -> what is typed in its box. Text, so it can be emptied. */
   const [budgetDraft, setBudgetDraft] = useState<Record<string, string>>({});
   const [uploading, setUploading] = useState(false);
@@ -143,6 +147,31 @@ const Expenses = () => {
     },
   });
 
+  const { data: pettyTopups = [] } = useQuery({
+    queryKey: ["petty_cash_topups"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("petty_cash_topups").select("id, topup_date, amount, note").order("topup_date", { ascending: false });
+      if (error) throw error;
+      return data as { id: string; topup_date: string; amount: number; note: string | null }[];
+    },
+  });
+
+  // Deliberately NOT filtered by filterMonth. The float is a running total:
+  // money put in during November is still in the tin in December, and a
+  // "balance this month" would be wrong by every earlier top-up.
+  const { data: pettySpend = [] } = useQuery({
+    queryKey: ["expenses-petty-spend"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("expenses").select("amount").eq("payment_mode", PETTY_CASH_MODE);
+      if (error) throw error;
+      return data as { amount: number }[];
+    },
+  });
+
+  const petty = pettyCashState(pettyTopups, pettySpend);
+
   const lines = budgetLines(categories, budgets, monthSpend);
   const totals = budgetTotals(lines);
 
@@ -156,6 +185,24 @@ const Expenses = () => {
     setBudgetDraft(draft);
     setShowBudgetDialog(true);
   };
+
+  const addPettyTopup = useMutation({
+    mutationFn: async () => {
+      const amount = Number(pettyTopup.amount);
+      if (!Number.isFinite(amount) || amount <= 0) throw new Error("Enter how much went into the tin");
+      const { error } = await supabase.from("petty_cash_topups").insert({
+        amount, note: pettyTopup.note.trim() || null, topup_date: pettyTopup.topup_date,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["petty_cash_topups"] });
+      setShowPettyDialog(false);
+      setPettyTopup({ amount: "", note: "", topup_date: format(new Date(), "yyyy-MM-dd") });
+      toast.success("Petty cash topped up");
+    },
+    onError: (e: any) => toast.error(e.message || "Could not record the top-up"),
+  });
 
   const saveBudgets = useMutation({
     mutationFn: async () => {
@@ -231,6 +278,10 @@ const Expenses = () => {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["expenses"] });
+      // The budget comparison and the petty cash balance read their own
+      // queries, so they go stale on every save and delete unless told.
+      qc.invalidateQueries({ queryKey: ["expenses-month-spend"] });
+      qc.invalidateQueries({ queryKey: ["expenses-petty-spend"] });
       toast.success(isEditing ? "Expense updated" : "Expense added");
       setShowExpenseDialog(false);
       setAttachmentFile(null);
@@ -245,6 +296,10 @@ const Expenses = () => {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["expenses"] });
+      // The budget comparison and the petty cash balance read their own
+      // queries, so they go stale on every save and delete unless told.
+      qc.invalidateQueries({ queryKey: ["expenses-month-spend"] });
+      qc.invalidateQueries({ queryKey: ["expenses-petty-spend"] });
       toast.success("Expense deleted");
       setShowDetailSheet(false);
     },
@@ -325,6 +380,7 @@ const Expenses = () => {
   };
 
   const openNewExpense = () => {
+    setPettyAlreadyCounted(0);
     setEditingExpense({ ...emptyExpense });
     setIsEditing(false);
     setAttachmentFile(null);
@@ -346,6 +402,7 @@ const Expenses = () => {
       attachment_url: exp.attachment_url || "",
       attachment_name: exp.attachment_name || "",
     });
+    setPettyAlreadyCounted(isPettyCash(exp.payment_mode) ? Number(exp.amount) || 0 : 0);
     setIsEditing(true);
     setShowExpenseDialog(true);
     setShowDetailSheet(false);
@@ -442,6 +499,38 @@ const Expenses = () => {
           </CardContent>
         </Card>
       </div>
+
+      {/* The petty cash float. All time, never the month picker. */}
+      {(!petty.unused || isPettyCash(editingExpense.payment_mode)) && (
+        <Card className="stat-card">
+          <CardContent className="p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className={`h-10 w-10 rounded-lg flex items-center justify-center shrink-0 ${petty.overdrawn ? "bg-destructive/10" : "bg-primary/10"}`}>
+                  <Wallet className={`h-5 w-5 ${petty.overdrawn ? "text-destructive" : "text-primary"}`} />
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Petty cash in hand</p>
+                  <p className={`text-xl font-bold tabular-nums ${petty.overdrawn ? "text-destructive" : ""}`}>
+                    {formatMoney(petty.balance)}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {formatMoney(petty.toppedUp)} in \u00b7 {formatMoney(petty.spent)} spent
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {petty.overdrawn && (
+                  <Badge variant="destructive" className="shrink-0">More spent than put in</Badge>
+                )}
+                <Button variant="outline" size="sm" onClick={() => setShowPettyDialog(true)}>
+                  <Plus className="h-4 w-4 mr-1" /> Top up
+                </Button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Budget against actual, per category */}
       {lines.length > 0 && (
@@ -757,6 +846,35 @@ const Expenses = () => {
                     {paymentModes.map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}
                   </SelectContent>
                 </Select>
+                {/* The whole point of the mode: say what is in the tin, and
+                    what will be left, before the expense is saved. */}
+                {isPettyCash(editingExpense.payment_mode) && (
+                  <div className="mt-1.5 rounded-md border bg-muted/40 px-2.5 py-2 text-xs space-y-0.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-muted-foreground">In the tin now</span>
+                      <span className={`tabular-nums font-medium ${petty.overdrawn ? "text-destructive" : ""}`}>
+                        {formatMoney(petty.balance)}
+                      </span>
+                    </div>
+                    {Number(editingExpense.amount) > 0 && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-muted-foreground">After this expense</span>
+                        <span
+                          className={`tabular-nums font-medium ${
+                            balanceAfter(petty.balance, editingExpense.amount, pettyAlreadyCounted) < 0 ? "text-destructive" : ""
+                          }`}
+                        >
+                          {formatMoney(balanceAfter(petty.balance, editingExpense.amount, pettyAlreadyCounted))}
+                        </span>
+                      </div>
+                    )}
+                    {balanceAfter(petty.balance, editingExpense.amount, pettyAlreadyCounted) < 0 && (
+                      <p className="text-destructive pt-0.5">
+                        This is more than the tin holds. It will still save \u2014 record a top-up if one was missed.
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
               <div>
                 <Label>Vendor</Label>
@@ -782,6 +900,56 @@ const Expenses = () => {
             <Button onClick={() => saveExpense.mutate(editingExpense)} disabled={!editingExpense.title || !editingExpense.amount || saveExpense.isPending}>
               {saveExpense.isPending && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
               {isEditing ? "Update" : "Save"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Petty Cash Top-up Dialog */}
+      <Dialog open={showPettyDialog} onOpenChange={setShowPettyDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Top up petty cash</DialogTitle>
+            <DialogDescription>Money put into the tin. Expenses paid "{PETTY_CASH_MODE}" come out of it.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label htmlFor="petty-amount">Amount (\u20b9) *</Label>
+                <Input
+                  id="petty-amount" inputMode="decimal" className="tabular-nums" placeholder="0"
+                  value={pettyTopup.amount}
+                  onChange={(e) => setPettyTopup((t) => ({ ...t, amount: e.target.value }))}
+                />
+              </div>
+              <div>
+                <Label htmlFor="petty-date">Date</Label>
+                <Input
+                  id="petty-date" type="date" value={pettyTopup.topup_date}
+                  onChange={(e) => setPettyTopup((t) => ({ ...t, topup_date: e.target.value }))}
+                />
+              </div>
+            </div>
+            <div>
+              <Label htmlFor="petty-note">Note</Label>
+              <Input
+                id="petty-note" placeholder="Who put it in, or where it came from"
+                value={pettyTopup.note}
+                onChange={(e) => setPettyTopup((t) => ({ ...t, note: e.target.value }))}
+              />
+            </div>
+            <div className="rounded-md border bg-muted/40 px-2.5 py-2 text-xs flex items-center justify-between">
+              <span className="text-muted-foreground">In the tin after this</span>
+              <span className="tabular-nums font-medium">
+                {formatMoney(petty.balance + (Number(pettyTopup.amount) > 0 ? Number(pettyTopup.amount) : 0))}
+              </span>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowPettyDialog(false)}>Cancel</Button>
+            <Button onClick={() => addPettyTopup.mutate()} disabled={addPettyTopup.isPending || !(Number(pettyTopup.amount) > 0)}>
+              {addPettyTopup.isPending && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
+              Add top-up
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -4,6 +4,7 @@ import { blankBlog } from "./blogs";
 import { inr, RATES, UsageMeter } from "./cost";
 import { withReview } from "./gate";
 import { improveBlog } from "./improve";
+import { pickPhrase } from "./phrase";
 import { selectTopics, type Opportunity } from "./pick";
 import { aiSkipNote, type AiSkip } from "./picture-plan";
 import { MAX_AI_PICTURES, planPictures, websitePictures } from "./pictures";
@@ -101,7 +102,9 @@ export async function runBlogAgent(o: RunOptions): Promise<AgentRun> {
       needBudget("writing the next draft");
       const api = o.getApi();
       const typeId = t.type || guessType(t.title, api.state.settings.types) || api.state.settings.types[0]?.id || "guide";
-      const blank = blankBlog(t.title, typeId);
+      const base = blankBlog(t.title, typeId);
+      // Chosen before writing, so the writer works it into the introduction and a heading.
+      const blank = { ...base, seo: { ...base.seo, keyword: pickPhrase(t.title, api.state.settings) } };
       const d = await writeWithAi(blank, api.state.settings, meter);
       const blog: Blog = {
         ...blank,

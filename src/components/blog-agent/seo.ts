@@ -95,7 +95,7 @@ export function seoItems(b: Blog, settings: AgentSettings): SeoItem[] {
       b.pictures.length === 0 ? "Add at least one picture, with a description." : `${b.pictures.length - withAlt} picture(s) need a picture description.`,
     ),
     mk("faq", "A short FAQ", 10, 10 * (Math.min(3, nFaq) / 3), `${b.faq.length} questions`, `Add a short FAQ (${nFaq} of 3 questions).`),
-    mk("links", "Links to your pages (2 to 5)", 5, links >= 2 && links <= 5 ? 5 : links === 1 ? 2 : 0, `${links} links`, links > 5 ? `Too many links (${links}). Keep it to 5 or fewer.` : `Mention collection names such as rings or pendants in the text (${links} of 2).`),
+    mk("links", "Links to your pages (2 to 5)", 5, links >= 2 && links <= 5 ? 5 : links === 1 ? 2 : 0, `${links} links`, links > 5 ? `Too many links (${links}). Keep it to 5 or fewer.` : `Mention ${settings.profile?.links?.length ? `pages by name, such as ${settings.profile.links.slice(0, 2).map((l) => l.term).join(" or ")},` : "your page names"} in the text (${links} of 2).`),
     mk(
       "slug",
       "Web address",

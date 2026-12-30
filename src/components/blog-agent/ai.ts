@@ -20,12 +20,25 @@ export const businessOf = (s: AgentSettings) => {
   return p ? { name: p.name, summary: p.summary, audience: p.audience, tone: p.tone, facts: p.facts, address: p.address, timings: p.timings, format: p.format, kind: p.kind, goals: p.goals, competitors: p.competitors, neverSay: p.neverSay } : undefined;
 };
 
+/**
+ * The website's own format, raised to what the search checklist asks for (4 sections, a short FAQ,
+ * 600 words or more), so a new draft starts above the target.
+ */
+const draftFormat = (f: NonNullable<AgentSettings["profile"]>["format"]) =>
+  f && { ...f, sections: Math.max(4, f.sections || 0), faq: Math.max(3, f.faq || 0), words: Math.max(700, f.words || 0), notes: draftNotes(f.notes) };
+
+/** Drops "end with videos to watch" from the website's habits: the writer would make the videos up. */
+export const draftNotes = (notes?: string) =>
+  [...(notes ?? "").split(/(?<=\.)\s+|,\s+and\s+/).filter((x) => x && !/video|watch|further reading|read more/i.test(x)), "Never list videos or further reading"]
+    .map((x) => x.replace(/\.$/, ""))
+    .join(". ") + ".";
+
 /** Asks the new blog-agent-write function for a draft. It saves nothing by itself. */
 export async function writeWithAi(b: Blog, s: AgentSettings, meter?: UsageMeter): Promise<AiDraft> {
   const { data, error } = await supabase.functions.invoke("blog-agent-write", {
     body: {
       title: b.title,
-      business: businessOf(s),
+      business: s.profile && { ...businessOf(s), format: draftFormat(s.profile.format) },
       type: b.type,
       keyword: b.seo.keyword,
       style: s.style,

@@ -1,3 +1,4 @@
+import { pickPhrase } from "./phrase";
 import { phraseMatcher, problems, seoItems, seoScore, slugify, wordCount } from "./seo";
 import type { AgentSettings, Blog } from "./types";
 
@@ -55,14 +56,10 @@ export function ruleFixes(b: Blog, s: AgentSettings): { blog: Blog; log: string[
   let pictures = b.pictures;
 
   if (!seo.keyword.trim()) {
-    const options = s.phrases.split(",").map((x) => x.trim()).filter(Boolean);
-    const titleWords = b.title.toLowerCase().split(/\W+/);
-    const best = options
-      .map((o) => ({ o, n: o.toLowerCase().split(/\s+/).filter((w) => titleWords.includes(w)).length }))
-      .sort((x, y) => y.n - x.n)[0];
-    if (best) {
-      seo.keyword = best.o;
-      log.push(`Chose the search phrase "${best.o}" from your Settings.`);
+    const phrase = pickPhrase(b.title, s);
+    if (phrase) {
+      seo.keyword = phrase;
+      log.push(`Chose the search phrase "${phrase}".`);
     }
   }
   const kw = seo.keyword.trim();
@@ -123,7 +120,8 @@ export function applyPatch(b: Blog, patch: AiPatch, s: AgentSettings): { blog: B
       log.push("Improved a heading.");
     }
   }
-  for (const a of (patch.additions ?? []).slice(0, 3)) {
+  // Extra text only while the blog is too short, so repeated clicks cannot pile up the same paragraphs.
+  for (const a of wordCount(b) < 600 ? (patch.additions ?? []).slice(0, 3) : []) {
     if (Number.isInteger(a.index) && next.sections[a.index] && a.text.trim().length >= 40 && a.text.length <= 1500) {
       const cur = next.sections[a.index].t.trimEnd();
       next.sections[a.index].t = `${cur}${cur ? "\n\n" : ""}${a.text.trim()}`;
@@ -152,8 +150,11 @@ export function applyPatch(b: Blog, patch: AiPatch, s: AgentSettings): { blog: B
   return { blog: next, log: [...new Set(log)] };
 }
 
+/** The AI edits text; it cannot add sections or make page links, so it is not asked to. */
+const NOT_FOR_AI = new Set(["sections", "links"]);
+
 const failingOf = (b: Blog, s: AgentSettings): FailingCheck[] =>
-  seoItems(b, s).filter((i) => !i.ok).map((i) => ({ id: i.id, label: i.label, tip: i.tip }));
+  seoItems(b, s).filter((i) => !i.ok && !NOT_FOR_AI.has(i.id)).map((i) => ({ id: i.id, label: i.label, tip: i.tip }));
 
 /**
  * Raises the search score toward the target in Settings: free fixes first, then up to three

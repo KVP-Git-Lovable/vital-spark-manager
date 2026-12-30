@@ -7,7 +7,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
-import { reviewWithAi, writeSectionWithAi, writeWithAi } from "./ai";
+import { fixWithAi, reviewWithAi, writeSectionWithAi, writeWithAi } from "./ai";
+import { improveBlog } from "./improve";
+import { pickPhrase } from "./phrase";
 import { wasReviewed, withReview } from "./gate";
 import { gateFor, NEEDS_APPROVAL } from "./gate-for";
 import PublishButton from "./PublishButton";
@@ -53,20 +55,24 @@ export default function BlogEditor({ blog, api, onBack }: { blog: Blog; api: Blo
     }
     setBusy(true);
     try {
-      const d = await writeWithAi(blog, settings);
+      const keyword = blog.seo.keyword.trim() || pickPhrase(blog.title, settings);
+      const d = await writeWithAi({ ...blog, seo: { ...blog.seo, keyword } }, settings);
       // Pictures the person already chose stay; new ideas fill the other slots.
       const pics = d.pictures.length ? d.pictures.map((p, i) => (blog.pictures[i]?.src ? blog.pictures[i] : p)) : blog.pictures;
-      api.updateBlog(blog.id, (b) => ({
-        ...b,
+      const written: Blog = {
+        ...blog,
         intro: d.intro,
         sections: d.sections,
         faq: d.faq,
         pictures: pics,
-        seo: { ...b.seo, title: d.seo.title || b.seo.title, description: d.seo.description || b.seo.description },
-      }));
+        seo: { ...blog.seo, keyword, title: d.seo.title || blog.seo.title, description: d.seo.description || blog.seo.description },
+      };
+      // The same improvement step as the Blog Agent button, so the draft arrives at the target score.
+      const { blog: better } = await improveBlog(written, settings, (b, failing) => fixWithAi(b, settings, failing));
+      api.updateBlog(blog.id, (b) => ({ ...b, intro: better.intro, sections: better.sections, faq: better.faq, pictures: better.pictures, seo: better.seo }));
       toast({ title: "Draft written", description: settings.autoPictures ? "Now choosing the pictures. You can change any of them." : "Read it, change anything, then open the Check step." });
       setBusy(false);
-      if (settings.autoPictures) await fillPictures(pics);
+      if (settings.autoPictures) await fillPictures(better.pictures);
     } catch (e) {
       toast({ title: "The AI writer is not available", description: e instanceof Error ? e.message : "Please try again.", variant: "destructive" });
     } finally {

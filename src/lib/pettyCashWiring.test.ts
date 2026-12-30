@@ -44,6 +44,21 @@ describe("the petty cash balance stays true", () => {
     expect(body).not.toMatch(/filterMonth/);
   });
 
+  it("offers Top up before any petty cash exists, or the first one cannot be recorded", () => {
+    const sx = src();
+    // The bug this replaces: the card carrying the only Top up button was
+    // hidden until the tin had been used, so there was nowhere to record
+    // the first top-up. The card must not be behind petty.unused.
+    const card = sx.slice(
+      sx.indexOf("The petty cash float"),
+      sx.indexOf("Budget against actual"),
+    );
+    expect(card).toMatch(/setShowPettyDialog\(true\)/);
+    expect(card).not.toMatch(/\{\(!petty\.unused/);
+    // And it says so rather than showing a bare zero with no explanation.
+    expect(card).toMatch(/No top-up recorded yet/);
+  });
+
   it("counts only what this expense already took, when editing one", () => {
     const calls = [...src().matchAll(/balanceAfter\([^)]*\)/g)].map(
       (m) => m[0],

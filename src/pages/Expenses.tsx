@@ -500,9 +500,11 @@ const Expenses = () => {
         </Card>
       </div>
 
-      {/* The petty cash float. All time, never the month picker. */}
-      {(!petty.unused || isPettyCash(editingExpense.payment_mode)) && (
-        <Card className="stat-card">
+      {/* The petty cash float. All time, never the month picker.
+          Shown even when the tin has never been used: the Top up button is
+          the only way to record the FIRST top-up, and hiding the card until
+          there had been one made that impossible. */}
+      <Card className="stat-card">
           <CardContent className="p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
@@ -515,7 +517,9 @@ const Expenses = () => {
                     {formatMoney(petty.balance)}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {formatMoney(petty.toppedUp)} in · {formatMoney(petty.spent)} spent
+                    {petty.unused
+                      ? "No top-up recorded yet"
+                      : `${formatMoney(petty.toppedUp)} in · ${formatMoney(petty.spent)} spent`}
                   </p>
                 </div>
               </div>
@@ -529,8 +533,7 @@ const Expenses = () => {
               </div>
             </div>
           </CardContent>
-        </Card>
-      )}
+      </Card>
 
       {/* Budget against actual, per category */}
       {lines.length > 0 && (

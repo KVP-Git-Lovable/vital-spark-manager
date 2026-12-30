@@ -640,9 +640,36 @@ const Expenses = () => {
                     <TableCell className="text-right font-semibold">{formatMoney(Number(exp.amount))}</TableCell>
                     <TableCell><Badge variant="outline" className="text-xs">{exp.payment_mode || "Cash"}</Badge></TableCell>
                     <TableCell>
-                      <Button variant="ghost" size="icon" className="h-7 w-7" onClick={(e) => { e.stopPropagation(); openEditExpense(exp); }}>
-                        <Edit className="h-3.5 w-3.5" />
-                      </Button>
+                      <div className="flex items-center justify-end gap-0.5">
+                        <Button
+                          variant="ghost" size="icon" className="h-7 w-7"
+                          aria-label={`Edit ${exp.title}`}
+                          onClick={(e) => { e.stopPropagation(); openEditExpense(exp); }}
+                        >
+                          <Edit className="h-3.5 w-3.5" />
+                        </Button>
+                        {/* Delete already existed, but only inside the record,
+                            so removing a mistyped row meant opening it first.
+                            The row is named in the question, because one of
+                            several rows is being removed and "Delete this
+                            expense?" does not say which. It goes to Trash and
+                            trash_allowed_object('expenses') is true, so the
+                            wording says recoverable rather than permanent. */}
+                        <Button
+                          variant="ghost" size="icon"
+                          className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                          aria-label={`Delete ${exp.title}`}
+                          disabled={deleteExpense.isPending}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (confirm(`Delete "${exp.title}" (${formatMoney(Number(exp.amount))})? It moves to Trash and can be restored from there.`)) {
+                              deleteExpense.mutate(exp.id);
+                            }
+                          }}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))

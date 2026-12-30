@@ -515,7 +515,7 @@ const Expenses = () => {
                     {formatMoney(petty.balance)}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {formatMoney(petty.toppedUp)} in \u00b7 {formatMoney(petty.spent)} spent
+                    {formatMoney(petty.toppedUp)} in · {formatMoney(petty.spent)} spent
                   </p>
                 </div>
               </div>
@@ -541,7 +541,7 @@ const Expenses = () => {
                 <p className="text-sm font-medium">Budget against actual</p>
                 <p className="text-xs text-muted-foreground">
                   {format(new Date(filterMonth + "-01"), "MMMM yyyy")}
-                  {totals.budget === 0 && " \u00b7 no budget set for this month yet"}
+                  {totals.budget === 0 && " · no budget set for this month yet"}
                 </p>
               </div>
               {totals.percentUsed !== null && (
@@ -557,7 +557,7 @@ const Expenses = () => {
                     <span className="truncate">{l.name}</span>
                     <span className="tabular-nums text-muted-foreground shrink-0">
                       {formatMoney(l.actual)}
-                      {l.budget > 0 ? ` of ${formatMoney(l.budget)}` : " \u00b7 no budget"}
+                      {l.budget > 0 ? ` of ${formatMoney(l.budget)}` : " · no budget"}
                     </span>
                   </div>
                   {/* No bar where there is no budget: a full bar would say
@@ -897,7 +897,7 @@ const Expenses = () => {
                     )}
                     {balanceAfter(petty.balance, editingExpense.amount, pettyAlreadyCounted) < 0 && (
                       <p className="text-destructive pt-0.5">
-                        This is more than the tin holds. It will still save \u2014 record a top-up if one was missed.
+                        This is more than the tin holds. It will still save — record a top-up if one was missed.
                       </p>
                     )}
                   </div>
@@ -942,7 +942,7 @@ const Expenses = () => {
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label htmlFor="petty-amount">Amount (\u20b9) *</Label>
+                <Label htmlFor="petty-amount">Amount (₹) *</Label>
                 <Input
                   id="petty-amount" inputMode="decimal" className="tabular-nums" placeholder="0"
                   value={pettyTopup.amount}
@@ -996,7 +996,7 @@ const Expenses = () => {
               <div key={c.id} className="flex items-center justify-between gap-3">
                 <Label htmlFor={`budget-${c.id}`} className="text-sm font-normal truncate">{c.name}</Label>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="text-sm text-muted-foreground">\u20b9</span>
+                  <span className="text-sm text-muted-foreground">₹</span>
                   <Input
                     id={`budget-${c.id}`}
                     className="w-32 tabular-nums"

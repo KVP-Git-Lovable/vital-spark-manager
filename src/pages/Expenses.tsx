@@ -1,4 +1,6 @@
 import { formatMoney } from "@/lib/currency";
+import { Progress } from "@/components/ui/progress";
+import { budgetLines, budgetTotals, periodOf } from "@/lib/expenseBudget";
 import { DateInput } from "@/components/shared/DateInput";
 import { numVal } from "@/lib/numberInput";
 import { useState, useEffect, useCallback } from "react";
@@ -10,7 +12,7 @@ import { toast } from "sonner";
 import { format } from "date-fns";
 import {
   Plus, Search, Upload, Loader2, Trash2, Edit, Eye, Receipt,
-  FileText, IndianRupee, Filter, X, Sparkles, Download,
+  FileText, IndianRupee, Filter, X, Sparkles, Download, Target, Wallet,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -78,6 +80,9 @@ const Expenses = () => {
   const [editingExpense, setEditingExpense] = useState<any>(emptyExpense);
   const [isEditing, setIsEditing] = useState(false);
   const [newCategory, setNewCategory] = useState({ name: "", description: "" });
+  const [showBudgetDialog, setShowBudgetDialog] = useState(false);
+  /** Category id -> what is typed in its box. Text, so it can be emptied. */
+  const [budgetDraft, setBudgetDraft] = useState<Record<string, string>>({});
   const [uploading, setUploading] = useState(false);
   const [parsing, setParsing] = useState(false);
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
@@ -115,7 +120,71 @@ const Expenses = () => {
     },
   });
 
+  const { data: budgets = [] } = useQuery({
+    queryKey: ["expense_budgets", filterMonth],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("expense_budgets").select("category_id, amount").eq("period", periodOf(filterMonth));
+      if (error) throw error;
+      return data as { category_id: string; amount: number }[];
+    },
+  });
+
+  const { data: monthSpend = [] } = useQuery({
+    queryKey: ["expenses-month-spend", filterMonth],
+    queryFn: async () => {
+      const endDate = new Date(parseInt(filterMonth.split("-")[0]), parseInt(filterMonth.split("-")[1]), 0);
+      const { data, error } = await supabase
+        .from("expenses").select("category_id, amount")
+        .gte("expense_date", periodOf(filterMonth))
+        .lte("expense_date", format(endDate, "yyyy-MM-dd"));
+      if (error) throw error;
+      return data as { category_id: string | null; amount: number }[];
+    },
+  });
+
+  const lines = budgetLines(categories, budgets, monthSpend);
+  const totals = budgetTotals(lines);
+
   const totalExpenses = expenses.reduce((s, e) => s + Number(e.amount), 0);
+
+  const openBudgets = () => {
+    // Seed the boxes from what is already saved for this month, so opening
+    // the dialog and pressing Save changes nothing.
+    const draft: Record<string, string> = {};
+    for (const b of budgets) draft[b.category_id] = String(Number(b.amount) || "");
+    setBudgetDraft(draft);
+    setShowBudgetDialog(true);
+  };
+
+  const saveBudgets = useMutation({
+    mutationFn: async () => {
+      const period = periodOf(filterMonth);
+      const rows = categories
+        .map((c) => ({ category_id: c.id, period, amount: Number(budgetDraft[c.id] ?? "") }))
+        .filter((r) => Number.isFinite(r.amount) && r.amount > 0);
+      const keep = new Set(rows.map((r) => r.category_id));
+      // A box cleared to nothing means "no budget", which is a deletion
+      // rather than a zero - a zero budget reads as "overspent by everything".
+      const drop = categories.map((c) => c.id).filter((id) => !keep.has(id));
+      if (drop.length) {
+        const { error } = await supabase.from("expense_budgets").delete()
+          .eq("period", period).in("category_id", drop);
+        if (error) throw error;
+      }
+      if (rows.length) {
+        const { error } = await supabase.from("expense_budgets")
+          .upsert(rows, { onConflict: "category_id,period" });
+        if (error) throw error;
+      }
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["expense_budgets"] });
+      setShowBudgetDialog(false);
+      toast.success("Budgets saved");
+    },
+    onError: (e: any) => toast.error(e.message || "Could not save budgets"),
+  });
 
   // Mutations
   const createCategory = useMutation({
@@ -300,6 +369,9 @@ const Expenses = () => {
           <p className="text-muted-foreground text-sm">Track and manage clinic expenses</p>
         </div>
         <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={openBudgets}>
+            <Target className="h-4 w-4 mr-1" /> Set Budgets
+          </Button>
           <Button variant="outline" size="sm" onClick={() => setShowCategoryDialog(true)}>
             <FileText className="h-4 w-4 mr-1" /> Manage Categories
           </Button>
@@ -310,47 +382,113 @@ const Expenses = () => {
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card className="stat-card">
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-lg bg-destructive/10 flex items-center justify-center">
+              <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                <Target className="h-5 w-5 text-primary" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs text-muted-foreground">Budget ({format(new Date(filterMonth + "-01"), "MMM yyyy")})</p>
+                <p className="text-xl font-bold tabular-nums truncate">
+                  {totals.budget > 0 ? formatMoney(totals.budget) : "Not set"}
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="stat-card">
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-10 rounded-lg bg-destructive/10 flex items-center justify-center shrink-0">
                 <IndianRupee className="h-5 w-5 text-destructive" />
               </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Total ({format(new Date(filterMonth + "-01"), "MMM yyyy")})</p>
-                <p className="text-xl font-bold">{formatMoney(totalExpenses)}</p>
+              <div className="min-w-0">
+                <p className="text-xs text-muted-foreground">Spent this month</p>
+                <p className="text-xl font-bold tabular-nums truncate">{formatMoney(totals.actual)}</p>
               </div>
             </div>
           </CardContent>
         </Card>
-        <Card>
+        <Card className="stat-card">
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
-                <Receipt className="h-5 w-5 text-primary" />
+              <div className={`h-10 w-10 rounded-lg flex items-center justify-center shrink-0 ${totals.over ? "bg-destructive/10" : "bg-[hsl(var(--success))]/10"}`}>
+                <Wallet className={`h-5 w-5 ${totals.over ? "text-destructive" : "text-[hsl(var(--success))]"}`} />
               </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Entries This Month</p>
-                <p className="text-xl font-bold">{expenses.length}</p>
+              <div className="min-w-0">
+                {/* "Over by" rather than a minus sign: a negative amount in a
+                    box labelled "Left" is read as the opposite of what it is. */}
+                <p className="text-xs text-muted-foreground">{totals.over ? "Over budget by" : "Left to spend"}</p>
+                <p className={`text-xl font-bold tabular-nums truncate ${totals.over ? "text-destructive" : ""}`}>
+                  {totals.budget > 0 ? formatMoney(Math.abs(totals.remaining)) : "—"}
+                </p>
               </div>
             </div>
           </CardContent>
         </Card>
-        <Card>
+        <Card className="stat-card">
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-lg bg-accent flex items-center justify-center">
-                <FileText className="h-5 w-5 text-accent-foreground" />
+              <div className="h-10 w-10 rounded-lg bg-accent flex items-center justify-center shrink-0">
+                <Receipt className="h-5 w-5 text-accent-foreground" />
               </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Categories</p>
-                <p className="text-xl font-bold">{categories.length}</p>
+              <div className="min-w-0">
+                <p className="text-xs text-muted-foreground">Entries this month</p>
+                <p className="text-xl font-bold tabular-nums">{monthSpend.length}</p>
               </div>
             </div>
           </CardContent>
         </Card>
       </div>
+
+      {/* Budget against actual, per category */}
+      {lines.length > 0 && (
+        <Card className="stat-card">
+          <CardContent className="p-4 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium">Budget against actual</p>
+                <p className="text-xs text-muted-foreground">
+                  {format(new Date(filterMonth + "-01"), "MMMM yyyy")}
+                  {totals.budget === 0 && " \u00b7 no budget set for this month yet"}
+                </p>
+              </div>
+              {totals.percentUsed !== null && (
+                <Badge variant={totals.over ? "destructive" : "secondary"} className="tabular-nums shrink-0">
+                  {totals.percentUsed}% used
+                </Badge>
+              )}
+            </div>
+            <div className="space-y-3">
+              {lines.map((l) => (
+                <div key={l.categoryId || "none"} className="space-y-1.5">
+                  <div className="flex items-baseline justify-between gap-3 text-sm">
+                    <span className="truncate">{l.name}</span>
+                    <span className="tabular-nums text-muted-foreground shrink-0">
+                      {formatMoney(l.actual)}
+                      {l.budget > 0 ? ` of ${formatMoney(l.budget)}` : " \u00b7 no budget"}
+                    </span>
+                  </div>
+                  {/* No bar where there is no budget: a full bar would say
+                      "spent it all" and an empty one "spent nothing". */}
+                  {l.percentUsed !== null && (
+                    <Progress
+                      value={l.percentUsed}
+                      className={`h-2 ${l.over ? "[&>div]:bg-destructive" : ""}`}
+                      aria-label={`${l.name}: ${l.percentUsed}% of budget used`}
+                    />
+                  )}
+                  {l.over && (
+                    <p className="text-xs text-destructive">Over by {formatMoney(Math.abs(l.remaining))}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
@@ -528,7 +666,7 @@ const Expenses = () => {
 
       {/* Add/Edit Expense Dialog */}
       <Dialog open={showExpenseDialog} onOpenChange={setShowExpenseDialog}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{isEditing ? "Edit Expense" : "Add Expense"}</DialogTitle>
             <DialogDescription>
@@ -628,13 +766,13 @@ const Expenses = () => {
                 <Label>Reference #</Label>
                 <Input value={editingExpense.reference_number} onChange={e => setEditingExpense((p: any) => ({ ...p, reference_number: e.target.value }))} placeholder="Invoice/Bill no." />
               </div>
-              <div className="col-span-2">
-                <Label>Description</Label>
-                <Textarea value={editingExpense.description} onChange={e => setEditingExpense((p: any) => ({ ...p, description: e.target.value }))} rows={2} />
-              </div>
+              {/* Description was removed from this form: it and Notes asked for
+                  the same thing twice. The column stays, and the descriptions
+                  already written are still shown on the expense record - this
+                  stops new ones being created, it does not delete old ones. */}
               <div className="col-span-2">
                 <Label>Notes</Label>
-                <Textarea value={editingExpense.notes} onChange={e => setEditingExpense((p: any) => ({ ...p, notes: e.target.value }))} rows={2} />
+                <Textarea value={editingExpense.notes} onChange={e => setEditingExpense((p: any) => ({ ...p, notes: e.target.value }))} rows={3} placeholder="Anything worth remembering about this expense" />
               </div>
             </div>
           </div>
@@ -644,6 +782,48 @@ const Expenses = () => {
             <Button onClick={() => saveExpense.mutate(editingExpense)} disabled={!editingExpense.title || !editingExpense.amount || saveExpense.isPending}>
               {saveExpense.isPending && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
               {isEditing ? "Update" : "Save"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Set Budgets Dialog */}
+      <Dialog open={showBudgetDialog} onOpenChange={setShowBudgetDialog}>
+        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Budgets for {format(new Date(filterMonth + "-01"), "MMMM yyyy")}</DialogTitle>
+            <DialogDescription>
+              What each head is meant to come in under this month. Leave a box empty for no budget.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            {categories.map((c) => (
+              <div key={c.id} className="flex items-center justify-between gap-3">
+                <Label htmlFor={`budget-${c.id}`} className="text-sm font-normal truncate">{c.name}</Label>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-sm text-muted-foreground">\u20b9</span>
+                  <Input
+                    id={`budget-${c.id}`}
+                    className="w-32 tabular-nums"
+                    inputMode="decimal"
+                    placeholder="0"
+                    value={budgetDraft[c.id] ?? ""}
+                    onChange={(e) => setBudgetDraft((d) => ({ ...d, [c.id]: e.target.value }))}
+                  />
+                </div>
+              </div>
+            ))}
+            {categories.length === 0 && (
+              <p className="text-sm text-muted-foreground text-center py-4">
+                Create a category first, then it can be given a budget.
+              </p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowBudgetDialog(false)}>Cancel</Button>
+            <Button onClick={() => saveBudgets.mutate()} disabled={saveBudgets.isPending || categories.length === 0}>
+              {saveBudgets.isPending && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
+              Save budgets
             </Button>
           </DialogFooter>
         </DialogContent>

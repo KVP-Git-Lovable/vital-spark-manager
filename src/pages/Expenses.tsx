@@ -2,6 +2,8 @@ import { formatMoney } from "@/lib/currency";
 import { Progress } from "@/components/ui/progress";
 import { budgetLines, budgetTotals, periodOf } from "@/lib/expenseBudget";
 import { balanceAfter, isPettyCash, pettyCashState, PETTY_CASH_MODE } from "@/lib/pettyCash";
+import { activeRange, budgetComparisonApplies, rangeLabel, type RangeMode } from "@/lib/expenseRange";
+import { expenseExportFileName, expenseExportRows, exportTotal } from "@/lib/expenseExport";
 import { DateInput } from "@/components/shared/DateInput";
 import { numVal } from "@/lib/numberInput";
 import { useState, useEffect, useCallback } from "react";
@@ -74,6 +76,10 @@ const Expenses = () => {
   const [search, setSearch] = useState("");
   const [filterCategory, setFilterCategory] = useState("all");
   const [filterMonth, setFilterMonth] = useState(format(new Date(), "yyyy-MM"));
+  const [rangeMode, setRangeMode] = useState<RangeMode>("month");
+  const [customRange, setCustomRange] = useState({ from: "", to: "" });
+  const range = activeRange(rangeMode, filterMonth, customRange);
+  const showBudgets = budgetComparisonApplies(rangeMode);
   const [showExpenseDialog, setShowExpenseDialog] = useState(false);
   const [showCategoryDialog, setShowCategoryDialog] = useState(false);
   const [showDetailSheet, setShowDetailSheet] = useState(false);
@@ -102,14 +108,12 @@ const Expenses = () => {
   });
 
   const { data: expenses = [], isLoading } = useQuery({
-    queryKey: ["expenses", filterMonth, filterCategory, search],
+    queryKey: ["expenses", range?.from ?? "", range?.to ?? "", filterCategory, search],
     queryFn: async () => {
       let query = supabase.from("expenses").select("*, expense_categories(*)").order("expense_date", { ascending: false });
 
-      if (filterMonth) {
-        const start = `${filterMonth}-01`;
-        const endDate = new Date(parseInt(filterMonth.split("-")[0]), parseInt(filterMonth.split("-")[1]), 0);
-        query = query.gte("expense_date", start).lte("expense_date", format(endDate, "yyyy-MM-dd"));
+      if (range) {
+        query = query.gte("expense_date", range.from).lte("expense_date", range.to);
       }
       if (filterCategory && filterCategory !== "all") {
         query = query.eq("category_id", filterCategory);
@@ -135,13 +139,12 @@ const Expenses = () => {
   });
 
   const { data: monthSpend = [] } = useQuery({
-    queryKey: ["expenses-month-spend", filterMonth],
+    queryKey: ["expenses-month-spend", range?.from ?? "", range?.to ?? ""],
     queryFn: async () => {
-      const endDate = new Date(parseInt(filterMonth.split("-")[0]), parseInt(filterMonth.split("-")[1]), 0);
+      if (!range) return [];
       const { data, error } = await supabase
         .from("expenses").select("category_id, amount")
-        .gte("expense_date", periodOf(filterMonth))
-        .lte("expense_date", format(endDate, "yyyy-MM-dd"));
+        .gte("expense_date", range.from).lte("expense_date", range.to);
       if (error) throw error;
       return data as { category_id: string | null; amount: number }[];
     },
@@ -176,6 +179,23 @@ const Expenses = () => {
   const totals = budgetTotals(lines);
 
   const totalExpenses = expenses.reduce((s, e) => s + Number(e.amount), 0);
+
+  const exportToExcel = async () => {
+    // Loaded on the click rather than with the page: the whole sheet library
+    // is about half a megabyte, and most visits never export anything.
+    const XLSX = await import("xlsx");
+    const rows = expenseExportRows(expenses as never);
+    const label = rangeLabel(rangeMode, filterMonth, customRange);
+    const sheet = XLSX.utils.json_to_sheet(rows);
+    // A total under the last row, so the sheet says the same as the page.
+    XLSX.utils.sheet_add_aoa(sheet, [["", "", "", "", "", "Total", exportTotal(rows)]], { origin: -1 });
+    sheet["!cols"] = [{ wch: 12 }, { wch: 34 }, { wch: 22 }, { wch: 24 }, { wch: 14 }, { wch: 16 }, { wch: 12 }, { wch: 40 }];
+    const book = XLSX.utils.book_new();
+    // Excel refuses a sheet name over 31 characters or carrying []:*?/\\
+    XLSX.utils.book_append_sheet(book, sheet, "Expenses");
+    XLSX.writeFile(book, expenseExportFileName(label));
+    toast.success(`${rows.length} expense${rows.length === 1 ? "" : "s"} exported`);
+  };
 
   const openBudgets = () => {
     // Seed the boxes from what is already saved for this month, so opening
@@ -462,7 +482,7 @@ const Expenses = () => {
                 <IndianRupee className="h-5 w-5 text-destructive" />
               </div>
               <div className="min-w-0">
-                <p className="text-xs text-muted-foreground">Spent this month</p>
+                <p className="text-xs text-muted-foreground">Spent · {rangeLabel(rangeMode, filterMonth, customRange)}</p>
                 <p className="text-xl font-bold tabular-nums truncate">{formatMoney(totals.actual)}</p>
               </div>
             </div>
@@ -492,7 +512,7 @@ const Expenses = () => {
                 <Receipt className="h-5 w-5 text-accent-foreground" />
               </div>
               <div className="min-w-0">
-                <p className="text-xs text-muted-foreground">Entries this month</p>
+                <p className="text-xs text-muted-foreground">Entries · {rangeLabel(rangeMode, filterMonth, customRange)}</p>
                 <p className="text-xl font-bold tabular-nums">{monthSpend.length}</p>
               </div>
             </div>
@@ -535,15 +555,16 @@ const Expenses = () => {
           </CardContent>
       </Card>
 
-      {/* Budget against actual, per category */}
-      {lines.length > 0 && (
+      {/* Budget against actual, per category. Month mode only - see
+          budgetComparisonApplies. */}
+      {showBudgets && lines.length > 0 && (
         <Card className="stat-card">
           <CardContent className="p-4 space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="text-sm font-medium">Budget against actual</p>
                 <p className="text-xs text-muted-foreground">
-                  {format(new Date(filterMonth + "-01"), "MMMM yyyy")}
+                  {rangeLabel("month", filterMonth, {})}
                   {totals.budget === 0 && " · no budget set for this month yet"}
                 </p>
               </div>
@@ -582,13 +603,45 @@ const Expenses = () => {
         </Card>
       )}
 
+      {!showBudgets && (
+        <p className="text-xs text-muted-foreground">
+          Budgets are set per calendar month, so the comparison is shown when you filter by month.
+        </p>
+      )}
+
       {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input placeholder="Search expenses..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" />
         </div>
-        <Input type="month" value={filterMonth} onChange={e => setFilterMonth(e.target.value)} className="w-auto" />
+        <Select value={rangeMode} onValueChange={(v) => setRangeMode(v as RangeMode)}>
+          <SelectTrigger className="w-[140px]"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="month">By month</SelectItem>
+            <SelectItem value="custom">Date range</SelectItem>
+          </SelectContent>
+        </Select>
+        {rangeMode === "month" ? (
+          <Input type="month" value={filterMonth} onChange={e => setFilterMonth(e.target.value)} className="w-auto" />
+        ) : (
+          <div className="flex items-center gap-2">
+            <Input
+              type="date" className="w-auto" aria-label="From date"
+              value={customRange.from}
+              onChange={(e) => setCustomRange((r) => ({ ...r, from: e.target.value }))}
+            />
+            <span className="text-sm text-muted-foreground">to</span>
+            <Input
+              type="date" className="w-auto" aria-label="To date"
+              value={customRange.to}
+              onChange={(e) => setCustomRange((r) => ({ ...r, to: e.target.value }))}
+            />
+          </div>
+        )}
+        <Button variant="outline" onClick={exportToExcel} disabled={expenses.length === 0} className="shrink-0">
+          <Download className="h-4 w-4 mr-1" /> Excel
+        </Button>
         <Select value={filterCategory} onValueChange={setFilterCategory}>
           <SelectTrigger className="w-[180px]">
             <SelectValue placeholder="All Categories" />
@@ -847,7 +900,7 @@ const Expenses = () => {
               </div>
               <div>
                 <Label>Date *</Label>
-                <DateInput value={numVal(editingExpense.expense_date)} onChange={isoDate => setEditingExpense((p: any) => ({ ...p, expense_date: isoDate }))} />
+                <DateInput withCalendar value={numVal(editingExpense.expense_date)} onChange={isoDate => setEditingExpense((p: any) => ({ ...p, expense_date: isoDate }))} />
               </div>
               <div>
                 <Label>Category</Label>
@@ -908,7 +961,7 @@ const Expenses = () => {
               </div>
               <div>
                 <Label>Vendor</Label>
-                <VendorCombobox value={editingExpense.vendor_name || ""} onChange={v => setEditingExpense((p: any) => ({ ...p, vendor_name: v }))} placeholder="Select vendor..." />
+                <VendorCombobox mode="name" allowCustom value={editingExpense.vendor_name || ""} onChange={v => setEditingExpense((p: any) => ({ ...p, vendor_name: v }))} placeholder="Select or type a vendor..." />
               </div>
               <div>
                 <Label>Reference #</Label>

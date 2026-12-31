@@ -22,9 +22,8 @@
  * would make "left blank today" indistinguishable from "recorded before the
  * change", and the old text would reappear.
  *
- * patients.medical_history is still written on save and still holds the
- * standing history, so the patient record and the published build are
- * unaffected.
+ * patients.medical_history still holds the standing history, and a save still
+ * writes it - but only when there is text to write. See standingHistoryPatch.
  */
 
 /** What the History box should show for a procedure that already exists. */
@@ -56,4 +55,25 @@ export function historyForSave(value: string | null | undefined): string {
  */
 export function newVisitHistory(): string {
   return "";
+}
+
+/**
+ * What a save may write to patients.medical_history: the text, or nothing.
+ *
+ * A new prescription opens with an empty History box. Changing any other
+ * medical field - skin type, current medications - marks the whole block as
+ * edited, and the patient update used to send `medical_history || null` with
+ * it. The empty box therefore blanked the patient's standing history, and
+ * with it every older visit that has no copy of its own and falls back to
+ * the patient's value.
+ *
+ * An empty box says "nothing recorded at this visit". It does not say "this
+ * patient has no history", so it leaves the column out of the update instead
+ * of clearing it. Spread the result into the update payload.
+ */
+export function standingHistoryPatch(
+  value: string | null | undefined,
+): { medical_history?: string } {
+  const text = (value ?? "").trim();
+  return text ? { medical_history: value as string } : {};
 }

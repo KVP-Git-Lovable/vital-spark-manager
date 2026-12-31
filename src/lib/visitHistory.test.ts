@@ -71,3 +71,21 @@ describe("the round trip", () => {
     );
   });
 });
+
+describe("standingHistoryPatch", () => {
+  it("leaves the patient's history alone when the box is empty", async () => {
+    const { standingHistoryPatch } = await import("./visitHistory");
+    // A new prescription starts empty; saving it must not erase the patient.
+    expect(standingHistoryPatch("")).toEqual({});
+    expect(standingHistoryPatch("   ")).toEqual({});
+    expect(standingHistoryPatch(null)).toEqual({});
+    expect(standingHistoryPatch(undefined)).toEqual({});
+  });
+
+  it("writes what the doctor typed", async () => {
+    const { standingHistoryPatch } = await import("./visitHistory");
+    expect(standingHistoryPatch("Acne since 2024")).toEqual({
+      medical_history: "Acne since 2024",
+    });
+  });
+});

@@ -69,3 +69,18 @@ export function rangeLabel(
 export function budgetComparisonApplies(mode: RangeMode): boolean {
   return mode === "month";
 }
+
+/**
+ * Date-range mode with one or both dates still missing.
+ *
+ * activeRange is null here, and null also means "no date filter" when the
+ * month box is cleared. The table must not treat the two alike: a half-typed
+ * range would list every expense ever recorded above cards that read zero.
+ * While this is true the page shows nothing and asks for the dates.
+ */
+export function waitingForDates(
+  mode: RangeMode,
+  custom: Partial<DateRange>,
+): boolean {
+  return mode === "custom" && activeRange(mode, "", custom) === null;
+}

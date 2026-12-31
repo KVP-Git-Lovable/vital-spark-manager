@@ -76,6 +76,16 @@ describe("what deliberately did not change", () => {
     // currently published build are unaffected by this fix.
     for (const src of [form(), sheet()]) {
       expect(src).toMatch(
+        /\.\.\.standingHistoryPatch\(medical\.medical_history\)/,
+      );
+    }
+  });
+
+  it("neither screen can blank the patient's history with an empty box", () => {
+    // A new prescription starts with an empty History box, so `|| null` here
+    // erased the standing history whenever another medical field was edited.
+    for (const src of [form(), sheet()]) {
+      expect(src).not.toMatch(
         /medical_history: medical\.medical_history \|\| null/,
       );
     }

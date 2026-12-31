@@ -56,6 +56,20 @@ describe("the period filter", () => {
   });
 });
 
+describe("date-range mode", () => {
+  it("hides the monthly budget cards, which a range cannot be held against", () => {
+    const s = src();
+    expect(s).toMatch(/const showBudgetCards = showBudgets && !!filterMonth;/);
+    expect(s.match(/\{showBudgetCards && \(/g)?.length).toBe(2);
+  });
+
+  it("lists nothing until both dates are picked", () => {
+    // Without this a half-picked range listed every expense ever recorded
+    // above cards that read zero.
+    expect(src()).toMatch(/if \(needsDates\) return \[\];/);
+  });
+});
+
 describe("the Excel export", () => {
   it("exports what the filters are showing", () => {
     expect(src()).toMatch(/expenseExportRows\(expenses as never\)/);

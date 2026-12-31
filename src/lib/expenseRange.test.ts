@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   activeRange,
   budgetComparisonApplies,
+  waitingForDates,
   monthEnd,
   rangeLabel,
 } from "@/lib/expenseRange";
@@ -87,5 +88,20 @@ describe("budgetComparisonApplies", () => {
     // have to invent a fraction of three months' budgets.
     expect(budgetComparisonApplies("month")).toBe(true);
     expect(budgetComparisonApplies("custom")).toBe(false);
+  });
+});
+
+describe("waitingForDates", () => {
+  it("is true until both ends of a custom range are picked", () => {
+    expect(waitingForDates("custom", {})).toBe(true);
+    expect(waitingForDates("custom", { from: "2026-03-10" })).toBe(true);
+    expect(waitingForDates("custom", { to: "2026-03-10" })).toBe(true);
+    expect(
+      waitingForDates("custom", { from: "2026-03-10", to: "2026-05-22" }),
+    ).toBe(false);
+  });
+
+  it("is never true in month mode, where no month means all time", () => {
+    expect(waitingForDates("month", {})).toBe(false);
   });
 });

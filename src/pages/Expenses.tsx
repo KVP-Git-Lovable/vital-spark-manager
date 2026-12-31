@@ -2,7 +2,7 @@ import { formatMoney } from "@/lib/currency";
 import { Progress } from "@/components/ui/progress";
 import { budgetLines, budgetTotals, periodOf } from "@/lib/expenseBudget";
 import { balanceAfter, isPettyCash, pettyCashState, PETTY_CASH_MODE } from "@/lib/pettyCash";
-import { activeRange, budgetComparisonApplies, rangeLabel, type RangeMode } from "@/lib/expenseRange";
+import { activeRange, budgetComparisonApplies, rangeLabel, waitingForDates, type RangeMode } from "@/lib/expenseRange";
 import { expenseExportFileName, expenseExportRows, exportTotal } from "@/lib/expenseExport";
 import { DateInput } from "@/components/shared/DateInput";
 import { numVal } from "@/lib/numberInput";
@@ -80,6 +80,9 @@ const Expenses = () => {
   const [customRange, setCustomRange] = useState({ from: "", to: "" });
   const range = activeRange(rangeMode, filterMonth, customRange);
   const showBudgets = budgetComparisonApplies(rangeMode);
+  // The budget cards name a month; with the month box cleared there is none.
+  const showBudgetCards = showBudgets && !!filterMonth;
+  const needsDates = waitingForDates(rangeMode, customRange);
   const [showExpenseDialog, setShowExpenseDialog] = useState(false);
   const [showCategoryDialog, setShowCategoryDialog] = useState(false);
   const [showDetailSheet, setShowDetailSheet] = useState(false);
@@ -108,8 +111,11 @@ const Expenses = () => {
   });
 
   const { data: expenses = [], isLoading } = useQuery({
-    queryKey: ["expenses", range?.from ?? "", range?.to ?? "", filterCategory, search],
+    queryKey: ["expenses", range?.from ?? "", range?.to ?? "", filterCategory, search, needsDates],
     queryFn: async () => {
+      // A half-picked range is not "all time": list nothing until both dates
+      // are in, so the table agrees with the cards above it.
+      if (needsDates) return [];
       let query = supabase.from("expenses").select("*, expense_categories(*)").order("expense_date", { ascending: false });
 
       if (range) {
@@ -459,7 +465,11 @@ const Expenses = () => {
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${showBudgetCards ? "lg:grid-cols-4" : ""}`}>
+        {/* Budgets are monthly, so these two cards only appear in month
+            mode: over a date range they compared one month's budget with
+            the whole range's spending. */}
+        {showBudgetCards && (
         <Card className="stat-card">
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
@@ -475,6 +485,7 @@ const Expenses = () => {
             </div>
           </CardContent>
         </Card>
+        )}
         <Card className="stat-card">
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
@@ -488,6 +499,7 @@ const Expenses = () => {
             </div>
           </CardContent>
         </Card>
+        {showBudgetCards && (
         <Card className="stat-card">
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
@@ -505,6 +517,7 @@ const Expenses = () => {
             </div>
           </CardContent>
         </Card>
+        )}
         <Card className="stat-card">
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
@@ -674,7 +687,7 @@ const Expenses = () => {
               {isLoading ? (
                 <TableRow><TableCell colSpan={7} className="text-center py-8"><Loader2 className="h-5 w-5 animate-spin mx-auto" /></TableCell></TableRow>
               ) : expenses.length === 0 ? (
-                <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">No expenses found</TableCell></TableRow>
+                <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">{needsDates ? "Pick both dates to see expenses" : "No expenses found"}</TableCell></TableRow>
               ) : (
                 expenses.map(exp => (
                   <TableRow key={exp.id} className="cursor-pointer hover:bg-muted/50" onClick={() => { setSelectedExpense(exp); setShowDetailSheet(true); }}>

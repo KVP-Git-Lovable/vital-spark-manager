@@ -67,7 +67,7 @@ import { ServicePicker } from "@/components/procedures/ServicePicker";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { type ServiceOption } from "@/lib/servicePicker";
 import { MEDICAL_FIELDS, SKIN_TYPE_OPTIONS } from "@/lib/medicalFields";
-import { historyForSave, visitHistory } from "@/lib/visitHistory";
+import { historyForSave, standingHistoryPatch, visitHistory } from "@/lib/visitHistory";
 import { capitaliseFirstWord } from "@/lib/sentenceCase";
 import { partitionVisitMedia } from "@/lib/visitMedia";
 import { parsePrescriptionText } from "@/lib/prescriptionText";
@@ -724,7 +724,8 @@ export function ProcedureDetailSheet({ procedureId, onClose, onSaved }: Procedur
           // Only the columns this sheet shows - see ProcedureFormDialog for why
           // listing a column the form no longer has would blank it on save.
           .update({
-            medical_history: medical.medical_history || null,
+            // Never blanked by an empty box - see standingHistoryPatch.
+            ...standingHistoryPatch(medical.medical_history),
             current_medications: medical.current_medications || null,
             dietary_advice: medical.dietary_advice || null,
             skin_type: medical.skin_type || null,

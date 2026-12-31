@@ -61,7 +61,7 @@ import {
   ELABORATABLE_MEDICAL_FIELDS,
   SKIN_TYPE_OPTIONS,
 } from "@/lib/medicalFields";
-import { historyForSave, newVisitHistory } from "@/lib/visitHistory";
+import { historyForSave, newVisitHistory, standingHistoryPatch } from "@/lib/visitHistory";
 
 interface PrescriptionInput {
   /**
@@ -932,7 +932,8 @@ function ProcedureForm({
           // every patient's stored value on the next save - 5,365 of them for
           // skin_concerns alone. Leaving a column out of the update keeps it.
           .update({
-            medical_history: medical.medical_history || null,
+            // Never blanked by an empty box - see standingHistoryPatch.
+            ...standingHistoryPatch(medical.medical_history),
             current_medications: medical.current_medications || null,
             dietary_advice: medical.dietary_advice || null,
             skin_type: medical.skin_type || null,
